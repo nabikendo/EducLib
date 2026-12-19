@@ -49,7 +49,8 @@ class MainActivity : FragmentActivity() {
       }
     } catch (t: Throwable) {
       android.util.Log.e("MainActivity", "Fatal initialization crash!", t)
-      val stackTrace = android.util.Log.getStackTraceString(t)
+      // O stack trace fica apenas no Logcat; a tela mostra só o tipo do erro.
+      val errorCode = t.javaClass.simpleName
       enableEdgeToEdge(
         statusBarStyle = androidx.activity.SystemBarStyle.light(
           android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
@@ -87,7 +88,7 @@ class MainActivity : FragmentActivity() {
               )
               Spacer(modifier = Modifier.height(8.dp))
               Text(
-                text = "Ocorreu um erro ao iniciar os componentes locais offline. Relatório clínico detalhado:",
+                text = "Ocorreu um erro ao iniciar os componentes locais offline. Feche e abra o aplicativo novamente. Se o problema continuar, informe o código abaixo ao suporte.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center
               )
@@ -100,7 +101,7 @@ class MainActivity : FragmentActivity() {
                 modifier = Modifier.fillMaxWidth()
               ) {
                 Text(
-                  text = stackTrace,
+                  text = errorCode,
                   style = MaterialTheme.typography.bodySmall,
                   fontFamily = FontFamily.Monospace,
                   color = Color(0xFF8B0000),

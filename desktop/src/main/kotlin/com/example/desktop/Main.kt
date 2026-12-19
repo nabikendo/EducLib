@@ -80,6 +80,12 @@ import com.example.data.isBlocked
 import com.example.map.LibraryMap3DDialog
 import com.example.map.describeCell
 import com.example.map.formatCellCoordinate
+import com.example.desktop.update.AvailableUpdate
+import com.example.desktop.update.DesktopUpdateChecker
+import com.example.desktop.update.InstallerPlatform
+import com.example.desktop.update.JdkUpdateHttp
+import com.example.desktop.update.SemVer
+import com.example.desktop.update.UpdateCheck
 import com.example.map.locateBook
 import com.example.ui.isFuzzyMatch
 import com.example.ui.theme.LibraryForest
@@ -91,7 +97,10 @@ import com.example.ui.theme.LibraryPaper
 import com.example.ui.theme.LibrarySage
 import com.example.ui.theme.LibraryTerracotta
 import com.example.ui.theme.StatusOverdueRedText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.Desktop
 import java.awt.FileDialog
 import java.io.File
 import java.nio.file.Files
@@ -652,6 +661,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act) {
     var teacher by remember { mutableStateOf(store.teacherLoanDays.toString()) }
     Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Backup e configurações", "Os dados ficam só neste computador, em $dataDir")
+        UpdateCard(dataDir)
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Trocar dados com o celular", fontWeight = FontWeight.Bold)
@@ -713,6 +723,74 @@ private fun chooseFile(save: Boolean, suggested: String? = null): File? {
     dialog.isVisible = true
     val name = dialog.file ?: return null
     return File(dialog.directory, name)
+}
+
+/**
+ * Verifica releases de desktop no GitHub. Baixa o instalador só com o SHA-256 conferido e
+ * deixa a instalação para o usuário; nada é executado sem ele clicar.
+ */
+@Composable
+private fun UpdateCard(dataDir: Path) {
+    val scope = rememberCoroutineScope()
+    val checker = remember {
+        DesktopUpdateChecker(JdkUpdateHttp(), SemVer.parse(AppVersion.NAME)!!, InstallerPlatform.current())
+    }
+    var status by remember { mutableStateOf("Versão instalada: ${AppVersion.NAME}.") }
+    var update by remember { mutableStateOf<AvailableUpdate?>(null) }
+    var installer by remember { mutableStateOf<File?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    RowCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Atualização", fontWeight = FontWeight.Bold)
+            Text(status, fontSize = 13.sp, color = LibraryMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !busy, onClick = {
+                    busy = true
+                    status = "Verificando atualizações..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { checker.check() }
+                        busy = false
+                        when (result) {
+                            is UpdateCheck.UpToDate -> {
+                                update = null
+                                status = "Você já tem a versão mais recente (${AppVersion.NAME})."
+                            }
+                            is UpdateCheck.Available -> {
+                                update = result.update
+                                installer = null
+                                status = "Versão ${result.update.version} disponível."
+                            }
+                            is UpdateCheck.Failed -> status = result.reason
+                        }
+                    }
+                }) { Text("Verificar atualização") }
+                update?.let { available ->
+                    Button(enabled = !busy, onClick = {
+                        busy = true
+                        status = "Baixando e conferindo o instalador..."
+                        scope.launch {
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) { checker.download(available, dataDir.resolve("atualizacoes")) }
+                            }
+                            busy = false
+                            result.onSuccess { path ->
+                                installer = path.toFile()
+                                status = "Instalador ${available.version} baixado e conferido em ${path.toFile().parentFile.path}."
+                            }.onFailure { e ->
+                                status = "Não foi possível concluir a atualização: ${e.message ?: "erro desconhecido"}"
+                            }
+                        }
+                    }) { Text("Baixar e conferir") }
+                }
+                installer?.let { file ->
+                    OutlinedButton(onClick = {
+                        status = runCatching { Desktop.getDesktop().open(file); "Instalador aberto. Siga as instruções na tela." }
+                            .getOrElse { "Abra manualmente: ${file.path}" }
+                    }) { Text("Abrir instalador") }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -10,8 +10,29 @@ group = "com.example"
 version = "1.0.0"
 
 
+// Versão do app gerada a partir de `version`, para o atualizador comparar com as releases.
+val generatedVersionDir = layout.buildDirectory.dir("generated/source/appVersion")
+val generateAppVersion by tasks.registering {
+    val versionName = version.toString()
+    val outDir = generatedVersionDir
+    inputs.property("version", versionName)
+    outputs.dir(outDir)
+    doLast {
+        val file = outDir.get().file("com/example/desktop/AppVersion.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "package com.example.desktop\n\nobject AppVersion {\n    const val NAME = \"$versionName\"\n}\n"
+        )
+    }
+}
+
+tasks.named("compileKotlin") { dependsOn(generateAppVersion) }
+
 sourceSets {
-    main { kotlin.srcDir("../shared/src/main/kotlin") }
+    main {
+        kotlin.srcDir("../shared/src/main/kotlin")
+        kotlin.srcDir(generatedVersionDir)
+    }
     test { kotlin.srcDir("../shared/src/test/kotlin") }
 }
 

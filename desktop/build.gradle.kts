@@ -58,3 +58,19 @@ compose.desktop {
         }
     }
 }
+
+// AppImage para Linux (sem instalação). Usa a saída do createDistributable e o script em packaging/appimage.
+tasks.register<Exec>("packageAppImage") {
+    description = "Gera o AppImage de Linux a partir do app distribuível"
+    group = "compose desktop"
+    dependsOn("createDistributable")
+    val appDir = layout.buildDirectory.dir("compose/binaries/main/app/EducLib")
+    val outDir = layout.buildDirectory.dir("appimage")
+    commandLine(
+        "bash",
+        project.file("packaging/appimage/build-appimage.sh").absolutePath,
+        appDir.get().asFile.absolutePath,
+        version.toString(),
+        outDir.get().asFile.absolutePath,
+    )
+}

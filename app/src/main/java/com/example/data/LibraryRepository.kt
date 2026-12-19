@@ -4,7 +4,11 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
-class LibraryRepository(private val database: AppDatabase) {
+class LibraryRepository(
+    private val database: AppDatabase,
+    // Relógio injetável: permite testar datas de empréstimo, devolução e bloqueio de forma determinística.
+    private val clock: () -> Long = System::currentTimeMillis
+) {
     private val bookDao = database.bookDao()
     private val loanDao = database.loanDao()
     private val configDao = database.configDao()
@@ -79,10 +83,14 @@ class LibraryRepository(private val database: AppDatabase) {
         borrowerName: String,
         borrowerClass: String,
         quantity: Int = 1,
-        loanDate: Long = System.currentTimeMillis()
+        loanDate: Long = clock()
     ): Boolean = database.withTransaction {
         if (quantity <= 0) return@withTransaction false
         val book = bookDao.getBookById(bookId) ?: return@withTransaction false
+        // Leitor com bloqueio ativo por atraso não pode pegar livro (mesma regra do desktop).
+        borrowerDao.getBorrowerByName(borrowerName)?.let { borrower ->
+            if (borrower.isBlocked(System.currentTimeMillis())) return@withTransaction false
+        }
         if (book.availableQuantity < quantity) {
             return@withTransaction false // Not enough copies available to loan
         }
@@ -115,7 +123,7 @@ class LibraryRepository(private val database: AppDatabase) {
     suspend fun returnLoan(
         loanId: Int,
         returnedQuantity: Int = -1,
-        returnDate: Long = System.currentTimeMillis()
+        returnDate: Long = clock()
     ): Boolean = database.withTransaction {
         val loan = loanDao.getLoanById(loanId) ?: return@withTransaction false
         val outcome = loan.applyReturn(returnedQuantity, returnDate) ?: return@withTransaction false // already returned
@@ -129,7 +137,7 @@ class LibraryRepository(private val database: AppDatabase) {
         // Apply block logic if late
         val borrower = borrowerDao.getBorrowerByName(loan.borrowerName)
         if (borrower != null) {
-            penaltyBlockedUntil(loan, returnDate, borrower.blockedUntil, System.currentTimeMillis())?.let {
+            penaltyBlockedUntil(loan, returnDate, borrower.blockedUntil, clock())?.let {
                 borrowerDao.updateBorrower(borrower.copy(blockedUntil = it))
             }
         }
@@ -171,8 +179,13 @@ class LibraryRepository(private val database: AppDatabase) {
     }
 
     suspend fun setMasterPassword(password: String) {
-        configDao.insertConfig(ConfigEntity("master_password", password))
+        configDao.insertConfig(ConfigEntity("master_password", PasswordHasher.hash(password)))
     }
+
+    suspend fun hasMasterPassword(): Boolean = !getMasterPassword().isNullOrBlank()
+
+    suspend fun verifyMasterPassword(password: String): Boolean =
+        PasswordHasher.verify(password, getMasterPassword())
 
     suspend fun getUserEmail(): String? {
         return configDao.getConfig("user_email")?.value
@@ -187,8 +200,13 @@ class LibraryRepository(private val database: AppDatabase) {
     }
 
     suspend fun setUserPassword(password: String) {
-        configDao.insertConfig(ConfigEntity("user_password", password))
+        configDao.insertConfig(ConfigEntity("user_password", PasswordHasher.hash(password)))
     }
+
+    suspend fun hasUserPassword(): Boolean = !getUserPassword().isNullOrBlank()
+
+    suspend fun verifyUserPassword(password: String): Boolean =
+        PasswordHasher.verify(password, getUserPassword())
 
     suspend fun getUserName(): String? {
         return configDao.getConfig("user_name")?.value

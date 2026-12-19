@@ -87,6 +87,10 @@ class LibraryRepository(
     ): Boolean = database.withTransaction {
         if (quantity <= 0) return@withTransaction false
         val book = bookDao.getBookById(bookId) ?: return@withTransaction false
+        // Leitor com bloqueio ativo por atraso não pode pegar livro (mesma regra do desktop).
+        borrowerDao.getBorrowerByName(borrowerName)?.let { borrower ->
+            if (borrower.isBlocked(System.currentTimeMillis())) return@withTransaction false
+        }
         if (book.availableQuantity < quantity) {
             return@withTransaction false // Not enough copies available to loan
         }

@@ -50,7 +50,8 @@ class UpdateLogicTest {
 
     @Test
     fun appVersionIsGeneratedFromTheBuildVersion() {
-        assertEquals(SemVer(1, 0, 0), SemVer.parse(AppVersion.NAME))
+        // Não fixa o número: ele muda a cada release. Garante só que o Gradle gerou uma versão válida.
+        assertNotNull(SemVer.parse(AppVersion.NAME))
     }
 
     // ------------------------------------------------------------- seleção de release

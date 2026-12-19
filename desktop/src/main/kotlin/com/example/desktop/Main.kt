@@ -677,6 +677,10 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act) {
                         act("Backup exportado para ${file.name}.") { Files.writeString(file.toPath(), store.exportJson()) }
                     }) { Text("Exportar backup") }
                     OutlinedButton(onClick = {
+                        val file = chooseFile(save = true, suggested = "educlib-atrasos-${SimpleDateFormat("yyyy-MM-dd").format(Date())}.csv") ?: return@OutlinedButton
+                        act("Relatório de atrasos salvo em ${file.name}.") { Files.writeString(file.toPath(), store.overdueLoansCsv()) }
+                    }) { Text("Relatório de atrasos (CSV)") }
+                    OutlinedButton(onClick = {
                         val file = chooseFile(save = false) ?: return@OutlinedButton
                         act(null) {
                             if (file.length() > BackupFormat.MAX_BACKUP_BYTES) throw StoreException("O arquivo é maior que 10 MB.")

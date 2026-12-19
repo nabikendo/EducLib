@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tráfego em texto claro (HTTP) é proibido. O app só fala HTTPS com o GitHub
+  para atualização; a verificação do certificado do APK continua no atualizador.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

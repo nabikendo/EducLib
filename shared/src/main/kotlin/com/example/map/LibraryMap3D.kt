@@ -244,7 +244,7 @@ fun LibraryMap3DDialog(
                     FilterChip(
                         selected = camera.pitchDeg < 80,
                         onClick = { camera = camera.copy(pitchDeg = 40.0) },
-                        label = { Text("3D") },
+                        label = { Text("Vista 3D") },
                         leadingIcon = { Icon(Icons.Outlined.ViewInAr, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     FilterChip(

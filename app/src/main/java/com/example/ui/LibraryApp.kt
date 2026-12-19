@@ -3757,7 +3757,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     ) {
                         Icon(
                             imageVector = if (isBiometricAvailable) Icons.Outlined.Face else Icons.Outlined.Lock,
-                            contentDescription = "Lock Icon",
+                            contentDescription = null,
                             tint = ThemePurplePrimary,
                             modifier = Modifier.size(38.dp)
                         )
@@ -4083,7 +4083,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         OutlinedTextField(
                             value = localStudentDays,
                             onValueChange = { localStudentDays = it },
-                            label = { Text("Dias Alunos") },
+                            label = { Text("Prazo alunos (dias)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
@@ -4091,7 +4091,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         OutlinedTextField(
                             value = localTeacherDays,
                             onValueChange = { localTeacherDays = it },
-                            label = { Text("Dias Profs") },
+                            label = { Text("Prazo professores (dias)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
@@ -4102,8 +4102,12 @@ fun SettingsTab(viewModel: LibraryViewModel) {
 
                     Button(
                         onClick = {
-                            val stDays = localStudentDays.toLongOrNull() ?: 7L
-                            val tcDays = localTeacherDays.toLongOrNull() ?: 15L
+                            val stDays = localStudentDays.toLongOrNull()?.takeIf { it > 0 }
+                            val tcDays = localTeacherDays.toLongOrNull()?.takeIf { it > 0 }
+                            if (stDays == null || tcDays == null) {
+                                Toast.makeText(context, "Informe um número de dias maior que zero.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
                             viewModel.setStudentLoanDays(stDays)
                             viewModel.setTeacherLoanDays(tcDays)
                             Toast.makeText(context, "Prazos salvos com sucesso!", Toast.LENGTH_SHORT).show()

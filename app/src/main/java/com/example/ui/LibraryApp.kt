@@ -2802,8 +2802,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
                             Text(
                                 text = when (option) {
                                     "Pendentes" -> "Ativos / Pendentes"
-                                    "Atrasados" -> "Atrasados ⚠️"
-                                    "Reservas" -> "Reservas / Fila 🕒"
+                                    "Atrasados" -> "Atrasados"
+                                    "Reservas" -> "Reservas / Fila"
                                     else -> "Histórico Geral"
                                 }
                             ) 
@@ -2966,6 +2966,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
                             viewModel.renewLoan(context, loan.id) { success ->
                                 if (success) {
                                     Toast.makeText(context, "Empréstimo renovado com sucesso! (+1 semana)", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Não foi possível renovar o empréstimo.", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -2976,6 +2978,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
                                 viewModel.returnBook(context, loan.id, 1) { success ->
                                     if (success) {
                                         Toast.makeText(context, "Livro devolvido com sucesso!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Não foi possível registrar a devolução.", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -3006,6 +3010,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
                 viewModel.returnBook(context, loan.id, quantityToReturn) { success ->
                     if (success) {
                         Toast.makeText(context, "Devolução parcial registrada!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Não foi possível registrar a devolução parcial.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -5578,7 +5584,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("add_borrower_button")
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Cadastrar")
+                        Icon(Icons.Outlined.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Novo Leitor", fontSize = 14.sp)
                     }
@@ -5607,7 +5613,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
                             .fillMaxWidth()
                             .testTag("add_borrower_button")
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Cadastrar")
+                        Icon(Icons.Outlined.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Novo Leitor", fontSize = 14.sp)
                     }

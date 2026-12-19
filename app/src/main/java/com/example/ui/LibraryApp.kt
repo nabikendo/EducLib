@@ -3010,6 +3010,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
                 viewModel.returnBook(context, loan.id, quantityToReturn) { success ->
                     if (success) {
                         Toast.makeText(context, "Devolução parcial registrada!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Não foi possível registrar a devolução parcial.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }

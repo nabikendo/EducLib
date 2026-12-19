@@ -124,7 +124,11 @@ jobs:
           - **Windows:** baixe \`EducLib-Desktop-$V-Windows.msi\` e execute. A instalação é por usuário e não pede administrador. O instalador não tem assinatura digital; se o Windows mostrar "O Windows protegeu o computador", clique em *Mais informações → Executar assim mesmo*.
           - **Zorin OS / Ubuntu / Debian (64 bits):** baixe \`EducLib-Desktop-$V-Linux-amd64.deb\` e abra com o instalador de programas, ou rode \`sudo apt install ./EducLib-Desktop-$V-Linux-amd64.deb\`. O EducLib aparece no menu, em *Educação*.
 
+          - **Qualquer Linux 64 bits (sem instalar):** baixe \`EducLib-Desktop-$V-Linux-x86_64.AppImage\`, rode \`chmod +x\` no arquivo e abra.
+
           Os instaladores já trazem o Java. Para conferir os arquivos, use \`SHA256SUMS.txt\`.
+
+          **Atualizações:** em *Backup e configurações → Atualização*, o app procura versões novas, baixa o instalador e confere o SHA-256 antes de você abrir. Ele não instala nada sozinho.
 
           **Dados:** ficam só no computador (\`%APPDATA%\\EducLib\` ou \`~/.local/share/educlib\`). Para trazer o acervo do celular, exporte o backup JSON no Android e use *Backup → Importar backup*; a importação substitui os dados do computador.
 

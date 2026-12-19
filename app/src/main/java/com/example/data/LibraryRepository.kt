@@ -171,8 +171,13 @@ class LibraryRepository(private val database: AppDatabase) {
     }
 
     suspend fun setMasterPassword(password: String) {
-        configDao.insertConfig(ConfigEntity("master_password", password))
+        configDao.insertConfig(ConfigEntity("master_password", PasswordHasher.hash(password)))
     }
+
+    suspend fun hasMasterPassword(): Boolean = !getMasterPassword().isNullOrBlank()
+
+    suspend fun verifyMasterPassword(password: String): Boolean =
+        PasswordHasher.verify(password, getMasterPassword())
 
     suspend fun getUserEmail(): String? {
         return configDao.getConfig("user_email")?.value
@@ -187,8 +192,13 @@ class LibraryRepository(private val database: AppDatabase) {
     }
 
     suspend fun setUserPassword(password: String) {
-        configDao.insertConfig(ConfigEntity("user_password", password))
+        configDao.insertConfig(ConfigEntity("user_password", PasswordHasher.hash(password)))
     }
+
+    suspend fun hasUserPassword(): Boolean = !getUserPassword().isNullOrBlank()
+
+    suspend fun verifyUserPassword(password: String): Boolean =
+        PasswordHasher.verify(password, getUserPassword())
 
     suspend fun getUserName(): String? {
         return configDao.getConfig("user_name")?.value

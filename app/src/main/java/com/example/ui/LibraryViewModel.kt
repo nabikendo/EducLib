@@ -213,11 +213,11 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     suspend fun login(password: String): Boolean {
-        val pw = repository.getMasterPassword()
-        val userPw = repository.getUserPassword()
-        return if ((!pw.isNullOrBlank() && pw == password) || (!userPw.isNullOrBlank() && userPw == password)) {
+        val matchesUser = repository.verifyUserPassword(password)
+        val matchesMaster = !matchesUser && repository.verifyMasterPassword(password)
+        return if (matchesUser || matchesMaster) {
             _isLoggedIn.value = true
-            _loginMethod.value = if (!userPw.isNullOrBlank() && userPw == password) "email" else "master_password"
+            _loginMethod.value = if (matchesUser) "email" else "master_password"
             repository.setLoginMethod(_loginMethod.value ?: "master_password")
             true
         } else {
@@ -227,8 +227,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     suspend fun loginWithEmail(email: String, password: String): Boolean {
         val userEmail = repository.getUserEmail()
-        val userPw = repository.getUserPassword()
-        return if (!userEmail.isNullOrBlank() && userEmail.equals(email, ignoreCase = true) && !userPw.isNullOrBlank() && userPw == password) {
+        return if (!userEmail.isNullOrBlank() && userEmail.equals(email, ignoreCase = true) && repository.verifyUserPassword(password)) {
             _isLoggedIn.value = true
             _userEmail.value = userEmail
             _userName.value = repository.getUserName() ?: ""
@@ -237,8 +236,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             true
         } else {
             // Support fallback to master password if they input email and password
-            val masterPassword = repository.getMasterPassword()
-            if (!masterPassword.isNullOrBlank() && email.contains("@") && masterPassword == password) {
+            if (email.contains("@") && repository.verifyMasterPassword(password)) {
                 repository.setUserEmail(email)
                 repository.setUserPassword(password)
                 repository.setUserName("Administrador")
@@ -271,12 +269,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     suspend fun changePassword(oldPw: String, newPw: String): Boolean {
-        val pw = repository.getMasterPassword()
-        val userPw = repository.getUserPassword()
-        return if (!pw.isNullOrBlank() && pw == oldPw && newPw.isNotBlank()) {
+        return if (repository.verifyMasterPassword(oldPw) && newPw.isNotBlank()) {
             repository.setMasterPassword(newPw)
             true
-        } else if (!userPw.isNullOrBlank() && userPw == oldPw && newPw.isNotBlank()) {
+        } else if (repository.verifyUserPassword(oldPw) && newPw.isNotBlank()) {
             repository.setUserPassword(newPw)
             true
         } else {

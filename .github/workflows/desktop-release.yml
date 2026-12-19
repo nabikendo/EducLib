@@ -47,9 +47,11 @@ jobs:
         include:
           # Ubuntu 22.04: dependências do .deb com nomes aceitos pelo Zorin OS 17 (base 22.04) e 18 (base 24.04).
           - os: ubuntu-22.04
-            tasks: packageDeb
+            tasks: packageDeb packageAppImage
             artifact: linux
-            files: desktop/build/compose/binaries/main/deb/*.deb
+            files: |
+              desktop/build/compose/binaries/main/deb/*.deb
+              desktop/build/appimage/*.AppImage
           - os: windows-latest
             tasks: packageMsi packageExe
             artifact: windows
@@ -74,6 +76,9 @@ jobs:
           gradle-version: '9.9.1'
       - name: Run desktop tests
         run: gradle test --stacktrace
+      - name: Install AppImage tooling
+        if: matrix.artifact == 'linux'
+        run: sudo apt-get install -y desktop-file-utils
       - name: Build installers
         run: gradle ${{ matrix.tasks }} --stacktrace
       - name: Upload installers
@@ -101,6 +106,7 @@ jobs:
           for f in *.msi; do mv "$f" "EducLib-Desktop-$V-Windows.msi"; done
           for f in *.exe; do mv "$f" "EducLib-Desktop-$V-Windows-instalador.exe"; done
           for f in *.deb; do mv "$f" "EducLib-Desktop-$V-Linux-amd64.deb"; done
+          for f in *.AppImage; do mv "$f" "EducLib-Desktop-$V-Linux-x86_64.AppImage"; done
           sha256sum EducLib-Desktop-* > SHA256SUMS.txt
           ls -la
       - name: Create GitHub release

@@ -558,7 +558,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                                         .background(ThemePurpleLight),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("G", fontWeight = FontWeight.ExtraBold, color = ThemePurplePrimary, fontSize = 10.sp)
+                                    Text("G", fontWeight = FontWeight.ExtraBold, color = ThemePurplePrimary, fontSize = 11.sp)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
@@ -744,7 +744,7 @@ fun GoogleSignChooserDialog(
 
                 Text(
                     text = "Para continuar, o Google compartilhará seu nome, e-mail e foto de perfil com o EducLib.",
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = ThemeSecondaryText,
                     textAlign = TextAlign.Center
                 )
@@ -947,7 +947,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                                 isAddingBookRoute = false
                                 bookToEditId = null
                             },
-                            icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = "Acervo") },
+                            icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
                             label = { Text("Acervo") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
@@ -965,7 +965,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                                 isAddingBookRoute = false
                                 bookToEditId = null
                             },
-                            icon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = "Empréstimos") },
+                            icon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = null) },
                             label = { Text("Empréstimos") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
@@ -983,7 +983,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                                 isAddingBookRoute = false
                                 bookToEditId = null
                             },
-                            icon = { Icon(Icons.Outlined.People, contentDescription = "Leitores") },
+                            icon = { Icon(Icons.Outlined.People, contentDescription = null) },
                             label = { Text("Leitores") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
@@ -1001,8 +1001,8 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                                 isAddingBookRoute = false
                                 bookToEditId = null
                             },
-                            icon = { Icon(Icons.Outlined.Settings, contentDescription = "Config") },
-                            label = { Text("Config") },
+                            icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                            label = { Text("Ajustes") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
                                 selectedTextColor = ThemeOnBackground,
@@ -1345,7 +1345,7 @@ fun BentoStats(
                                     if (overdueLoans > 0) {
                                         Text(
                                             text = "atenção",
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = StatusOverdueRedText,
                                             modifier = Modifier.padding(bottom = 2.dp)
@@ -3255,7 +3255,7 @@ fun LoanCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         IconButton(
                             onClick = onAlertWhatsApp,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.Send,
@@ -3266,8 +3266,8 @@ fun LoanCard(
                         }
                     }
                     Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Excluir Registro", tint = ThemeSecondaryText.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Excluir Registro", tint = ThemeSecondaryText, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -3733,7 +3733,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                                 )
                                 Text(
                                     text = userEmail ?: "usuario@example.com",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = ThemeSecondaryText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -6617,7 +6617,7 @@ fun BorrowerDetailsDialog(
                                                     .background(StatusAvailableGreenBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Devolvido", color = StatusAvailableGreenText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text("Devolvido", color = StatusAvailableGreenText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         } else if (isOverdue) {
                                             Box(
@@ -6626,7 +6626,7 @@ fun BorrowerDetailsDialog(
                                                     .background(StatusOverdueRedBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Atrasado", color = StatusOverdueRedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text("Atrasado", color = StatusOverdueRedText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         } else {
                                             Box(
@@ -6635,7 +6635,7 @@ fun BorrowerDetailsDialog(
                                                     .background(BentoLilacSecondary)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Ativo", color = BentoLilacSecondaryOn, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text("Ativo", color = BentoLilacSecondaryOn, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -6723,10 +6723,10 @@ fun BorrowerDetailsDialog(
                                                     },
                                                     colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
                                                     shape = RoundedCornerShape(8.dp),
-                                                    modifier = Modifier.height(28.dp).testTag("receive_borrower_loan_${loan.id}"),
+                                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("receive_borrower_loan_${loan.id}"),
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                                 ) {
-                                                    Text("Receber", fontSize = 10.sp)
+                                                    Text("Receber", fontSize = 11.sp)
                                                 }
                                             }
                                         }
@@ -7038,12 +7038,12 @@ fun BookDetailsDialog(
                                         )
                                         Text(
                                             text = "Turma/Contato: ${reservation.borrowerClass}",
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             color = ThemeSecondaryText
                                         )
                                         Text(
                                             text = "Reservado em: ${dateFormat.format(Date(reservation.requestDate))}",
-                                            fontSize = 9.sp,
+                                            fontSize = 11.sp,
                                             color = ThemeSecondaryText
                                         )
                                     }
@@ -7063,10 +7063,10 @@ fun BookDetailsDialog(
                                                 },
                                                 colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText),
                                                 shape = RoundedCornerShape(6.dp),
-                                                modifier = Modifier.height(24.dp),
+                                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Emprestar", fontSize = 9.sp, color = Color.White)
+                                                Text("Emprestar", fontSize = 11.sp, color = Color.White)
                                             }
                                         }
 
@@ -7175,18 +7175,18 @@ fun BookDetailsDialog(
                                             )
                                             Text(
                                                 text = "Leitor: ${loan.borrowerClass}",
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 color = ThemeSecondaryText
                                             )
                                             Text(
                                                 text = "Retirado em: ${dateFormat.format(Date(loan.loanDate))}",
-                                                fontSize = 9.sp,
+                                                fontSize = 11.sp,
                                                 color = ThemeSecondaryText
                                             )
                                             if (loan.returnDate != null) {
                                                 Text(
                                                     text = "Devolvido em: ${dateFormat.format(Date(loan.returnDate))}",
-                                                    fontSize = 9.sp,
+                                                    fontSize = 11.sp,
                                                     color = StatusAvailableGreenText,
                                                     fontWeight = FontWeight.Medium
                                                 )
@@ -7206,7 +7206,7 @@ fun BookDetailsDialog(
                                                     text = "Devolvido",
                                                     color = StatusAvailableGreenText,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 9.sp
+                                                    fontSize = 11.sp
                                                 )
                                             }
                                         } else {
@@ -7220,14 +7220,14 @@ fun BookDetailsDialog(
                                                     text = if (isLoanOverdue) "Atrasado" else "Em aberto",
                                                     color = if (isLoanOverdue) StatusOverdueRedText else ThemePurplePrimary,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 9.sp
+                                                    fontSize = 11.sp
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = "Prazo: ${dateFormat.format(Date(loan.dueDate))}",
                                                 color = if (isLoanOverdue) Color.Red else ThemeSecondaryText,
-                                                fontSize = 9.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Medium
                                             )
                                             
@@ -7249,10 +7249,10 @@ fun BookDetailsDialog(
                                                     containerColor = if (isLoanOverdue) StatusOverdueRedText else ThemePurplePrimary
                                                 ),
                                                 shape = RoundedCornerShape(6.dp),
-                                                modifier = Modifier.height(24.dp),
+                                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Receber", fontSize = 9.sp, color = Color.White)
+                                                Text("Receber", fontSize = 11.sp, color = Color.White)
                                             }
                                         }
                                     }
@@ -7485,7 +7485,7 @@ fun LibraryInsightsDialog(
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
                                         text = "EMPRÉSTIMOS",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = ThemePurplePrimary,
                                         letterSpacing = 0.5.sp
@@ -7513,7 +7513,7 @@ fun LibraryInsightsDialog(
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
                                         text = "TAXA DE RETORNO",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = StatusAvailableGreenText,
                                         letterSpacing = 0.5.sp
@@ -7659,7 +7659,7 @@ fun LibraryInsightsDialog(
                                                 ) {
                                                     Text(
                                                         text = "$count saídas",
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = ThemePurplePrimary
                                                     )
@@ -7781,7 +7781,7 @@ fun LibraryInsightsDialog(
                                                 ) {
                                                     Text(
                                                         text = "$count livros",
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = BentoLilacSecondaryOn
                                                     )
@@ -7888,7 +7888,7 @@ fun LibraryInsightsDialog(
                                                 ) {
                                                     Text(
                                                         text = "ESGOTADO",
-                                                        fontSize = 9.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = StatusOverdueRedText
                                                     )
@@ -8420,7 +8420,7 @@ fun ReservationCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (bookAvailable) StatusAvailableGreenText else StatusOverdueRedText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
+                        fontSize = 11.sp
                     )
                 }
 
@@ -8611,7 +8611,7 @@ fun CarteirinhaDialog(
                     ) {
                         Text(
                             text = "CARTEIRA DE LEITOR",
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = ThemePurplePrimary
                         )
@@ -8666,7 +8666,7 @@ fun CarteirinhaDialog(
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Turma/Série", fontSize = 10.sp, color = ThemeSecondaryText)
+                                Text("Turma/Série", fontSize = 11.sp, color = ThemeSecondaryText)
                                 Text(
                                     text = borrower.classRoom.ifBlank { "Sem Turma" },
                                     fontWeight = FontWeight.Bold,
@@ -8675,7 +8675,7 @@ fun CarteirinhaDialog(
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Matrícula/ID", fontSize = 10.sp, color = ThemeSecondaryText)
+                                Text("Matrícula/ID", fontSize = 11.sp, color = ThemeSecondaryText)
                                 Text(
                                     text = borrower.identifier.ifBlank { "NÃO INF" },
                                     fontWeight = FontWeight.Bold,
@@ -8706,7 +8706,7 @@ fun CarteirinhaDialog(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Código de Validação QR",
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = ThemeSecondaryText
                         )
                     }
@@ -8873,7 +8873,7 @@ fun FichaEtiquetaDialog(
                         ) {
                             Text(
                                 text = "Ficha Catalográfica desenvolvida localmente (CIP)",
-                                fontSize = 9.sp,
+                                fontSize = 11.sp,
                                 color = ThemeSecondaryText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
@@ -8951,7 +8951,7 @@ fun FichaEtiquetaDialog(
                                     .fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Etiqueta de Lombada", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
+                                Text("Etiqueta de Lombada", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 
                                 Box(
@@ -8965,11 +8965,11 @@ fun FichaEtiquetaDialog(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(cdd, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                         Text(cutter, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                        Text(book.location.take(8), fontSize = 10.sp, color = ThemeSecondaryText)
+                                        Text(book.location.take(8), fontSize = 11.sp, color = ThemeSecondaryText)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("Colar na lombada", fontSize = 9.sp, color = ThemeSecondaryText)
+                                Text("Colar na lombada", fontSize = 11.sp, color = ThemeSecondaryText)
                             }
                         }
 
@@ -8986,7 +8986,7 @@ fun FichaEtiquetaDialog(
                                     .fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Código de Barras", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
+                                Text("Código de Barras", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Render customizable dynamic Barcode
@@ -9005,7 +9005,7 @@ fun FichaEtiquetaDialog(
                                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                     color = Color.Black
                                 )
-                                Text(book.title.take(16), fontSize = 10.sp, color = ThemeSecondaryText, maxLines = 1)
+                                Text(book.title.take(16), fontSize = 11.sp, color = ThemeSecondaryText, maxLines = 1)
                             }
                         }
                     }
@@ -9475,7 +9475,7 @@ fun ScannerDialog(
                                 )
                                 Text(
                                     text = "Use a busca acima para simular a varredura visual de forma instantânea.",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     color = ThemeSecondaryText.copy(alpha = 0.8f),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(top = 4.dp)
@@ -9611,7 +9611,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
             ) {
                 Text(
                     "DEFENSABILIDADE (IDA)", 
-                    fontSize = 10.sp, 
+                    fontSize = 11.sp, 
                     fontWeight = FontWeight.Bold, 
                     color = ThemePurplePrimary,
                     textAlign = TextAlign.Center
@@ -9642,7 +9642,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                     style = MaterialTheme.typography.labelSmall,
                     color = ThemeSecondaryText,
                     textAlign = TextAlign.Center,
-                    fontSize = 9.sp
+                    fontSize = 11.sp
                 )
             }
         }
@@ -9655,7 +9655,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text("FILTRAGEM DE AUDITORIA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
+                Text("FILTRAGEM DE AUDITORIA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
                 Spacer(modifier = Modifier.height(10.dp))
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -9683,7 +9683,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                 ) {
                     Icon(Icons.Outlined.DocumentScanner, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Gerar Relatório JTA", fontSize = 10.sp)
+                    Text("Gerar Relatório JTA", fontSize = 11.sp)
                 }
             }
         }
@@ -9745,7 +9745,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         
                         val (badgeBg, badgeText) = when (entry.level) {
                             "Alta" -> Pair(Color(0xFFFEEBEE), StatusOverdueRedText)
-                            "Média" -> Pair(Color(0xFFFFF3E0), Color(0xFFE65100))
+                            "Média" -> Pair(Color(0xFFFFF3E0), Color(0xFF8A4300))
                             else -> Pair(Color(0xFFE0F2F1), Color(0xFF004D40))
                         }
                         
@@ -9755,7 +9755,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                                 .background(badgeBg)
                                 .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
-                            Text(text = entry.classification, color = badgeText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(text = entry.classification, color = badgeText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     
@@ -9811,7 +9811,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         ) {
                             Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ajustar Parâmetros", fontSize = 10.sp, color = ThemePurplePrimary)
+                            Text("Ajustar Parâmetros", fontSize = 11.sp, color = ThemePurplePrimary)
                         }
 
                         OutlinedButton(
@@ -9823,7 +9823,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = null, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Anotar Motivação", fontSize = 10.sp, color = StatusAvailableGreenText)
+                            Text("Anotar Motivação", fontSize = 11.sp, color = StatusAvailableGreenText)
                         }
                     }
                 }
@@ -9962,7 +9962,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { tipoObraSelected = t },
-                                label = { Text(t, fontSize = 10.sp) }
+                                label = { Text(t, fontSize = 11.sp) }
                             )
                         }
                     }
@@ -9977,7 +9977,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { publicoAlvoSelected = p },
-                                label = { Text(p, fontSize = 10.sp) }
+                                label = { Text(p, fontSize = 11.sp) }
                             )
                         }
                     }
@@ -10117,7 +10117,7 @@ fun RoofModuleView(
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text("ROOF - ROTA ÓTIMA E DISPOSIÇÃO FÍSICA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
+            Text("ROOF - ROTA ÓTIMA E DISPOSIÇÃO FÍSICA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
             Spacer(modifier = Modifier.height(10.dp))
 
             Text("Selecione Estante Física:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -10132,14 +10132,14 @@ fun RoofModuleView(
                     FilterChip(
                         selected = isSel,
                         onClick = { selectedShelfId = sh.id },
-                        label = { Text(sh.name, fontSize = 10.sp) }
+                        label = { Text(sh.name, fontSize = 11.sp) }
                     )
                 }
                 
                 FilterChip(
                     selected = false,
                     onClick = { showShelfAddDialog = true },
-                    label = { Text("+ Criar Estante", fontSize = 10.sp, color = ThemePurplePrimary) }
+                    label = { Text("+ Criar Estante", fontSize = 11.sp, color = ThemePurplePrimary) }
                 )
             }
 
@@ -10190,7 +10190,7 @@ fun RoofModuleView(
                         Text(text = currentShelf.name.uppercase(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ThemeOnBackground)
                         Text(
                             text = "Locais: ${currentShelfPositions.size} | Livros Alocados: ${currentShelfBooks.size}",
-                            style = MaterialTheme.typography.labelSmall, color = ThemeSecondaryText, fontSize = 10.sp
+                            style = MaterialTheme.typography.labelSmall, color = ThemeSecondaryText, fontSize = 11.sp
                         )
                     }
 
@@ -10201,7 +10201,7 @@ fun RoofModuleView(
                         Text(
                             text = "Eficiência: $efficiencyIndex%", 
                             fontWeight = FontWeight.Bold, 
-                            fontSize = 10.sp, 
+                            fontSize = 11.sp, 
                             color = ThemePurplePrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -10332,7 +10332,7 @@ fun RoofModuleView(
                                             .background(badgeAcessBg)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text(text = acessibilityLabel, color = badgeAcessText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = acessibilityLabel, color = badgeAcessText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 
@@ -10353,7 +10353,7 @@ fun RoofModuleView(
                                     }
                                     Text(
                                         text = "Frequência real de consultas: ${allocatedBook.useFrequency} empréstimos",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         color = ThemeSecondaryText,
                                         modifier = Modifier.padding(top = 2.dp)
                                     )
@@ -10691,7 +10691,7 @@ fun RoofModuleView(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Text("Redução no Tempo de Busca Física: ~ $timeReductionPercent%", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 12.sp)
-                            Text("Com base na proximidade operacional das obras mais requisitadas", fontSize = 9.sp, color = ThemeSecondaryText)
+                            Text("Com base na proximidade operacional das obras mais requisitadas", fontSize = 11.sp, color = ThemeSecondaryText)
                         }
                     }
 
@@ -10724,7 +10724,7 @@ fun RoofModuleView(
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = "Ação Recomendada:",
-                                                fontSize = 9.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = ThemeSecondaryText
                                             )
@@ -10736,7 +10736,7 @@ fun RoofModuleView(
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = sugest.reason,
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                                 color = ThemePurplePrimary
                                             )
@@ -10752,7 +10752,7 @@ fun RoofModuleView(
                                                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Efetivar", fontSize = 10.sp)
+                                                Text("Efetivar", fontSize = 11.sp)
                                             }
                                         }
                                     }

@@ -307,6 +307,9 @@ class LibraryStore(
 
     fun exportJson(): String = BackupFormat.toJson(_data.value.toSnapshot(), createdAt = clock())
 
+    /** Relatório CSV dos empréstimos em atraso na data atual do relógio do store. */
+    fun overdueLoansCsv(): String = com.example.data.LoanReport.overdueLoansCsv(_data.value.loans, clock())
+
     /** Substitui todos os dados pelos do backup (mesma regra da restauração v2 do Android). */
     fun importBackup(payload: BackupPayload) {
         BackupFormat.validate(payload)?.let { throw StoreException(it) }

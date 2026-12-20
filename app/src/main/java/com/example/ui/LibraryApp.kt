@@ -2910,6 +2910,16 @@ fun LoansTab(viewModel: LibraryViewModel) {
                                 }
                             }
                         },
+                        onApprove = {
+                            viewModel.setReservationStatus(context, reservation, ReservationEntity.STATUS_APPROVED) { success ->
+                                if (!success) Toast.makeText(context, "Não foi possível aprovar esta reserva.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onReject = {
+                            viewModel.setReservationStatus(context, reservation, ReservationEntity.STATUS_REJECTED) { success ->
+                                if (!success) Toast.makeText(context, "Não foi possível rejeitar esta reserva.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         onDelete = {
                             AlertDialogHelper.showConfirmDialog(
                                 context = context,
@@ -8335,6 +8345,8 @@ fun ReservationCard(
     bookAvailable: Boolean,
     borrowerPhone: String? = null,
     onPromote: () -> Unit,
+    onApprove: () -> Unit = {},
+    onReject: () -> Unit = {},
     onDelete: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
@@ -8423,6 +8435,35 @@ fun ReservationCard(
                 color = ThemeSecondaryText
             )
 
+            when (reservation.status) {
+                ReservationEntity.STATUS_APPROVED -> Text(
+                    text = "Aprovada: aguardando retirada",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusAvailableGreenText,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                ReservationEntity.STATUS_REJECTED -> Text(
+                    text = "Rejeitada",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusOverdueRedText,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            if (reservation.status == ReservationEntity.STATUS_WAITING) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onApprove, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text("Aprovar", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = onReject, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text("Rejeitar", fontSize = 12.sp, color = StatusOverdueRedText)
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
@@ -8445,7 +8486,7 @@ fun ReservationCard(
                     )
                 }
 
-                if (bookAvailable) {
+                if (bookAvailable && reservation.status != ReservationEntity.STATUS_REJECTED) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

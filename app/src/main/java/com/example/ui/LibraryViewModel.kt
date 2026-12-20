@@ -491,10 +491,13 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         borrowerName: String,
         borrowerClass: String,
         quantity: Int = 1,
+        onRefusal: (LoanOutcome) -> Unit = {},
         onResult: (Boolean) -> Unit
     ) {
         viewModelScope.launch {
-            val success = repository.createLoan(bookId, borrowerName, borrowerClass, quantity)
+            val outcome = repository.createLoanOutcome(bookId, borrowerName, borrowerClass, quantity)
+            val success = outcome is LoanOutcome.Created
+            if (!success) onRefusal(outcome)
             onResult(success)
             if (success) {
                 triggerAutoBackup(context)

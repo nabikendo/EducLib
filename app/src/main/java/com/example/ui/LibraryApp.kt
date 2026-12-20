@@ -71,6 +71,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BookEntity
 import com.example.data.LoanEntity
+import com.example.data.LoanOutcome
 import com.example.data.BorrowerEntity
 import com.example.data.ReservationEntity
 import com.example.data.ShelfEntity
@@ -1837,12 +1838,28 @@ fun CatalogTab(
             viewModel = viewModel,
             onDismiss = { showDialogForLoanBook = null },
             onConfirmLoan = { borrowerName, borrowerClass, loanQty, onResult ->
-                viewModel.loanBook(context, book.id, borrowerName, borrowerClass, loanQty) { success ->
+                viewModel.loanBook(
+                    context,
+                    book.id,
+                    borrowerName,
+                    borrowerClass,
+                    loanQty,
+                    onRefusal = { outcome ->
+                        val message = when (outcome) {
+                            is LoanOutcome.BlockedByPenalty -> {
+                                val until = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(outcome.blockedUntil))
+                                "Empréstimo recusado: leitor bloqueado por atraso até $until."
+                            }
+                            LoanOutcome.NoCopies -> "Não há exemplares suficientes disponíveis."
+                            else -> "Não foi possível registrar o empréstimo."
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                ) { success ->
                     if (success) {
                         Toast.makeText(context, "Empréstimo registrado. Boa leitura!", Toast.LENGTH_SHORT).show()
                         showDialogForLoanBook = null
-                    } else {
-                        Toast.makeText(context, "Não há exemplares suficientes disponíveis.", Toast.LENGTH_LONG).show()
                     }
                     onResult(success)
                 }

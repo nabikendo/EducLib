@@ -55,6 +55,25 @@ class BlockedBorrowerLoanTest {
     }
 
     @Test
+    fun activeBlockReportsItsEndSoTheUiCanExplainTheRefusal() = runBlocking {
+        val until = 5_000_000L
+        repository = LibraryRepository(database, clock = { 1_000L })
+        seed(blockedUntil = until)
+
+        val outcome = repository.createLoanOutcome(1, "Ana", "Aluno - 5º A")
+
+        assertEquals(LoanOutcome.BlockedByPenalty(until), outcome)
+    }
+
+    @Test
+    fun blockIsJudgedByInjectedClockNotWallClock() = runBlocking {
+        repository = LibraryRepository(database, clock = { 10_000L })
+        seed(blockedUntil = 9_000L) // já expirado segundo o relógio injetado
+
+        assertEquals(LoanOutcome.Created, repository.createLoanOutcome(1, "Ana", "Aluno - 5º A"))
+    }
+
+    @Test
     fun expiredBlockAllowsLoan() = runBlocking {
         seed(blockedUntil = System.currentTimeMillis() - day)
 

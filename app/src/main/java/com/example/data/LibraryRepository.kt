@@ -84,15 +84,29 @@ class LibraryRepository(
         borrowerClass: String,
         quantity: Int = 1,
         loanDate: Long = clock()
-    ): Boolean = database.withTransaction {
-        if (quantity <= 0) return@withTransaction false
-        val book = bookDao.getBookById(bookId) ?: return@withTransaction false
+    ): Boolean = createLoanOutcome(bookId, borrowerName, borrowerClass, quantity, loanDate) is LoanOutcome.Created
+
+    /**
+     * Same as [createLoan], but tells the caller why a loan was refused so the UI can show a precise message.
+     */
+    suspend fun createLoanOutcome(
+        bookId: Int,
+        borrowerName: String,
+        borrowerClass: String,
+        quantity: Int = 1,
+        loanDate: Long = clock()
+    ): LoanOutcome = database.withTransaction {
+        if (quantity <= 0) return@withTransaction LoanOutcome.Invalid
+        val book = bookDao.getBookById(bookId) ?: return@withTransaction LoanOutcome.Invalid
         // Leitor com bloqueio ativo por atraso não pode pegar livro (mesma regra do desktop).
+        val now = clock()
         borrowerDao.getBorrowerByName(borrowerName)?.let { borrower ->
-            if (borrower.isBlocked(System.currentTimeMillis())) return@withTransaction false
+            if (borrower.isBlocked(now)) {
+                return@withTransaction LoanOutcome.BlockedByPenalty(borrower.blockedUntil ?: now)
+            }
         }
         if (book.availableQuantity < quantity) {
-            return@withTransaction false // Not enough copies available to loan
+            return@withTransaction LoanOutcome.NoCopies // Not enough copies available to loan
         }
 
         val studentLoanDays = configDao.getConfig("student_loan_days")?.value?.toLongOrNull() ?: DEFAULT_STUDENT_LOAN_DAYS
@@ -114,7 +128,7 @@ class LibraryRepository(
         // Decrement available quantity by the requested amount and update usage statistics
         bookDao.updateBook(book.afterLoan(quantity, loanDate))
 
-        return@withTransaction true
+        return@withTransaction LoanOutcome.Created
     }
 
     /**
@@ -403,4 +417,13 @@ class LibraryRepository(
     suspend fun deleteSuggestion(suggestion: WeeklySuggestionEntity) {
         weeklySuggestionDao.deleteSuggestion(suggestion)
     }
+}
+
+/** Result of a loan attempt. Only [Created] means a loan was stored. */
+sealed interface LoanOutcome {
+    data object Created : LoanOutcome
+    /** Reader has an active penalty for overdue returns, valid until [blockedUntil] (epoch millis). */
+    data class BlockedByPenalty(val blockedUntil: Long) : LoanOutcome
+    data object NoCopies : LoanOutcome
+    data object Invalid : LoanOutcome
 }

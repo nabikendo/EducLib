@@ -549,7 +549,19 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    fun setReservationStatus(context: Context, reservation: ReservationEntity, status: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val success = repository.setReservationStatus(reservation.id, status)
+            onResult(success)
+            if (success) triggerAutoBackup(context)
+        }
+    }
+
     fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (Boolean) -> Unit) {
+        if (reservation.status == ReservationEntity.STATUS_REJECTED) {
+            onResult(false)
+            return
+        }
         viewModelScope.launch {
             val success = repository.createLoan(
                 bookId = reservation.bookId,

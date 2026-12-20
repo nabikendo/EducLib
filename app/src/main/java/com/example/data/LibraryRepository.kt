@@ -293,6 +293,13 @@ class LibraryRepository(
         reservationDao.deleteReservationById(id)
     }
 
+    /** Aprova ou rejeita uma reserva em espera. Retorna false se a transição não é permitida. */
+    suspend fun setReservationStatus(id: Int, status: String): Boolean = database.withTransaction {
+        val current = reservationDao.getReservationById(id) ?: return@withTransaction false
+        if (!canChangeStatus(current.status, status)) return@withTransaction false
+        reservationDao.updateReservationStatus(id, status) > 0
+    }
+
     // --- Shelf & Position Operations ---
     val allShelves: Flow<List<ShelfEntity>> = shelfDao.getAllShelves()
     val allPositionsFlow: Flow<List<ShelfPositionEntity>> = shelfDao.getAllPositionsFlow()

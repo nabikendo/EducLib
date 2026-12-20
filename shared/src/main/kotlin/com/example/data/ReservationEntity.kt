@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -10,5 +11,13 @@ data class ReservationEntity(
     val bookTitle: String,
     val borrowerName: String,
     val borrowerClass: String,
-    val requestDate: Long = System.currentTimeMillis()
-)
+    val requestDate: Long = System.currentTimeMillis(),
+    // Adicionado na versão 12 do banco. Backups antigos não têm o campo e voltam como WAITING.
+    @ColumnInfo(defaultValue = STATUS_WAITING) val status: String = STATUS_WAITING
+) {
+    companion object {
+        const val STATUS_WAITING = "WAITING"
+        const val STATUS_APPROVED = "APPROVED"
+        const val STATUS_REJECTED = "REJECTED"
+    }
+}

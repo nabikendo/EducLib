@@ -103,10 +103,11 @@ jobs:
         working-directory: dist
         run: |
           V="${{ needs.verify.outputs.version }}"
-          for f in *.msi; do mv "$f" "EducLib-Desktop-$V-Windows.msi"; done
-          for f in *.exe; do mv "$f" "EducLib-Desktop-$V-Windows-instalador.exe"; done
-          for f in *.deb; do mv "$f" "EducLib-Desktop-$V-Linux-amd64.deb"; done
-          for f in *.AppImage; do mv "$f" "EducLib-Desktop-$V-Linux-x86_64.AppImage"; done
+          # download-artifact recria as pastas de origem (msi/, exe/, deb/, appimage/): procura em todo o dist.
+          find . -type f -name '*.msi' -exec mv -f {} "EducLib-Desktop-$V-Windows.msi" \;
+          find . -type f -name '*.exe' -exec mv -f {} "EducLib-Desktop-$V-Windows-instalador.exe" \;
+          find . -type f -name '*.deb' -exec mv -f {} "EducLib-Desktop-$V-Linux-amd64.deb" \;
+          find . -type f -name '*.AppImage' -exec mv -f {} "EducLib-Desktop-$V-Linux-x86_64.AppImage" \;
           sha256sum EducLib-Desktop-* > SHA256SUMS.txt
           ls -la
       - name: Create GitHub release

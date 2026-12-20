@@ -140,8 +140,17 @@ jobs:
           test -s "$CURRENT_APK"
           "$APKSIGNER" verify --verbose "$PREVIOUS_APK"
           "$APKSIGNER" verify --verbose "$CURRENT_APK"
-          PREVIOUS_CERT="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
-          CURRENT_CERT="$("$APKSIGNER" verify --print-certs "$CURRENT_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          # Tolerate apksigner output variations (e.g. different signer labels) by matching
+          # any "certificate SHA-256 digest:" line; the comparison below is unchanged.
+          PREVIOUS_CERTS_RAW="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" || true)"
+          CURRENT_CERTS_RAW="$("$APKSIGNER" verify --print-certs "$CURRENT_APK" || true)"
+          PREVIOUS_CERT="$(printf '%s\n' "$PREVIOUS_CERTS_RAW" | sed -n 's/^.*certificate SHA-256 digest: *//p' | head -n 1)"
+          CURRENT_CERT="$(printf '%s\n' "$CURRENT_CERTS_RAW" | sed -n 's/^.*certificate SHA-256 digest: *//p' | head -n 1)"
+          if [ -z "$PREVIOUS_CERT" ] || [ -z "$CURRENT_CERT" ]; then
+            echo "Signer lines seen by the gate (previous, then current):" >&2
+            printf '%s\n' "$PREVIOUS_CERTS_RAW" | grep -i 'certificate' | sed -E 's/[A-Fa-f0-9:]{32,}/[digest]/g' >&2 || true
+            printf '%s\n' "$CURRENT_CERTS_RAW" | grep -i 'certificate' | sed -E 's/[A-Fa-f0-9:]{32,}/[digest]/g' >&2 || true
+          fi
           if [ -z "$PREVIOUS_CERT" ] || [ -z "$CURRENT_CERT" ]; then
             echo "Could not read the signer certificates of the APKs." >&2
             exit 1

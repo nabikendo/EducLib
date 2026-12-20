@@ -134,8 +134,15 @@ jobs:
 
           Licença: GPL-3.0-or-later.
           NOTES
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "EducLib Desktop $V (Windows e Linux)" \
-            --notes-file notes.md \
-            --latest=false \
-            --verify-tag
+          # Se a release já existe (criada pela interface com a tag), só anexa os arquivos
+          # e mantém o texto. Sem ela, cria a release como antes.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --latest=false
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "EducLib Desktop $V (Windows e Linux)" \
+              --notes-file notes.md \
+              --latest=false \
+              --verify-tag
+          fi

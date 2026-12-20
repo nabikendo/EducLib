@@ -108,6 +108,8 @@ jobs:
           find . -type f -name '*.exe' -exec mv -f {} "EducLib-Desktop-$V-Windows-instalador.exe" \;
           find . -type f -name '*.deb' -exec mv -f {} "EducLib-Desktop-$V-Linux-amd64.deb" \;
           find . -type f -name '*.AppImage' -exec mv -f {} "EducLib-Desktop-$V-Linux-x86_64.AppImage" \;
+          # Remove as pastas vazias que sobraram: gh release upload falha ao ler um diretório.
+          find . -mindepth 1 -type d -empty -delete
           sha256sum EducLib-Desktop-* > SHA256SUMS.txt
           ls -la
       - name: Create GitHub release

@@ -3,6 +3,16 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      allow_signer_change:
+        description: 'Permitir APK assinado com certificado diferente do anterior (quebra atualização por cima)'
+        type: boolean
+        default: false
+      signer_change_reason:
+        description: 'Motivo registrado na release quando allow_signer_change for true'
+        type: string
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -111,6 +121,9 @@ jobs:
             gradle assembleRelease --stacktrace
           fi
       - name: Verify APK metadata and signing continuity
+        env:
+          SIGNER_CHANGE_APPROVED: ${{ inputs.allow_signer_change }}
+          SIGNER_CHANGE_REASON: ${{ inputs.signer_change_reason }}
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
@@ -129,9 +142,32 @@ jobs:
           "$APKSIGNER" verify --verbose "$CURRENT_APK"
           PREVIOUS_CERT="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
           CURRENT_CERT="$("$APKSIGNER" verify --print-certs "$CURRENT_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
-          if [ -z "$PREVIOUS_CERT" ] || [ -z "$CURRENT_CERT" ] || [ "$PREVIOUS_CERT" != "$CURRENT_CERT" ]; then
-            echo "Release signer does not match the previously published APK; refusing publication." >&2
+          if [ -z "$PREVIOUS_CERT" ] || [ -z "$CURRENT_CERT" ]; then
+            echo "Could not read the signer certificates of the APKs." >&2
             exit 1
+          fi
+          if [ "$PREVIOUS_CERT" != "$CURRENT_CERT" ]; then
+            if [ "$SIGNER_CHANGE_APPROVED" != "true" ] || [ -z "$SIGNER_CHANGE_REASON" ]; then
+              echo "Release signer does not match the previously published APK; refusing publication." >&2
+              exit 1
+            fi
+            echo "::warning::Troca de assinatura liberada explicitamente: ${SIGNER_CHANGE_REASON}"
+            {
+              echo "Versão ${APP_VERSION} assinada com um certificado NOVO."
+              echo ""
+              echo "Quem tem a versão 16.4.0 (ou anterior) NÃO consegue atualizar por cima deste APK. O Android recusa a instalação porque o certificado mudou. Para usar esta versão:"
+              echo ""
+              echo "1. Faça o backup em JSON do acervo (menu de backup do app) antes de qualquer coisa."
+              echo "2. Desinstale o app atual."
+              echo "3. Instale o APK desta release."
+              echo "4. Restaure o backup JSON."
+              echo ""
+              echo "O applicationId continua o mesmo (com.aistudio.biblioteca.vwtpxn)."
+              echo ""
+              echo "SHA-256 do certificado de assinatura desta release: ${CURRENT_CERT}"
+              echo ""
+              echo "Motivo registrado: ${SIGNER_CHANGE_REASON}"
+            } > "$RUNNER_TEMP/release-notes.md"
           fi
           previous_meta="$("$AAPT" dump badging "$PREVIOUS_APK" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)' versionName='\([^']*\)'.*/\1 \2 \3/p" | head -n 1)"
           current_meta="$("$AAPT" dump badging "$CURRENT_APK" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)' versionName='\([^']*\)'.*/\1 \2 \3/p" | head -n 1)"
@@ -160,11 +196,21 @@ jobs:
         run: |
           APK_NAME="EducLib-${APP_VERSION}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          if [ -f "$RUNNER_TEMP/release-notes.md" ]; then
+            RELEASE_TITLE="EducLib ${APP_VERSION} (nova assinatura)"
+            NOTES_ARGS=(--notes-file "$RUNNER_TEMP/release-notes.md")
+          else
+            RELEASE_TITLE="EducLib ${APP_VERSION}"
+            NOTES_ARGS=(--generate-notes)
+          fi
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$APK_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+            if [ -f "$RUNNER_TEMP/release-notes.md" ]; then
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TITLE" --notes-file "$RUNNER_TEMP/release-notes.md"
+            fi
           else
             gh release create "$GITHUB_REF_NAME" "$APK_NAME" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "EducLib ${APP_VERSION}" \
-              --generate-notes
+              --title "$RELEASE_TITLE" \
+              "${NOTES_ARGS[@]}"
           fi

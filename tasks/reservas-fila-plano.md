@@ -23,5 +23,5 @@ Objetivo: aprovar, rejeitar e promover, sem quebrar o backup JSON v2.
 - applicationId e keystore não mudam neste trabalho.
 
 ## Decisões em aberto (Felipe)
-- Reserva aprovada expira após quantos dias sem retirada? Sugestão: sem expiração nesta fase.
-- Rejeição exige motivo? Sugestão: não, motivo opcional.
+- Reserva aprovada expira após quantos dias sem retirada? Adotado: sem expiração nesta fase (padrão mais simples e reversível; pode ser adicionado depois).
+- Rejeição exige motivo? Adotado: não, sem motivo (padrão mais simples; campo pode ser acrescentado depois).

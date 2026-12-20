@@ -63,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PREVIOUS_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | awk -v current="$GITHUB_REF_NAME" '$0 != current { print; exit }')"
+          PREVIOUS_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]"))) | .tag_name' | awk -v current="$GITHUB_REF_NAME" '$0 != current { print; exit }')"
           if [ -z "$PREVIOUS_TAG" ]; then
             echo "Could not find a published release to compare against." >&2
             exit 1

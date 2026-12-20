@@ -35,9 +35,9 @@ class JdkUpdateHttp(private val client: HttpClient = defaultClient()) : UpdateHt
     override fun download(url: String, target: Path, maxBytes: Long): Path {
         target.parent?.let { Files.createDirectories(it) }
         try {
-            val response = send(url, HttpResponse.BodyHandlers.ofFile(target))
-            if (Files.size(response.body()) > maxBytes) throw IOException("Arquivo maior que o limite permitido.")
-            return response.body()
+            val response = send(url, HttpResponse.BodyHandlers.ofInputStream())
+            response.body().use { copyWithLimit(it, target, maxBytes) }
+            return target
         } catch (e: Exception) {
             Files.deleteIfExists(target)
             throw e
@@ -53,7 +53,10 @@ class JdkUpdateHttp(private val client: HttpClient = defaultClient()) : UpdateHt
             .GET()
             .build()
         val response = client.send(request, handler)
-        if (response.statusCode() !in 200..299) throw IOException("Servidor respondeu ${response.statusCode()}.")
+        if (response.statusCode() !in 200..299) {
+            (response.body() as? java.io.Closeable)?.close()
+            throw IOException("Servidor respondeu ${response.statusCode()}.")
+        }
         return response
     }
 
@@ -104,6 +107,8 @@ class DesktopUpdateChecker(
         val expected = sums[name] ?: throw IOException("Hash do instalador não está publicado.")
         val file = http.download(update.installer.downloadUrl, dir.resolve(name), maxBytes = 300L * 1024 * 1024)
         if (!verifyDownload(file.toFile(), expected)) throw IOException("O arquivo baixado não confere com o hash publicado. Ele foi removido.")
+        // Sem isso o AppImage baixado não abre: o arquivo chega sem permissão de execução.
+        if (name.endsWith(".AppImage")) file.toFile().setExecutable(true, false)
         return file
     }
 
@@ -133,5 +138,23 @@ class DesktopUpdateChecker(
     companion object {
         const val RELEASES_URL = "https://api.github.com/repos/nabikendo/EducLib/releases?per_page=30"
         private val SAFE_FILE_NAME = Regex("[A-Za-z0-9._-]+")
+    }
+}
+
+/**
+ * Copia [input] para [target] parando assim que passar de [maxBytes]. O limite vale durante a
+ * transferência, então um arquivo grande não chega a ocupar o disco antes da recusa.
+ */
+internal fun copyWithLimit(input: java.io.InputStream, target: Path, maxBytes: Long) {
+    Files.newOutputStream(target).use { out ->
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) throw IOException("Arquivo maior que o limite permitido.")
+            out.write(buffer, 0, read)
+        }
     }
 }

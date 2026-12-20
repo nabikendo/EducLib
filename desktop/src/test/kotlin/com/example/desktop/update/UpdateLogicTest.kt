@@ -230,4 +230,37 @@ class UpdateLogicTest {
             DesktopUpdateChecker(FakeHttp(), SemVer(1, 0, 0), InstallerPlatform.WINDOWS).download(update, tmp)
         }
     }
+
+    @Test
+    fun copyWithLimitStopsAsSoonAsTheLimitIsExceeded() {
+        val target = tmp.resolve("grande.bin")
+        assertFailsWith<IOException> {
+            copyWithLimit(java.io.ByteArrayInputStream(ByteArray(100)), target, maxBytes = 10)
+        }
+        assertFalse(Files.size(target) > 10)
+    }
+
+    @Test
+    fun copyWithLimitKeepsTheExactBytesWhenUnderTheLimit() {
+        val target = tmp.resolve("pequeno.bin")
+        copyWithLimit(java.io.ByteArrayInputStream("abc".toByteArray()), target, maxBytes = 3)
+        assertEquals("abc", Files.readString(target))
+    }
+
+    @Test
+    fun appImageIsExecutableAfterVerifiedDownload() {
+        val payload = "appimage".toByteArray()
+        val url = baseUrl + "desktop-v1.1.0/EducLib-Desktop-1.1.0-Linux-x86_64.AppImage"
+        val sumsUrl = baseUrl + "desktop-v1.1.0/SHA256SUMS.txt"
+        val name = "EducLib-Desktop-1.1.0-Linux-x86_64.AppImage"
+        val http = FakeHttp(
+            texts = mapOf(sumsUrl to "${hex(payload)}  $name\n"),
+            files = mapOf(url to payload),
+        )
+        val update = AvailableUpdate(SemVer(1, 1, 0), ReleaseAsset(name, url, 10), ReleaseAsset("SHA256SUMS.txt", sumsUrl, 100))
+
+        val file = DesktopUpdateChecker(http, SemVer(1, 0, 0), InstallerPlatform.LINUX_APPIMAGE).download(update, tmp)
+
+        assertTrue(file.toFile().canExecute())
+    }
 }

@@ -2,7 +2,7 @@
 
 O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
 
-Versões atuais: **Android 16.8.1** (`versionCode` 27) e **computador 1.3.0**.
+Versões atuais: **Android 16.8.1** (`versionCode` 27) e **computador 1.3.1**.
 
 ## Estrutura do repositório
 
@@ -47,7 +47,7 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 **Instalação:** baixe os instaladores na release **EducLib Desktop** da página [Releases](https://github.com/nabikendo/EducLib/releases). Essa release é criada pelo workflow *Release Desktop* a partir de uma tag `desktop-vX.Y.Z`; se ainda não aparecer na página, o instalador não foi publicado e pode ser gerado conforme as instruções de desenvolvimento abaixo.
 
 - **Windows:** execute o `.msi` (ou o `.exe`). A instalação é só para o usuário atual e não pede senha de administrador.
-- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.3.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
+- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.3.1-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 

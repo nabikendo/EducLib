@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +32,7 @@ fun LibraryWelcomeHeader(
     bookCount: Int,
     hasSearch: Boolean,
     onAddBook: (() -> Unit)? = null,
+    onOpenShelves: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val countLabel = when {
@@ -43,8 +45,21 @@ fun LibraryWelcomeHeader(
         title = "Acervo",
         subtitle = countLabel,
         modifier = modifier,
-        trailing = if (onAddBook != null) {
+        trailing = if (onAddBook != null || onOpenShelves != null) {
             {
+                if (onOpenShelves != null) {
+                    androidx.compose.material3.IconButton(
+                        onClick = onOpenShelves,
+                        modifier = Modifier.size(48.dp).testTag("open_shelves_button")
+                    ) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Outlined.GridView,
+                            contentDescription = "Estantes",
+                            tint = com.example.ui.theme.LibraryMuted
+                        )
+                    }
+                }
+                if (onAddBook != null) {
                 Button(
                     onClick = onAddBook,
                     shape = EducShapes.control,
@@ -54,6 +69,7 @@ fun LibraryWelcomeHeader(
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Adicionar livro")
+                }
                 }
             }
         } else null

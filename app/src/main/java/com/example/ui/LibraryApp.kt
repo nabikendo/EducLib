@@ -818,6 +818,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
     var selectedTab by rememberSaveable { mutableStateOf(0) } // 0 = Catalog/Acervo, 1 = Circulation/Empréstimos, 2 = Borrowers, 3 = Configurations
     var isAddingBookRoute by rememberSaveable { mutableStateOf(false) }
     var bookToEditId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var isShelvesRoute by rememberSaveable { mutableStateOf(false) }
     val bookToEdit = books.firstOrNull { it.id == bookToEditId }
 
     LaunchedEffect(selectedTab) {
@@ -834,20 +835,24 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         selectedTab = tab
         isAddingBookRoute = false
         bookToEditId = null
+        isShelvesRoute = false
     }
-    val showingForm = isAddingBookRoute || bookToEditId != null
+    val showingForm = isAddingBookRoute || bookToEditId != null || isShelvesRoute
     val screen: @Composable () -> Unit = {
         RenderScreen(
             selectedTab = selectedTab,
             isAdding = isAddingBookRoute,
             editingBookId = bookToEditId,
             editingBook = bookToEdit,
+            isShelves = isShelvesRoute,
             viewModel = viewModel,
             onAddBookRoute = { isAddingBookRoute = true },
             onEditBookRoute = { bookToEditId = it.id },
+            onOpenShelves = { isShelvesRoute = true },
             onBack = {
                 isAddingBookRoute = false
                 bookToEditId = null
+                isShelvesRoute = false
             }
         )
     }
@@ -961,7 +966,8 @@ private data class AppScreenRoute(
     val selectedTab: Int,
     val isAdding: Boolean,
     val editingBookId: Int?,
-    val editingBook: BookEntity?
+    val editingBook: BookEntity?,
+    val isShelves: Boolean
 )
 
 @OptIn(ExperimentalAnimationApi::class)
@@ -974,10 +980,12 @@ fun RenderScreen(
     viewModel: LibraryViewModel,
     onAddBookRoute: () -> Unit,
     onEditBookRoute: (BookEntity) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isShelves: Boolean = false,
+    onOpenShelves: () -> Unit = {}
 ) {
-    val route = remember(selectedTab, isAdding, editingBookId, editingBook) {
-        AppScreenRoute(selectedTab, isAdding, editingBookId, editingBook)
+    val route = remember(selectedTab, isAdding, editingBookId, editingBook, isShelves) {
+        AppScreenRoute(selectedTab, isAdding, editingBookId, editingBook, isShelves)
     }
 
     AnimatedContent(
@@ -990,6 +998,9 @@ fun RenderScreen(
     ) { targetRoute ->
         Box(modifier = Modifier.fillMaxSize()) {
             when {
+                targetRoute.isShelves -> {
+                    ShelvesScreen(viewModel = viewModel, onBack = onBack)
+                }
                 targetRoute.isAdding -> {
                     AddEditBookScreen(bookToEdit = null, viewModel = viewModel, onBack = onBack)
                 }
@@ -1005,11 +1016,11 @@ fun RenderScreen(
                 }
                 else -> {
                     when (targetRoute.selectedTab) {
-                        0 -> CatalogTab(viewModel, onAddBookRoute, onEditBookRoute)
+                        0 -> CatalogTab(viewModel, onAddBookRoute, onEditBookRoute, onOpenShelves)
                         1 -> LoansTab(viewModel)
                         2 -> BorrowersTab(viewModel)
                         3 -> SettingsTab(viewModel)
-                        else -> CatalogTab(viewModel, onAddBookRoute, onEditBookRoute)
+                        else -> CatalogTab(viewModel, onAddBookRoute, onEditBookRoute, onOpenShelves)
                     }
                 }
             }
@@ -1460,7 +1471,8 @@ fun GuideItem(
 fun CatalogTab(
     viewModel: LibraryViewModel,
     onAddBookClick: () -> Unit,
-    onEditBookClick: (BookEntity) -> Unit
+    onEditBookClick: (BookEntity) -> Unit,
+    onOpenShelves: () -> Unit = {}
 ) {
     val books by viewModel.books.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
@@ -1512,7 +1524,8 @@ fun CatalogTab(
             LibraryWelcomeHeader(
                 bookCount = books.size,
                 hasSearch = searchQuery.isNotBlank(),
-                onAddBook = if (isTablet) onAddBookClick else null
+                onAddBook = if (isTablet) onAddBookClick else null,
+                onOpenShelves = onOpenShelves
             )
         }
 

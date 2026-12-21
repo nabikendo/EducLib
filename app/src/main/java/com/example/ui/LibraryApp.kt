@@ -2721,113 +2721,55 @@ fun OverdueWhatsAppDialog(
     var message by remember { mutableStateOf(defaultMsg) }
     val context = LocalContext.current
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.Send,
-                    contentDescription = null,
-                    tint = StatusAvailableGreenText,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = "Alerta de Devolução 💬",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Prepare uma mensagem para o leitor ${loan.borrowerName}. Ao atualizar o celular abaixo, o cadastro do leitor será atualizado na base de dados automaticamente.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ThemeSecondaryText
-                )
+    val copyMessage: () -> Unit = {
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Alerta de Livro", message))
+            Toast.makeText(context, "Mensagem copiada.", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Erro ao copiar mensagem", Toast.LENGTH_SHORT).show()
+        }
+    }
 
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("Número de Celular") },
-                    placeholder = { Text("Digite o número de celular") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ThemePurplePrimary,
-                        focusedLabelColor = ThemePurplePrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone
-                    )
-                )
-
-                OutlinedTextField(
-                    value = message,
-                    onValueChange = { message = it },
-                    label = { Text("Texto da Mensagem") },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ThemePurplePrimary,
-                        focusedLabelColor = ThemePurplePrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-        },
-        confirmButton = {
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Avisar sobre o atraso",
+        subtitle = "${loan.borrowerName} · ${loan.bookTitle}",
+        actions = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = ThemeSecondaryText) }
+            TextButton(onClick = copyMessage) { Text("Copiar", color = ThemePurplePrimary) }
             Button(
                 onClick = {
                     if (phone.isBlank()) {
-                        Toast.makeText(context, "Por favor, informe o telefone do leitor.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Informe o telefone do leitor.", Toast.LENGTH_SHORT).show()
                     } else {
                         onSubmit(phone, message)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Enviar por WhatsApp", color = Color.White)
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = {
-                        try {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip = android.content.ClipData.newPlainText("Alerta de Livro", message)
-                            clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "Mensagem copiada para a área de transferência!", Toast.LENGTH_SHORT).show()
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "Erro ao copiar mensagem", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Copiar")
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    shape = EducShapes.control
-                ) {
-                    Text("Cancelar")
-                }
-            }
+                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                shape = EducShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Enviar pelo WhatsApp") }
         }
-    )
+    ) {
+        EducField(
+            label = "Telefone",
+            value = phone,
+            onValueChange = { phone = it },
+            placeholder = "Ex.: (63) 98888-7777",
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone,
+            container = LibraryPaper,
+            supportingText = "Se mudar o número aqui, o cadastro do leitor é atualizado."
+        )
+        EducField(
+            label = "Mensagem",
+            value = message,
+            onValueChange = { message = it },
+            singleLine = false,
+            minLines = 4,
+            container = LibraryPaper
+        )
+    }
 }
 
 private fun Context.findActivity(): Activity? {
@@ -3833,7 +3775,7 @@ fun BorrowerAvatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color.White)
+            .background(LibrarySurface)
             .border(borderWidth, ThemePurplePrimary, CircleShape),
         contentAlignment = Alignment.Center
     ) {
@@ -5395,190 +5337,109 @@ fun ReservationCard(
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val shareContext = LocalContext.current
+    var menuOpen by remember(reservation.id) { mutableStateOf(false) }
+    val notifyWhatsApp: () -> Unit = {
+        try {
+            val number = borrowerPhone.orEmpty().replace(Regex("[^0-9]"), "")
+            val text = "Olá ${reservation.borrowerName}, o livro '${reservation.bookTitle}' que você reservou na EducLib já está disponível! Por favor, venha retirá-lo o mais breve possível para não perder a reserva."
+            val url = "https://api.whatsapp.com/send?phone=55$number&text=${java.net.URLEncoder.encode(text, "UTF-8")}"
+            shareContext.startActivity(Intent(Intent.ACTION_VIEW).apply { data = android.net.Uri.parse(url) })
+        } catch (e: Exception) {
+            Toast.makeText(shareContext, "Erro ao abrir o WhatsApp", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val rejected = reservation.status == ReservationEntity.STATUS_REJECTED
+    val waiting = reservation.status == ReservationEntity.STATUS_WAITING
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, ThemeBorder),
-        shape = RoundedCornerShape(16.dp)
+        colors = CardDefaults.cardColors(containerColor = LibraryCardSurface),
+        border = BorderStroke(0.5.dp, ThemeBorder),
+        shape = EducShapes.card
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(StatusBorrowedAmberBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = reservation.borrowerName.take(2).uppercase(),
-                            color = StatusBorrowedAmberText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Text(
-                            text = reservation.borrowerName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemeOnBackground
-                        )
-                        Text(
-                            text = "Turma: ${reservation.borrowerClass}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ThemeSecondaryText
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Cancelar Reserva",
-                        tint = Color.Red,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = ThemeBorder, thickness = 0.5.dp)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = "Livro Reservado:",
-                style = MaterialTheme.typography.labelSmall,
-                color = ThemeSecondaryText,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = reservation.bookTitle,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                color = ThemePurplePrimary,
-                modifier = Modifier.padding(vertical = 2.dp)
-            )
-
-            Text(
-                text = "Reservado em: ${dateFormat.format(Date(reservation.requestDate))}",
-                style = MaterialTheme.typography.bodySmall,
-                color = ThemeSecondaryText
-            )
-
-            when (reservation.status) {
-                ReservationEntity.STATUS_APPROVED -> Text(
-                    text = "Aprovada: aguardando retirada",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StatusAvailableGreenText,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                ReservationEntity.STATUS_REJECTED -> Text(
-                    text = "Rejeitada",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StatusOverdueRedText,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            if (reservation.status == ReservationEntity.STATUS_WAITING) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onApprove, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text("Aprovar", fontSize = 13.sp)
-                    }
-                    OutlinedButton(onClick = onReject, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text("Rejeitar", fontSize = 13.sp, color = StatusOverdueRedText)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (bookAvailable) StatusAvailableGreenBg else StatusOverdueRedBg)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(StatusBorrowedAmberBg),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (bookAvailable) "EXEMPLAR ATUALMENTE DISPONÍVEL" else "AGUARDANDO EXEMPLAR DEVOLVER",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (bookAvailable) StatusAvailableGreenText else StatusOverdueRedText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        text = reservation.borrowerName.take(2).uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StatusBorrowedAmberText
                     )
                 }
-
-                if (bookAvailable && reservation.status != ReservationEntity.STATUS_REJECTED) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (!borrowerPhone.isNullOrBlank()) {
-                            IconButton(
-                                onClick = {
-                                    try {
-                                        val number = borrowerPhone.replace(Regex("[^0-9]"), "")
-                                        val text = "Olá ${reservation.borrowerName}, o livro '${reservation.bookTitle}' que você reservou na EducLib já está disponível! Por favor, venha retirá-lo o mais breve possível para não perder a reserva."
-                                        val url = "https://api.whatsapp.com/send?phone=55$number&text=${java.net.URLEncoder.encode(text, "UTF-8")}"
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            data = android.net.Uri.parse(url)
-                                        }
-                                        shareContext.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(shareContext, "Erro ao abrir o WhatsApp", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(StatusAvailableGreenBg).size(36.dp), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.Send,
-                                        contentDescription = "Notificar por WhatsApp",
-                                        tint = StatusAvailableGreenText,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(reservation.borrowerName, style = MaterialTheme.typography.titleMedium, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(loanClassLabel(reservation.borrowerClass), style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Mais ações da reserva", tint = ThemeSecondaryText)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (bookAvailable && !rejected && !borrowerPhone.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Avisar no WhatsApp") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null) },
+                                onClick = { menuOpen = false; notifyWhatsApp() }
+                            )
                         }
+                        DropdownMenuItem(
+                            text = { Text("Cancelar reserva", color = StatusOverdueRedText) },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = StatusOverdueRedText) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
+                    }
+                }
+            }
 
+            Spacer(Modifier.height(10.dp))
+            Column(modifier = Modifier.padding(end = 8.dp)) {
+                Text(reservation.bookTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ThemeOnBackground)
+                Text("Reservado em ${dateFormat.format(Date(reservation.requestDate))}", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = when {
+                        rejected -> "Reserva rejeitada"
+                        reservation.status == ReservationEntity.STATUS_APPROVED -> "Aprovada, aguardando retirada"
+                        bookAvailable -> "Exemplar disponível"
+                        else -> "Aguardando devolução de um exemplar"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        rejected -> StatusOverdueRedText
+                        bookAvailable || reservation.status == ReservationEntity.STATUS_APPROVED -> StatusAvailableGreenText
+                        else -> StatusBorrowedAmberText
+                    }
+                )
+            }
+
+            if (waiting || (bookAvailable && !rejected)) {
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (waiting) {
+                        OutlinedButton(
+                            onClick = onReject,
+                            shape = EducShapes.control,
+                            border = BorderStroke(1.dp, ThemeBorder),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        ) { Text("Rejeitar", color = StatusOverdueRedText, maxLines = 1) }
+                        OutlinedButton(
+                            onClick = onApprove,
+                            shape = EducShapes.control,
+                            border = BorderStroke(1.dp, ThemeBorder),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        ) { Text("Aprovar", color = ThemePurplePrimary, maxLines = 1) }
+                    }
+                    if (bookAvailable && !rejected) {
                         Button(
                             onClick = onPromote,
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(36.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Emprestar", fontSize = 13.sp, color = Color.White)
-                        }
+                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                            shape = EducShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        ) { Text("Emprestar", maxLines = 1) }
                     }
                 }
             }
@@ -5590,80 +5451,71 @@ fun ReservationCard(
 // NEW INNOVATIVE COMPONENT: DYNAMIC CANVAS-BASED GRAPHIC GENERATORS & DIALOGS
 // ============================================================================
 
+/**
+ * Gera a matriz de um código de verdade (QR ou código de barras) com o ZXing, que o app já usa para
+ * ler códigos. Devolve null quando o texto não cabe no formato.
+ */
+private fun encodeCode(content: String, format: com.google.zxing.BarcodeFormat): com.google.zxing.common.BitMatrix? =
+    runCatching {
+        com.google.zxing.MultiFormatWriter().encode(
+            content, format, 0, 0,
+            mapOf(
+                com.google.zxing.EncodeHintType.MARGIN to 0,
+                com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8"
+            )
+        )
+    }.getOrNull()
+
+/** Desenha a matriz em preto sobre branco, sempre, mesmo no modo escuro: é o que os leitores leem. */
+@Composable
+private fun CodeCanvas(matrix: com.google.zxing.common.BitMatrix?, modifier: Modifier) {
+    Canvas(modifier = modifier) {
+        drawRect(Color.White)
+        if (matrix == null) return@Canvas
+        val cw = size.width / matrix.width
+        val ch = size.height / matrix.height
+        for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
+            if (matrix[x, y]) drawRect(
+                Color.Black,
+                topLeft = androidx.compose.ui.geometry.Offset(x * cw, y * ch),
+                size = androidx.compose.ui.geometry.Size(cw + 0.5f, ch + 0.5f)
+            )
+        }
+    }
+}
+
+/** QR code real com o texto informado (na carteirinha, a matrícula ou o nome do leitor). */
 @Composable
 fun BorrowerQrCode(
     content: String,
     modifier: Modifier = Modifier,
     color: Color = Color.Black
 ) {
-    Canvas(modifier = modifier) {
-        val sizePx = size.width
-        val modules = 21
-        val moduleSize = sizePx / modules
-        val hash = content.hashCode().toLong()
-        val random = java.util.Random(hash)
-
-        for (row in 0 until modules) {
-            for (col in 0 until modules) {
-                val isFinderPattern = (row < 7 && col < 7) || 
-                                      (row < 7 && col >= modules - 7) || 
-                                      (row >= modules - 7 && col < 7)
-                
-                var isDark = false
-                if (isFinderPattern) {
-                    val r = if (row >= modules - 7) row - (modules - 7) else row
-                    val c = if (col >= modules - 7) col - (modules - 7) else col
-                    val isBorder = r == 0 || r == 6 || c == 0 || c == 6
-                    val isCenter = r in 2..4 && c in 2..4
-                    isDark = isBorder || isCenter
-                } else {
-                    val isTimingLine = (row == 6 && col % 2 == 0) || (col == 6 && row % 2 == 0)
-                    if (isTimingLine) {
-                        isDark = true
-                    } else {
-                        isDark = random.nextBoolean()
-                    }
-                }
-
-                if (isDark) {
-                    drawRect(
-                        color = color,
-                        topLeft = androidx.compose.ui.geometry.Offset(col * moduleSize, row * moduleSize),
-                        size = androidx.compose.ui.geometry.Size(moduleSize + 0.5f, moduleSize + 0.5f)
-                    )
-                }
-            }
-        }
-    }
+    val matrix = remember(content) { encodeCode(content, com.google.zxing.BarcodeFormat.QR_CODE) }
+    CodeCanvas(matrix, modifier)
 }
 
+/**
+ * Código de barras real. Um ISBN de 13 dígitos vira EAN-13 (o padrão impresso nos livros);
+ * qualquer outro texto vira Code 128, sem acentos.
+ */
 @Composable
 fun BookBarcodeCode(
     content: String,
     modifier: Modifier = Modifier,
     color: Color = Color.Black
 ) {
-    Canvas(modifier = modifier) {
-        val widthPx = size.width
-        val heightPx = size.height
-        val hash = content.hashCode().toLong()
-        val random = java.util.Random(hash)
-        
-        var currentX = 0f
-        while (currentX < widthPx) {
-            val barWidth = (random.nextInt(3) + 1) * 3f
-            val spaceWidth = (random.nextInt(3) + 1) * 3f
-            
-            if (currentX + barWidth <= widthPx) {
-                drawRect(
-                    color = color,
-                    topLeft = androidx.compose.ui.geometry.Offset(currentX, 0f),
-                    size = androidx.compose.ui.geometry.Size(barWidth, heightPx)
-                )
-            }
-            currentX += barWidth + spaceWidth
-        }
+    val matrix = remember(content) {
+        val digits = content.filter { it.isDigit() }
+        (if (digits.length == 13 && digits.length == content.replace("-", "").length)
+            encodeCode(digits, com.google.zxing.BarcodeFormat.EAN_13) else null)
+            ?: encodeCode(
+                java.text.Normalizer.normalize(content, java.text.Normalizer.Form.NFD)
+                    .replace(Regex("\\p{M}+"), "").filter { it.code in 32..126 },
+                com.google.zxing.BarcodeFormat.CODE_128
+            )
     }
+    CodeCanvas(matrix, modifier)
 }
 
 @Composable
@@ -5672,221 +5524,114 @@ fun CarteirinhaDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(20.dp),
+    val qrContent = borrower.identifier.takeIf { it.isNotBlank() && it != "Sem Matrícula" } ?: borrower.name
+    val isBlocked = borrower.blockedUntil != null && borrower.blockedUntil!! > System.currentTimeMillis()
+
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Carteirinha",
+        maxWidth = 460.dp,
+        actions = {
+            TextButton(onClick = onDismiss) { Text("Fechar", color = ThemeSecondaryText) }
+            Button(
+                onClick = {
+                    val text = """
+                        🆔 *CARTEIRINHA DIGITAL - EducLib* 🆔
+
+                        👤 *Leitor:* ${borrower.name}
+                        📞 *Contato:* ${borrower.phone.ifBlank { "Não informado" }}
+                        🎓 *Série/Turma:* ${borrower.classRoom}
+                        🔢 *Matrícula/ID:* ${borrower.identifier}
+
+                        _Apresente esta carteirinha para efetuar novos empréstimos ou devoluções._
+                    """.trimIndent()
+                    val intent = Intent().apply {
+                        action = Intent.ACTION_SEND
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        type = "text/plain"
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Enviar Carteirinha"))
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                shape = EducShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Compartilhar") }
+        }
+    ) {
+        // O cartão em si: faixa na cor de destaque, dados do leitor e o QR.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(LibraryPaper)
+                .border(0.5.dp, ThemeBorder, RoundedCornerShape(24.dp))
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(20.dp)
-                    .fillMaxWidth()
-                    .verticalScrollWithKeyboard(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.fillMaxWidth().background(ThemePurplePrimary).padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header of the card body
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocalLibrary,
-                            contentDescription = null,
-                            tint = ThemePurplePrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "EducLib",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemePurplePrimary
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ThemePurpleLight)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "CARTEIRA DE LEITOR",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemePurplePrimary
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Credentials graphic card layout
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = ThemePurpleLight.copy(alpha = 0.4f)),
-                    border = BorderStroke(1.5.dp, ThemePurplePrimary.copy(alpha = 0.4f)),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // User avatar
-                        BorrowerAvatar(
-                            photoUri = borrower.photoUri,
-                            name = borrower.name,
-                            size = 72.dp,
-                            borderWidth = 1.5.dp
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Identification Details
-                        Text(
-                            text = borrower.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemeOnBackground,
-                            textAlign = TextAlign.Center
-                        )
-                        
-                        Text(
-                            text = if (borrower.type == "Aluno") "Aluno" else "Professor(a)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemePurplePrimary
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Turma/Série", fontSize = 12.sp, color = ThemeSecondaryText)
-                                Text(
-                                    text = borrower.classRoom.ifBlank { "Sem Turma" },
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = ThemeOnBackground
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Matrícula/ID", fontSize = 12.sp, color = ThemeSecondaryText)
-                                Text(
-                                    text = borrower.identifier.ifBlank { "NÃO INF" },
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = ThemeOnBackground
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // QR Code generator integration
-                        Box(
-                            modifier = Modifier
-                                .size(120.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .border(1.dp, ThemeBorder)
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BorrowerQrCode(
-                                content = "borrower_id:${borrower.identifier.ifBlank { borrower.name }}",
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Código de Validação QR",
-                            fontSize = 12.sp,
-                            color = ThemeSecondaryText
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Card Blocked details
-                val isBlocked = borrower.blockedUntil != null && borrower.blockedUntil!! > System.currentTimeMillis()
-                if (isBlocked) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(StatusOverdueRedBg)
-                            .padding(10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "⚠️ LEITOR BLOQUEADO POR ATRASO",
-                            color = StatusOverdueRedText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                // Share ID card button details
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val text = """
-                                🆔 *CARTEIRINHA DIGITAL - EducLib* 🆔
-                                
-                                👤 *Leitor:* ${borrower.name}
-                                📞 *Contato:* ${borrower.phone.ifBlank { "Não informado" }}
-                                🎓 *Série/Turma:* ${borrower.classRoom}
-                                🔢 *Código Matrícula/ID:* ${borrower.identifier}
-                                🏫 *Instituição:* Biblioteca Escolar/Municipal
-                                
-                                _Apresente esta carteirinha para efetuar novos empréstimos ou devoluções._
-                            """.trimIndent()
-                            val intent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, text)
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Enviar Carteirinha"))
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Compartilhar", fontSize = 14.sp)
-                    }
-
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.5f)
-                    ) {
-                        Text("Fechar Carteirinha", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Icon(Icons.Outlined.LocalLibrary, contentDescription = null, tint = LibraryOnAccent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("EducLib", style = MaterialTheme.typography.titleMedium, color = LibraryOnAccent, modifier = Modifier.weight(1f))
+                Text("Carteira de leitor", style = MaterialTheme.typography.labelMedium, color = LibraryOnAccent)
+            }
+            Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                BorrowerAvatar(photoUri = borrower.photoUri, name = borrower.name, size = 64.dp, borderWidth = 1.5.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(borrower.name, style = MaterialTheme.typography.titleLarge, color = ThemeOnBackground)
+                    Text(
+                        if (borrower.type == "Aluno") "Aluno · ${borrower.classRoom.ifBlank { "sem turma" }}"
+                        else "Professor · ${borrower.identifier}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ThemeSecondaryText
+                    )
+                    if (borrower.type == "Aluno" && borrower.identifier.isNotBlank() && borrower.identifier != "Sem Matrícula") {
+                        Text("Matrícula ${borrower.identifier}", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
                     }
                 }
             }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(168.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .padding(14.dp)
+                ) {
+                    BorrowerQrCode(content = qrContent, modifier = Modifier.fillMaxSize())
+                }
+                Text(
+                    "QR com ${if (qrContent == borrower.name) "o nome" else "a matrícula"} do leitor",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ThemeSecondaryText,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
         }
+        if (isBlocked) EducNotice(text = "Leitor bloqueado por atraso.", danger = true, icon = Icons.Outlined.Block)
     }
+}
+
+/** CDD sugerida pelo gênero: é só um ponto de partida, a bibliotecária confere. */
+private fun suggestedCdd(genre: String): String = when (genre.lowercase().trim()) {
+    "poesia" -> "869.1"
+    "história" -> "900"
+    "didáticos", "didático" -> "370"
+    "infantil", "infanto-juvenil" -> "028.5"
+    "romance", "literatura clássica", "ficção científica", "mistério", "ficção", "literatura" -> "869.3"
+    else -> "800"
+}
+
+/** Notação de autor simplificada: três letras do sobrenome e a inicial do título (sem artigo). */
+private fun authorNotation(author: String, title: String): String {
+    val surname = author.trim().split(" ").lastOrNull().orEmpty()
+    val articles = setOf("o", "a", "os", "as", "um", "uma", "the")
+    val firstWord = title.trim().split(" ").firstOrNull { it.lowercase() !in articles }.orEmpty()
+    return (surname.take(3).uppercase() + " " + firstWord.take(1).lowercase()).trim()
 }
 
 @Composable
@@ -5895,275 +5640,139 @@ fun FichaEtiquetaDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Ficha Catalográfica, 1 = Etiqueta de Lombada
-    
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
-        ) {
+    var tab by remember { mutableStateOf("Ficha catalográfica") }
+    val cdd = remember(book.genre) { suggestedCdd(book.genre) }
+    val notation = remember(book.author, book.title) { authorNotation(book.author, book.title) }
+    val isbn = book.isbn.trim()
+    val formattedAuthor = remember(book.author) {
+        val parts = book.author.trim().split(" ")
+        if (parts.size > 1) "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}" else book.author.uppercase()
+    }
+    val ink = Color(0xFF111111)
+
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Ficha e etiquetas",
+        subtitle = book.title,
+        maxWidth = 620.dp,
+        actions = {
+            TextButton(onClick = onDismiss) { Text("Fechar", color = ThemeSecondaryText) }
+            Button(
+                onClick = {
+                    val text = buildString {
+                        appendLine("📎 *FICHA DO LIVRO* 📎")
+                        appendLine()
+                        appendLine("📘 *Livro:* ${book.title}")
+                        appendLine("👤 *Autor:* ${book.author}")
+                        appendLine("🗄️ *Gênero:* ${book.genre}")
+                        appendLine("📅 *Ano:* ${book.year}")
+                        appendLine("📍 *Localização:* ${book.location}")
+                        if (isbn.isNotBlank()) appendLine("🔢 *ISBN:* $isbn")
+                        appendLine("🏷️ *Classificação sugerida:* CDD $cdd · $notation")
+                    }
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent().apply { action = Intent.ACTION_SEND; putExtra(Intent.EXTRA_TEXT, text); type = "text/plain" },
+                            "Compartilhar Ficha"
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                shape = EducShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Compartilhar") }
+        }
+    ) {
+        EducFilterRow(options = listOf("Ficha catalográfica", "Etiquetas"), selected = tab, onSelect = { tab = it })
+
+        if (tab == "Ficha catalográfica") {
+            // A ficha é para imprimir: papel branco e texto preto, também no modo escuro.
             Column(
                 modifier = Modifier
-                    .padding(20.dp)
                     .fillMaxWidth()
-                    .verticalScrollWithKeyboard(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .border(0.5.dp, ThemeBorder, RoundedCornerShape(12.dp))
+                    .padding(18.dp)
             ) {
-                Text(
-                    text = "Gerador de Fichas e Código",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = ThemePurplePrimary
-                )
-                Text(
-                    text = book.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ThemeSecondaryText,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-
-                // Tab selectors inside
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = Color.Transparent,
-                    contentColor = ThemePurplePrimary,
-                    modifier = Modifier.fillMaxWidth().height(40.dp)
-                ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("Ficha Catalográfica", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Etiqueta & Código", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (selectedTab == 0) {
-                    // TAB 0: FICHA CATALOGRÁFICA
-                    val cdd = when(book.genre.lowercase().trim()) {
-                        "infantil", "infanto-juvenil" -> "028.5"
-                        "ficção", "romance", "literatura" -> "869.3"
-                        "história", "geografia" -> "900"
-                        "ciências", "biologia", "química", "física" -> "500"
-                        "matemática" -> "510"
-                        "poesia" -> "869.1"
-                        "religião" -> "200"
-                        else -> "800"
+                HorizontalDivider(color = ink, thickness = 1.dp)
+                Row(modifier = Modifier.padding(vertical = 12.dp)) {
+                    Column(modifier = Modifier.width(64.dp)) {
+                        Text(cdd, style = MaterialTheme.typography.labelLarge, color = ink)
+                        Text(notation, style = MaterialTheme.typography.labelLarge, color = ink)
                     }
-                    val cutter = remember(book.title, book.author) {
-                        val authorFirst = book.author.trim().split(" ").lastOrNull()?.firstOrNull()?.uppercase() ?: "X"
-                        val titleFirst = book.title.trim().substringBefore(" ").firstOrNull()?.lowercase() ?: "x"
-                        val num = (book.title.length * 3) + 12
-                        "$authorFirst$num$titleFirst"
-                    }
-
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                        border = BorderStroke(1.dp, ThemeBorder),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Ficha Catalográfica desenvolvida localmente (CIP)",
-                                fontSize = 12.sp,
-                                color = ThemeSecondaryText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider(color = Color.Black, thickness = 1.dp)
-                            
-                            Row(modifier = Modifier.padding(top = 12.dp)) {
-                                Column(modifier = Modifier.width(48.dp)) {
-                                    Text(text = cdd, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Black)
-                                    Text(text = cutter, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Black)
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    val formattedAuthor = remember(book.author) {
-                                        val parts = book.author.trim().split(" ")
-                                        if (parts.size > 1) {
-                                            "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}"
-                                        } else {
-                                            book.author.uppercase()
-                                        }
-                                    }
-                                    Text(text = formattedAuthor, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.Black)
-                                    Text(
-                                        text = "${book.title} / ${book.author} — Edição Escolar local, ${book.year}.",
-                                        fontSize = 13.sp,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(vertical = 4.dp)
-                                    )
-                                    Text(text = "${book.title.length * 4} p. ; il.", fontSize = 12.sp, color = Color.Black)
-                                    Text(text = "ISBN: 978-85-8822-${(book.id * 17) + 100}-X (Local)", fontSize = 12.sp, color = Color.Black)
-                                    
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(text = "1. Gênero: ${book.genre}. 2. Localização: ${book.location}. I. Título.", fontSize = 12.sp, color = Color.Black)
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = Color.Black, thickness = 1.dp)
-                        }
-                    }
-                } else {
-                    // TAB 1: ETIQUETA DE LOMBADA / CÓDIGO
-                    val cutter = remember(book.title, book.author) {
-                        val authorFirst = book.author.trim().split(" ").lastOrNull()?.firstOrNull()?.uppercase() ?: "X"
-                        val titleFirst = book.title.trim().substringBefore(" ").firstOrNull()?.lowercase() ?: "x"
-                        val num = (book.title.length * 3) + 12
-                        "$authorFirst$num$titleFirst"
-                    }
-                    val cdd = when(book.genre.lowercase().trim()) {
-                        "infantil", "infanto-juvenil" -> "028.5"
-                        "ficção", "romance", "literatura" -> "869.3"
-                        "história", "geografia" -> "900"
-                        "ciências", "biologia", "química", "física" -> "500"
-                        "matemática" -> "510"
-                        "poesia" -> "869.1"
-                        "religião" -> "200"
-                        else -> "800"
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Spine Tag (Mini Card)
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = ThemePurpleLight.copy(alpha = 0.5f)),
-                            border = BorderStroke(1.5.dp, ThemePurplePrimary.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("Etiqueta de Lombada", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                
-                                Box(
-                                    modifier = Modifier
-                                        .background(Color.White)
-                                        .border(0.5.dp, ThemeBorder)
-                                        .padding(horizontal = 8.dp, vertical = 12.dp)
-                                        .width(64.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(cdd, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                        Text(cutter, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                        Text(book.location.take(8), fontSize = 12.sp, color = ThemeSecondaryText)
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Colar na lombada", fontSize = 12.sp, color = ThemeSecondaryText)
-                            }
-                        }
-
-                        // Barcode Tag (Wide Card)
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, ThemeBorder),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1.5f)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("Código de Barras", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                // Render customizable dynamic Barcode
-                                BookBarcodeCode(
-                                    content = "book_barcode:${book.id}",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(44.dp)
-                                )
-
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "* ${book.id.toString().padStart(5, '0')} *",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    color = Color.Black
-                                )
-                                Text(book.title.take(16), fontSize = 12.sp, color = ThemeSecondaryText, maxLines = 1)
-                            }
-                        }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(formattedAuthor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
+                        Text("${book.title} / ${book.author}. — ${book.year}.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                        if (isbn.isNotBlank()) Text("ISBN $isbn", style = MaterialTheme.typography.bodySmall, color = ink)
+                        Text("1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
                     }
                 }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val text = """
-                                📎 *REGISTRO E FICHA CATALOGRÁFICA* 📎
-                                
-                                📘 *Livro:* ${book.title}
-                                👤 *Autor:* ${book.author}
-                                🗄️ *Gênero:* ${book.genre}
-                                📅 *Ano:* ${book.year}
-                                📍 *Localização:* ${book.location}
-                                🏷️ *Cutter:* ${book.author.take(1).uppercase()}${(book.title.length * 3) + 12}${book.title.take(1).lowercase()}
-                                📊 *Código de Identificação:* ${book.id.toString().padStart(5, '0')}
-                                
-                                _Etapa concluída: Ficha pronta para rotulagem._
-                            """.trimIndent()
-                            val intent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, text)
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Compartilhar Ficha"))
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
+                HorizontalDivider(color = ink, thickness = 1.dp)
+            }
+            Text(
+                "A CDD vem do gênero e a notação de autor é simplificada: são sugestões para conferir, não a classificação oficial.",
+                style = MaterialTheme.typography.bodySmall,
+                color = ThemeSecondaryText
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .width(88.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White)
+                            .border(0.5.dp, ThemeBorder, RoundedCornerShape(8.dp))
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Compartilhar", fontSize = 14.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(cdd, style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text(notation, style = MaterialTheme.typography.titleMedium, color = ink)
+                            Text(book.location.take(10), style = MaterialTheme.typography.bodySmall, color = ink)
+                        }
                     }
-
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.2f)
+                    Text("Lombada", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText, modifier = Modifier.padding(top = 6.dp))
+                }
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White)
+                            .border(0.5.dp, ThemeBorder, RoundedCornerShape(8.dp))
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Confirmar", color = Color.White, fontWeight = FontWeight.Bold)
+                        BookBarcodeCode(
+                            content = isbn.ifBlank { book.title },
+                            modifier = Modifier.fillMaxWidth().height(64.dp)
+                        )
+                        Text(
+                            isbn.ifBlank { book.title },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            color = ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
+                    Text(
+                        if (isbn.isNotBlank()) "Código de barras com o ISBN" else "Sem ISBN: o código leva o título",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ThemeSecondaryText,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
+            Text(
+                "Ao escanear esta etiqueta no Acervo, a busca encontra o livro.",
+                style = MaterialTheme.typography.bodySmall,
+                color = ThemeSecondaryText
+            )
         }
     }
 }

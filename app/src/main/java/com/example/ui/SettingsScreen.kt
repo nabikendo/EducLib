@@ -1,0 +1,757 @@
+package com.example.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AppShortcut
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TableView
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.LibraryForest
+import com.example.ui.theme.LibraryInk
+import com.example.ui.theme.LibraryMuted
+import com.example.ui.theme.LibraryOutline
+import com.example.ui.theme.LibraryPaper
+import com.example.ui.theme.LibrarySurface
+import com.example.ui.theme.LibrarySurfaceAlt
+
+private fun Context.activityOrNull(): Activity? {
+    var cur = this
+    while (cur is ContextWrapper) {
+        if (cur is Activity) return cur
+        cur = cur.baseContext
+    }
+    return null
+}
+
+private enum class SettingsPage { PRAZOS, ICONE, ORIENTACAO, BACKUP, IMPORTAR }
+
+private val orientationLabels = listOf(
+    "sensor" to "Automática",
+    "portrait" to "Vertical",
+    "landscape" to "Horizontal"
+)
+
+/**
+ * Ajustes no formato do iOS: uma lista curta e agrupada. Cada linha abre uma tela só com o que
+ * importa para aquele assunto. No tablet, a lista fica à esquerda e o detalhe à direita; no
+ * celular, o detalhe empilha sobre a lista.
+ */
+@Composable
+fun SettingsTab(viewModel: LibraryViewModel) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.activityOrNull() }
+
+    // --- estado e seletores de arquivo (a lógica é a mesma de antes; só a tela mudou) ---
+    var returnRemindersEnabled by remember {
+        mutableStateOf(com.example.reminders.LoanReminderSettings.isEnabled(context))
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            com.example.reminders.LoanReminderSettings.setEnabled(context, true)
+            returnRemindersEnabled = true
+            Toast.makeText(context, "Lembretes diários ativados.", Toast.LENGTH_SHORT).show()
+        } else {
+            returnRemindersEnabled = false
+            Toast.makeText(context, "Permissão não concedida. Os lembretes ficaram desativados.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val toggleReminders: (Boolean) -> Unit = { wantEnabled ->
+        if (!wantEnabled) {
+            com.example.reminders.LoanReminderSettings.setEnabled(context, false)
+            returnRemindersEnabled = false
+            Toast.makeText(context, "Lembretes desativados.", Toast.LENGTH_SHORT).show()
+        } else if (
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            com.example.reminders.LoanReminderSettings.setEnabled(context, true)
+            returnRemindersEnabled = true
+            Toast.makeText(context, "Lembretes diários ativados.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    var pendingRestorePreview by remember { mutableStateOf<com.example.data.BackupPreview?>(null) }
+    var isRestoringBackup by remember { mutableStateOf(false) }
+    var pendingPortableBackup by remember { mutableStateOf<Uri?>(null) }
+
+    val exportPortableLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) viewModel.exportPortableBackup(context, uri) { success, problem ->
+            val message = if (success) "Backup com fotos salvo. Guarde o arquivo em local privado: ele contém dados e imagens de leitores."
+            else "Falha ao exportar backup com fotos. ${problem.orEmpty()}"
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    val importPortableLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri -> pendingPortableBackup = uri }
+
+    val selectBackupFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val inputAsString = com.example.data.BackupManager.readBackupText(context, uri)
+                if (inputAsString.isNullOrBlank()) {
+                    Toast.makeText(context, "O arquivo está vazio ou não pôde ser lido.", Toast.LENGTH_LONG).show()
+                } else {
+                    val preview = viewModel.previewBackup(inputAsString)
+                    if (preview.isValid) {
+                        pendingRestoreJson = inputAsString
+                        pendingRestorePreview = preview
+                    } else {
+                        Toast.makeText(context, preview.problem ?: "Este arquivo não é um backup compatível.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                Toast.makeText(context, e.message ?: "O arquivo é grande demais para importar.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Erro ao abrir arquivo.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.exportBackupToJson { jsonStr ->
+                try {
+                    if (jsonStr.isNullOrBlank()) error("Não foi possível preparar os dados da biblioteca.")
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("O local escolhido não permite salvar o arquivo.")
+                    output.use { it.write(jsonStr.toByteArray(Charsets.UTF_8)) }
+                    Toast.makeText(context, "Cópia de segurança salva.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "Erro ao salvar a cópia.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val selectCsvFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val inputAsString = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+                if (!inputAsString.isNullOrBlank()) {
+                    viewModel.importBooksFromCsv(context, inputAsString) { success, count ->
+                        if (success) {
+                            Toast.makeText(context, "$count livros importados com sucesso!", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, "Erro: Arquivo inválido ou nenhum livro importado. Verifique os cabeçalhos.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Erro ao abrir arquivo.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // --- valores mostrados na lista ---
+    val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
+    val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
+    var iconChoice by remember { mutableStateOf(AppIconChoices.atual(context)) }
+    var orientation by rememberSaveable {
+        mutableStateOf(
+            when (activity?.requestedOrientation) {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> "portrait"
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> "landscape"
+                else -> "sensor"
+            }
+        )
+    }
+    var pageName by rememberSaveable { mutableStateOf<String?>(null) }
+    val page = pageName?.let { runCatching { SettingsPage.valueOf(it) }.getOrNull() }
+
+    val settingsList: @Composable (SettingsPage?, (SettingsPage) -> Unit) -> Unit = { current, open ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            SettingsGroup(title = "Empréstimos") {
+                SettingsRow(
+                    icon = Icons.Outlined.Timer,
+                    title = "Prazos",
+                    value = "$studentDays e $teacherDays dias",
+                    selected = current == SettingsPage.PRAZOS,
+                    onClick = { open(SettingsPage.PRAZOS) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Notifications,
+                    title = "Lembretes de devolução",
+                    subtitle = "Resumo diário às 9h",
+                    trailing = {
+                        Switch(
+                            checked = returnRemindersEnabled,
+                            onCheckedChange = toggleReminders,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = LibraryForest,
+                                checkedThumbColor = Color.White
+                            )
+                        )
+                    },
+                    modifier = Modifier.clickable { toggleReminders(!returnRemindersEnabled) }
+                )
+            }
+            SettingsGroup(title = "Aparência") {
+                SettingsRow(
+                    icon = Icons.Outlined.AppShortcut,
+                    title = "Ícone do app",
+                    value = iconChoice.titulo,
+                    selected = current == SettingsPage.ICONE,
+                    onClick = { open(SettingsPage.ICONE) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.ScreenRotation,
+                    title = "Orientação",
+                    value = orientationLabels.first { it.first == orientation }.second,
+                    selected = current == SettingsPage.ORIENTACAO,
+                    onClick = { open(SettingsPage.ORIENTACAO) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.FormatSize,
+                    title = "Tamanho do texto",
+                    subtitle = "Segue o ajuste do Android",
+                    onClick = {
+                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }
+                    }
+                )
+            }
+            SettingsGroup(
+                title = "Dados",
+                footer = "Tudo fica salvo neste aparelho, sem conta e sem nuvem."
+            ) {
+                SettingsRow(
+                    icon = Icons.Outlined.Backup,
+                    title = "Cópia de segurança",
+                    selected = current == SettingsPage.BACKUP,
+                    onClick = { open(SettingsPage.BACKUP) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Upload,
+                    title = "Importar planilha",
+                    selected = current == SettingsPage.IMPORTAR,
+                    onClick = { open(SettingsPage.IMPORTAR) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.TableView,
+                    title = "Exportar acervo (CSV)",
+                    showChevron = false,
+                    onClick = {
+                        val intent = viewModel.getShareBooksCsvIntent(context)
+                        if (intent != null) {
+                            context.startActivity(Intent.createChooser(intent, "Compartilhar acervo em CSV"))
+                        } else {
+                            Toast.makeText(context, "Erro ao gerar arquivo CSV.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+            }
+            SettingsGroup(title = "Sobre") {
+                SettingsRow(
+                    icon = Icons.Outlined.Info,
+                    title = "EducLib",
+                    subtitle = "Criado por @nabikendo"
+                )
+            }
+        }
+    }
+
+    val detail: @Composable (SettingsPage) -> Unit = { current ->
+        when (current) {
+            SettingsPage.PRAZOS -> LoanTermsPage(
+                studentDays = studentDays,
+                teacherDays = teacherDays,
+                onStudentDays = { viewModel.setStudentLoanDays(it) },
+                onTeacherDays = { viewModel.setTeacherLoanDays(it) }
+            )
+            SettingsPage.ICONE -> IconChoicePage(selected = iconChoice) { choice ->
+                AppIconChoices.selecionar(context, choice)
+                iconChoice = choice
+            }
+            SettingsPage.ORIENTACAO -> OrientationPage(selected = orientation) { key ->
+                orientation = key
+                activity?.requestedOrientation = when (key) {
+                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                }
+            }
+            SettingsPage.BACKUP -> BackupPage(
+                onSave = { saveBackupLauncher.launch("EducLib_backup_v2.json") },
+                onShare = {
+                    viewModel.getShareBackupIntent(context) { intent ->
+                        if (intent != null) {
+                            context.startActivity(Intent.createChooser(intent, "Compartilhar cópia de segurança"))
+                        } else {
+                            Toast.makeText(context, "Não foi possível preparar a cópia.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onSavePortable = { exportPortableLauncher.launch("EducLib_com_fotos.edulib.zip") },
+                onRestore = { selectBackupFileLauncher.launch("application/json") },
+                onRestorePortable = { importPortableLauncher.launch("application/zip") }
+            )
+            SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val splitView = maxWidth >= 840.dp
+        if (splitView) {
+            val shown = page ?: SettingsPage.PRAZOS
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .width(400.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 96.dp)
+                ) {
+                    ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))
+                    settingsList(shown) { pageName = it.name }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)
+                ) {
+                    DetailTitle(title = pageTitle(shown), onBack = null)
+                    detail(shown)
+                }
+            }
+        } else if (page == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp)
+            ) {
+                ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))
+                settingsList(null) { pageName = it.name }
+            }
+        } else {
+            BackHandler { pageName = null }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 112.dp)
+            ) {
+                DetailTitle(title = pageTitle(page), onBack = { pageName = null })
+                detail(page)
+            }
+        }
+    }
+
+    // --- confirmações de restauração (texto e comportamento inalterados) ---
+    pendingPortableBackup?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { if (!isRestoringBackup) pendingPortableBackup = null },
+            title = { Text("Restaurar backup completo?") },
+            text = { Text("O ZIP contém registros de livros/leitores, possíveis nomes, turmas, telefones e fotografias locais; não é criptografado e deve ser mantido em local privado. Ao confirmar, os cadastros atuais serão substituídos pelos dados deste arquivo.") },
+            confirmButton = {
+                Button(
+                    enabled = !isRestoringBackup,
+                    onClick = {
+                        isRestoringBackup = true
+                        viewModel.restorePortableBackup(context, uri) { success, problem ->
+                            isRestoringBackup = false
+                            pendingPortableBackup = null
+                            val message = if (success) "Backup com fotos restaurado."
+                            else "Falha na restauração; confira o arquivo. ${problem.orEmpty()}"
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                ) { Text(if (isRestoringBackup) "Restaurando..." else "Confirmar restauração") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPortableBackup = null }, enabled = !isRestoringBackup) { Text("Cancelar") }
+            }
+        )
+    }
+
+    pendingRestorePreview?.let { preview ->
+        val createdAtText = preview.createdAt?.let {
+            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+        }
+        AlertDialog(
+            onDismissRequest = {
+                if (!isRestoringBackup) {
+                    pendingRestorePreview = null
+                    pendingRestoreJson = null
+                }
+            },
+            title = { Text("Confira antes de restaurar") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (createdAtText != null) Text("Cópia criada: $createdAtText")
+                    Text("Livros: ${preview.bookCount}  •  Empréstimos: ${preview.loanCount}")
+                    if (!preview.isLegacy) {
+                        Text("Leitores: ${preview.borrowerCount}  •  Reservas: ${preview.reservationCount}  •  Estantes: ${preview.shelfCount}")
+                        Text("Ao confirmar, os registros da biblioteca neste aparelho serão substituídos. Senhas e configurações ficam como estão.")
+                    } else {
+                        Text("Este backup antigo substitui apenas livros e empréstimos. Leitores, reservas, estantes e configurações atuais serão mantidos.")
+                    }
+                    Text("Fotos e capas não estão incluídas. O arquivo pode conter nomes, turmas e telefones de leitores; guarde-o com cuidado.")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val json = pendingRestoreJson ?: return@Button
+                        isRestoringBackup = true
+                        viewModel.restoreBackup(context, json) { success ->
+                            isRestoringBackup = false
+                            pendingRestorePreview = null
+                            pendingRestoreJson = null
+                            Toast.makeText(
+                                context,
+                                if (success) "Cópia restaurada com segurança." else "Não foi possível restaurar. Seus dados anteriores foram mantidos.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    enabled = !isRestoringBackup
+                ) {
+                    if (isRestoringBackup) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (isRestoringBackup) "Restaurando…" else "Restaurar agora")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingRestorePreview = null
+                        pendingRestoreJson = null
+                    },
+                    enabled = !isRestoringBackup
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+private fun pageTitle(page: SettingsPage): String = when (page) {
+    SettingsPage.PRAZOS -> "Prazos"
+    SettingsPage.ICONE -> "Ícone do app"
+    SettingsPage.ORIENTACAO -> "Orientação"
+    SettingsPage.BACKUP -> "Cópia de segurança"
+    SettingsPage.IMPORTAR -> "Importar planilha"
+}
+
+/** Título do detalhe. No celular, traz o botão "Ajustes" para voltar, como a barra de navegação do iOS. */
+@Composable
+private fun DetailTitle(title: String, onBack: (() -> Unit)?) {
+    Column(modifier = Modifier.padding(bottom = 16.dp)) {
+        if (onBack != null) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .clickable(onClick = onBack)
+                    .padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBackIos,
+                    contentDescription = null,
+                    tint = LibraryForest,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Ajustes", style = MaterialTheme.typography.bodyLarge, color = LibraryForest)
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = LibraryInk,
+            modifier = Modifier.padding(top = if (onBack != null) 4.dp else 8.dp).semantics { heading() }
+        )
+    }
+}
+
+@Composable
+private fun LoanTermsPage(
+    studentDays: Long,
+    teacherDays: Long,
+    onStudentDays: (Long) -> Unit,
+    onTeacherDays: (Long) -> Unit
+) {
+    SettingsGroup(footer = "Usado como data de devolução sugerida em cada novo empréstimo.") {
+        StepperRow(label = "Alunos", days = studentDays, onChange = onStudentDays)
+        HorizontalInsetDivider()
+        StepperRow(label = "Professores", days = teacherDays, onChange = onTeacherDays)
+    }
+}
+
+@Composable
+private fun StepperRow(label: String, days: Long, onChange: (Long) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .padding(start = 16.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
+            Text(
+                if (days == 1L) "1 dia" else "$days dias",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LibraryMuted
+            )
+        }
+        IconButton(
+            onClick = { if (days > 1) onChange(days - 1) },
+            enabled = days > 1,
+            colors = IconButtonDefaults.iconButtonColors(containerColor = LibrarySurfaceAlt, contentColor = LibraryInk),
+            modifier = Modifier.size(44.dp)
+        ) { Icon(Icons.Outlined.Remove, contentDescription = "Diminuir prazo de $label") }
+        Spacer(Modifier.width(8.dp))
+        IconButton(
+            onClick = { if (days < 90) onChange(days + 1) },
+            enabled = days < 90,
+            colors = IconButtonDefaults.iconButtonColors(containerColor = LibrarySurfaceAlt, contentColor = LibraryInk),
+            modifier = Modifier.size(44.dp)
+        ) { Icon(Icons.Outlined.Add, contentDescription = "Aumentar prazo de $label") }
+    }
+}
+
+@Composable
+private fun CheckRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+        }
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = LibraryForest)
+        }
+    }
+}
+
+@Composable
+private fun IconChoicePage(selected: AppIconChoices.Opcao, onSelect: (AppIconChoices.Opcao) -> Unit) {
+    SettingsGroup(footer = "A mudança pode levar alguns segundos para aparecer na tela inicial.") {
+        AppIconChoices.Opcao.entries.forEachIndexed { index, opcao ->
+            if (index > 0) HorizontalInsetDivider()
+            CheckRow(opcao.titulo, opcao.descricao, opcao == selected) { onSelect(opcao) }
+        }
+    }
+}
+
+@Composable
+private fun OrientationPage(selected: String, onSelect: (String) -> Unit) {
+    SettingsGroup(footer = "Em tablets, Horizontal aproveita melhor a largura da tela.") {
+        orientationLabels.forEachIndexed { index, (key, label) ->
+            if (index > 0) HorizontalInsetDivider()
+            CheckRow(label, null, key == selected) { onSelect(key) }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalInsetDivider() {
+    androidx.compose.material3.HorizontalDivider(
+        modifier = Modifier.padding(start = 16.dp),
+        thickness = 0.5.dp,
+        color = LibraryOutline
+    )
+}
+
+@Composable
+private fun BackupPage(
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    onSavePortable: () -> Unit,
+    onRestore: () -> Unit,
+    onRestorePortable: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        SettingsGroup(
+            title = "Salvar",
+            footer = "A cópia simples guarda acervo, leitores, empréstimos, reservas e estantes. O arquivo .zip também leva as fotos. Senhas e ajustes ficam de fora."
+        ) {
+            SettingsRow(
+                icon = Icons.Outlined.SaveAlt,
+                title = "Salvar cópia",
+                showChevron = false,
+                onClick = onSave,
+                modifier = Modifier.testTag("save_backup_button")
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Share,
+                title = "Compartilhar cópia",
+                showChevron = false,
+                onClick = onShare,
+                modifier = Modifier.testTag("export_backup_button")
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Archive,
+                title = "Salvar cópia com fotos (.zip)",
+                showChevron = false,
+                onClick = onSavePortable
+            )
+        }
+        SettingsGroup(
+            title = "Restaurar",
+            footer = "Antes de substituir qualquer dado, você confere o conteúdo da cópia."
+        ) {
+            SettingsRow(
+                icon = Icons.Outlined.FileUpload,
+                title = "Restaurar cópia",
+                showChevron = false,
+                onClick = onRestore,
+                modifier = Modifier.testTag("restore_backup_button")
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Unarchive,
+                title = "Restaurar cópia com fotos (.zip)",
+                showChevron = false,
+                onClick = onRestorePortable
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImportPage(onPick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        SettingsGroup(title = "Antes de importar") {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Na primeira linha da planilha, escreva os títulos das colunas, sem acento:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LibraryInk
+                )
+                Text(
+                    "Titulo e Autor (obrigatórios)\nGenero, Ano, Quantidade e Localizacao (opcionais)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = LibraryInk
+                )
+                Text(
+                    "Salve como CSV (separado por vírgulas ou UTF-8) e escolha o arquivo no botão abaixo. Os livros entram no acervo deste aparelho.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LibraryMuted
+                )
+            }
+        }
+        Button(
+            onClick = onPick,
+            colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        ) {
+            Text("Escolher planilha (.csv)")
+        }
+    }
+}

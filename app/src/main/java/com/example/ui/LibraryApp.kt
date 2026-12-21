@@ -48,6 +48,9 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -253,7 +256,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                                         text = "Acessar",
                                         fontWeight = FontWeight.Bold,
                                         color = if (!isSignUp) ThemePurplePrimary else ThemeSecondaryText.copy(alpha = 0.6f),
-                                        fontSize = 13.sp
+                                        fontSize = 14.sp
                                     )
                                 }
 
@@ -265,7 +268,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                                         text = "Criar Conta",
                                         fontWeight = FontWeight.Bold,
                                         color = if (isSignUp) ThemePurplePrimary else ThemeSecondaryText.copy(alpha = 0.6f),
-                                        fontSize = 13.sp
+                                        fontSize = 14.sp
                                     )
                                 }
                             }
@@ -394,7 +397,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                                     modifier = Modifier.align(Alignment.End),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text("Entrar com E-mail Escolar", fontSize = 11.sp, color = ThemePurplePrimary, fontWeight = FontWeight.SemiBold)
+                                    Text("Entrar com E-mail Escolar", fontSize = 12.sp, color = ThemePurplePrimary, fontWeight = FontWeight.SemiBold)
                                 }
                             } else {
                                 OutlinedTextField(
@@ -444,7 +447,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                                     modifier = Modifier.align(Alignment.End),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text("Acessar via Senha Mestre", fontSize = 11.sp, color = ThemePurplePrimary, fontWeight = FontWeight.SemiBold)
+                                    Text("Acessar via Senha Mestre", fontSize = 12.sp, color = ThemePurplePrimary, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -453,7 +456,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                             Text(
                                 text = errorText,
                                 color = Color.Red,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.padding(top = 8.dp)
                             )
                         }
@@ -559,14 +562,14 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                                         .background(ThemePurpleLight),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("G", fontWeight = FontWeight.ExtraBold, color = ThemePurplePrimary, fontSize = 11.sp)
+                                    Text("G", fontWeight = FontWeight.ExtraBold, color = ThemePurplePrimary, fontSize = 12.sp)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (isSignUp) "Cadastrar com o Google" else "Entrar com o Google",
                                     color = ThemeSecondaryText.copy(alpha = 0.8f),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    fontSize = 14.sp
                                 )
                             }
                         }
@@ -576,7 +579,7 @@ fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
                     text = "EducLib • Conexão Local Segura ⚡",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = ThemeSecondaryText.copy(alpha = 0.4f),
                     textAlign = TextAlign.Center
                 )
@@ -615,7 +618,7 @@ fun GoogleSignChooserDialog(
                             .background(ThemePurpleLight),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("G", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 12.sp)
+                        Text("G", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 13.sp)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -745,7 +748,7 @@ fun GoogleSignChooserDialog(
 
                 Text(
                     text = "Para continuar, o Google compartilhará seu nome, e-mail e foto de perfil com o EducLib.",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = ThemeSecondaryText,
                     textAlign = TextAlign.Center
                 )
@@ -824,216 +827,88 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         bookToEditId = null
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val glass = rememberGlassState()
+    val goToTab: (Int) -> Unit = { tab ->
+        selectedTab = tab
+        isAddingBookRoute = false
+        bookToEditId = null
+    }
+    val showingForm = isAddingBookRoute || bookToEditId != null
+    val screen: @Composable () -> Unit = {
+        RenderScreen(
+            selectedTab = selectedTab,
+            isAdding = isAddingBookRoute,
+            editingBookId = bookToEditId,
+            editingBook = bookToEdit,
+            viewModel = viewModel,
+            onAddBookRoute = { isAddingBookRoute = true },
+            onEditBookRoute = { bookToEditId = it.id },
+            onBack = {
+                isAddingBookRoute = false
+                bookToEditId = null
+            }
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(ThemeBackground)) {
         val isTablet = maxWidth > 600.dp
         val isWideTablet = maxWidth >= 900.dp
 
         if (isTablet) {
-            val palette = com.example.ui.ipad.IpadPalette
-            Row(
-                modifier = Modifier.fillMaxSize().background(palette.Canvas)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-            ) {
-                Surface(
-                    modifier = Modifier.width(if (isWideTablet) 238.dp else 200.dp).fillMaxHeight(),
-                    color = palette.Sidebar
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 24.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 8.dp, bottom = 32.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(color = palette.Yellow, shape = RoundedCornerShape(16.dp)) {
-                                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Outlined.LocalLibrary, contentDescription = null,
-                                        tint = palette.Ink, modifier = Modifier.size(27.dp))
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text("EducLib", color = Color.White, fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleMedium)
-                                Text("BIBLIOTECA", color = Color.LightGray,
-                                    style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        Text("MENU", modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
-                            color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                        val entries = listOf(
-                            Triple("Acervo", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, 0),
-                            Triple("Empréstimos", androidx.compose.material.icons.Icons.Outlined.SwapHoriz, 1),
-                            Triple("Leitores", androidx.compose.material.icons.Icons.Outlined.PeopleOutline, 2),
-                            Triple("Configurações", androidx.compose.material.icons.Icons.Outlined.Settings, 3)
-                        )
-                        entries.forEach { (label, icon, tab) ->
-                            val selected = selectedTab == tab && !isAddingBookRoute && bookToEditId == null
-                            NavigationDrawerItem(
-                                label = { Text(label) },
-                                selected = selected,
-                                onClick = {
-                                    selectedTab = tab
-                                    isAddingBookRoute = false
-                                    bookToEditId = null
-                                },
-                                icon = { Icon(icon, contentDescription = null) },
-                                colors = NavigationDrawerItemDefaults.colors(
-                                    selectedContainerColor = palette.Yellow,
-                                    selectedTextColor = palette.Ink,
-                                    selectedIconColor = palette.Ink,
-                                    unselectedTextColor = Color.White,
-                                    unselectedIconColor = Color.LightGray
-                                ),
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.padding(bottom = 9.dp)
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Surface(color = Color(0xFF353533), shape = RoundedCornerShape(22.dp)) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text("●  Biblioteca offline", color = palette.GreenSoft,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelMedium)
-                                Text("Dados armazenados neste tablet",
-                                    color = Color.LightGray,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(top = 7.dp))
-                            }
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight().background(palette.Canvas)
-                ) {
-                    RenderScreen(
-                        selectedTab = selectedTab,
-                        isAdding = isAddingBookRoute,
-                        editingBookId = bookToEditId,
-                        editingBook = bookToEdit,
-                        viewModel = viewModel,
-                        onAddBookRoute = { isAddingBookRoute = true },
-                        onEditBookRoute = { bookToEditId = it.id },
-                        onBack = {
-                            isAddingBookRoute = false
-                            bookToEditId = null
-                        }
-                    )
-                }
-            }
-        } else {
-            // Mobile portrait layout: normal layout with bottom navigation bar
-            Scaffold(
-                floatingActionButton = {
-                    if (selectedTab == 0 && !isAddingBookRoute && bookToEditId == null) {
-                        ExtendedFloatingActionButton(
-                            onClick = { isAddingBookRoute = true },
-                            containerColor = ThemePurplePrimary,
-                            contentColor = Color.White,
-                            icon = { Icon(Icons.Outlined.Add, contentDescription = "Adicionar Livro") },
-                            text = { Text("Adicionar Livro") },
-                            modifier = Modifier.testTag("fab_add_book")
-                        )
-                    }
-                },
-                bottomBar = {
-                    // Barra de abas no estilo iOS: fundo claro, sem pílula de destaque, cor de ação para o item selecionado.
-                    NavigationBar(
-                        containerColor = LibrarySurface,
-                        tonalElevation = 0.dp
-                    ) {
-                        NavigationBarItem(
-                            selected = selectedTab == 0 && !isAddingBookRoute && bookToEditId == null,
-                            onClick = {
-                                selectedTab = 0
-                                isAddingBookRoute = false
-                                bookToEditId = null
-                            },
-                            icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
-                            label = { Text("Acervo") },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemePurplePrimary,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = ThemeSecondaryText,
-                                unselectedTextColor = ThemeSecondaryText
-                            )
-                        )
-
-                        NavigationBarItem(
-                            selected = selectedTab == 1 && !isAddingBookRoute && bookToEditId == null,
-                            onClick = {
-                                selectedTab = 1
-                                isAddingBookRoute = false
-                                bookToEditId = null
-                            },
-                            icon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = null) },
-                            label = { Text("Empréstimos") },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemePurplePrimary,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = ThemeSecondaryText,
-                                unselectedTextColor = ThemeSecondaryText
-                            )
-                        )
-
-                        NavigationBarItem(
-                            selected = selectedTab == 2 && !isAddingBookRoute && bookToEditId == null,
-                            onClick = {
-                                selectedTab = 2
-                                isAddingBookRoute = false
-                                bookToEditId = null
-                            },
-                            icon = { Icon(Icons.Outlined.People, contentDescription = null) },
-                            label = { Text("Leitores") },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemePurplePrimary,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = ThemeSecondaryText,
-                                unselectedTextColor = ThemeSecondaryText
-                            )
-                        )
-
-                        NavigationBarItem(
-                            selected = selectedTab == 3 && !isAddingBookRoute && bookToEditId == null,
-                            onClick = {
-                                selectedTab = 3
-                                isAddingBookRoute = false
-                                bookToEditId = null
-                            },
-                            icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                            label = { Text("Ajustes") },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemePurplePrimary,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = ThemeSecondaryText,
-                                unselectedTextColor = ThemeSecondaryText
-                            )
-                        )
-                    }
-                }
-            ) { innerPadding ->
+            // O conteúdo ocupa a tela toda, com margem para a barra lateral; a barra é vidro e
+            // flutua por cima, então o que rola por baixo dela aparece desfocado.
+            val sidebarWidth = if (isWideTablet) 228.dp else 200.dp
+            Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .glassSource(glass)
                         .background(ThemeBackground)
-                ) {
-                    RenderScreen(
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(start = sidebarWidth + 12.dp)
+                ) { screen() }
+                GlassSidebar(
+                    glass = glass,
+                    selectedTab = if (showingForm) 0 else selectedTab,
+                    onSelect = goToTab,
+                    width = sidebarWidth,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(12.dp)
+                )
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glassSource(glass)
+                        .background(ThemeBackground)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                ) { screen() }
+                if (!showingForm) {
+                    if (selectedTab == 0) {
+                        FloatingActionButton(
+                            onClick = { isAddingBookRoute = true },
+                            containerColor = ThemePurplePrimary,
+                            contentColor = Color.White,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(end = 20.dp, bottom = 96.dp)
+                                .testTag("fab_add_book")
+                        ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro") }
+                    }
+                    GlassTabBar(
+                        glass = glass,
                         selectedTab = selectedTab,
-                        isAdding = isAddingBookRoute,
-                        editingBookId = bookToEditId,
-                        editingBook = bookToEdit,
-                        viewModel = viewModel,
-                        onAddBookRoute = { isAddingBookRoute = true },
-                        onEditBookRoute = { bookToEditId = it.id },
-                        onBack = {
-                            isAddingBookRoute = false
-                            bookToEditId = null
-                        }
+                        onSelect = goToTab,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
                     )
                 }
             }
@@ -1189,13 +1064,13 @@ fun CollectionAvailabilityCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "$displayPercentage%",
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = ThemeOnBackground
                     )
                     Text(
                         text = "livres",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = ThemeSecondaryText,
                         lineHeight = 14.sp
                     )
@@ -1237,7 +1112,7 @@ fun BentoStats(
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                             Text(
                                 text = "ATRASADOS",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = BentoPurpleActiveOn,
                                 letterSpacing = 0.5.sp
@@ -1256,7 +1131,7 @@ fun BentoStats(
                                 if (overdueLoans > 0) {
                                     Text(
                                         text = "atenção",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = StatusOverdueRedText,
                                         modifier = Modifier.padding(bottom = 4.dp)
@@ -1277,7 +1152,7 @@ fun BentoStats(
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                             Text(
                                 text = "EMPRÉSTIMOS ATIVOS",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = BentoLilacSecondaryOn,
                                 letterSpacing = 0.5.sp
@@ -1295,7 +1170,7 @@ fun BentoStats(
                                 )
                                 Text(
                                     text = "em circulação",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = ThemeSecondaryText,
                                     modifier = Modifier.padding(bottom = 4.dp)
                                 )
@@ -1328,7 +1203,7 @@ fun BentoStats(
                             Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                                 Text(
                                     text = "ATRASADOS",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = BentoPurpleActiveOn,
                                     letterSpacing = 0.5.sp
@@ -1347,7 +1222,7 @@ fun BentoStats(
                                     if (overdueLoans > 0) {
                                         Text(
                                             text = "atenção",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = StatusOverdueRedText,
                                             modifier = Modifier.padding(bottom = 2.dp)
@@ -1367,7 +1242,7 @@ fun BentoStats(
                             Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                                 Text(
                                     text = "EMPRÉSTIMOS ATIVOS",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = BentoLilacSecondaryOn,
                                     letterSpacing = 0.5.sp
@@ -1385,7 +1260,7 @@ fun BentoStats(
                                     )
                                     Text(
                                         text = "ativos",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = ThemeSecondaryText,
                                         modifier = Modifier.padding(bottom = 2.dp)
                                     )
@@ -1424,7 +1299,7 @@ fun BentoStats(
                 Text(
                     text = "Ver insights avançados, livros populares e estoque crítico 📊",
                     color = ThemePurplePrimary,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     textDecoration = TextDecoration.Underline
                 )
@@ -1524,13 +1399,13 @@ fun GuideItem(
         Column {
             Text(
                 text = title,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = ThemeOnBackground
             )
             Text(
                 text = desc,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = ThemeSecondaryText,
                 lineHeight = 15.sp
             )
@@ -1616,96 +1491,36 @@ fun CatalogTab(
         }
 
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            Column(
-                modifier = Modifier.animateContentSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("Todos", "Disponíveis", "Emprestados", "Atrasados").forEach { filter ->
-                        FilterChip(
-                            selected = selectedCatalogFilter == filter,
-                            onClick = { selectedCatalogFilter = filter },
-                            label = { Text(filter, style = MaterialTheme.typography.bodyMedium) }
-                        )
-                    }
-                }
-                Text(
-                    text = "${orderedBooks.size} ${if (orderedBooks.size == 1) "livro" else "livros"}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ThemeSecondaryText
-                )
-            }
+            EducFilterRow(
+                options = listOf("Todos", "Disponíveis", "Emprestados", "Atrasados"),
+                selected = selectedCatalogFilter,
+                onSelect = { selectedCatalogFilter = it }
+            )
         }
 
         if (orderedBooks.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, ThemeBorder.copy(alpha = 0.6f)),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(LibrarySage),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = LibraryForest, modifier = Modifier.size(28.dp))
+                val filtering = searchQuery.isNotBlank() || selectedCatalogFilter != "Todos"
+                EducEmptyState(
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    title = when {
+                        searchQuery.isNotBlank() -> "Nenhum livro encontrado"
+                        selectedCatalogFilter != "Todos" -> "Nenhum livro aqui"
+                        else -> "Seu acervo está vazio"
+                    },
+                    message = when {
+                        searchQuery.isNotBlank() -> "Tente outro título ou autor, ou limpe a busca."
+                        selectedCatalogFilter != "Todos" -> "Nenhum livro se encaixa neste filtro."
+                        else -> "Toque em Adicionar livro para cadastrar o primeiro."
+                    },
+                    actionLabel = if (filtering) "Limpar busca e filtros" else null,
+                    onAction = if (filtering) {
+                        {
+                            viewModel.searchBooks("")
+                            selectedCatalogFilter = "Todos"
                         }
-                        Text(
-                            text = when {
-                                searchQuery.isNotBlank() -> "Nenhum livro encontrado"
-                                selectedCatalogFilter != "Todos" -> "Nenhum livro neste filtro"
-                                else -> "Seu acervo começa aqui"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = ThemeOnBackground,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = when {
-                                searchQuery.isNotBlank() -> "Tente outro título ou autor, limpe a busca ou escolha outro filtro."
-                                selectedCatalogFilter != "Todos" -> "Escolha outro filtro para ver mais livros do acervo."
-                                else -> "Cadastre o primeiro livro para organizar sua biblioteca."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ThemeSecondaryText,
-                            textAlign = TextAlign.Center
-                        )
-                        if (searchQuery.isBlank() && selectedCatalogFilter == "Todos") {
-                            Button(
-                                onClick = onAddBookClick,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Cadastrar primeiro livro")
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.searchBooks("")
-                                    selectedCatalogFilter = "Todos"
-                                },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Text(if (searchQuery.isNotBlank()) "Limpar busca e filtros" else "Mostrar todos os livros")
-                            }
-                        }
-                    }
-                }
+                    } else null
+                )
             }
         } else {
             items(orderedBooks, key = { it.id }) { book ->
@@ -1720,6 +1535,7 @@ fun CatalogTab(
                     loans.any { it.bookId == book.id && it.returnDate == null && it.calculatedIsOverdue() }
                 }
                 BookCard(
+                    uniformHeight = isTablet,
                     book = book,
                     sharedScope = this@SharedTransitionLayout,
                     coverVisible = !splitView || selectedDetailBookId != book.id,
@@ -1890,260 +1706,206 @@ fun BookCard(
     coverVisible: Boolean = true,
     shelfLocationText: String? = null,
     isOverdue: Boolean = false,
+    uniformHeight: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onLoan: () -> Unit,
     onCardClick: () -> Unit
 ) {
     var showBookActions by remember(book.id) { mutableStateOf(false) }
+    val place = shelfLocationText?.takeIf { it.isNotBlank() }
+        ?: book.location.ifBlank { "Sem localização" }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 190.dp)
             .animateContentSize()
             .clickable(onClickLabel = "Ver detalhes de ${book.title}") { onCardClick() }
             .testTag("book_card_${book.title}"),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, ThemeBorder),
-        shape = RoundedCornerShape(16.dp)
+        colors = CardDefaults.cardColors(containerColor = LibrarySurface),
+        border = BorderStroke(0.5.dp, ThemeBorder),
+        shape = RoundedCornerShape(18.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Left panel: Book Photo
-            Box(modifier = Modifier.width(110.dp).height(190.dp)) {
-            androidx.compose.animation.AnimatedVisibility(visible = coverVisible) {
-            val coverModifier = if (sharedScope != null) with(sharedScope) {
-                Modifier.fillMaxSize().sharedElement(
-                    rememberSharedContentState(key = "book_cover_${book.id}"),
-                    this@AnimatedVisibility,
-                    boundsTransform = { _, _ -> androidx.compose.animation.core.tween(com.example.ui.ipad.IpadMotion.PanelMillis) }
-                )
-            } else Modifier.fillMaxSize()
-            Box(modifier = coverModifier.background(ThemeBackground), contentAlignment = Alignment.Center) {
-                val photoModel: Any? = if (!book.photoPath.isNullOrEmpty()) {
-                    if (book.photoPath.startsWith("http")) book.photoPath
-                    else {
-                        val file = File(book.photoPath)
-                        if (file.exists()) file else null
-                    }
-                } else null
-
-                if (photoModel != null) {
-                    AsyncImage(
-                        model = photoModel,
-                        contentDescription = book.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    // Geometric stylized abstract book icon if photo is missing
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Book,
-                            contentDescription = "Cover Placeholder",
-                            tint = ThemeSecondaryText.copy(alpha = 0.5f),
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = book.genre.take(8),
-                            fontSize = 12.sp,
-                            color = ThemeSecondaryText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-            }
-            }
-
-            // Right panel: Book details and actions
-            Column(
+        Row(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            // Capa: foto quando existe; senão uma lombada de cor, sempre a mesma para o mesmo livro.
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 190.dp)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .width(92.dp)
+                    .height(128.dp)
+                    .clip(RoundedCornerShape(10.dp))
             ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(
-                            text = book.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemeOnBackground,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                androidx.compose.animation.AnimatedVisibility(visible = coverVisible) {
+                    val coverModifier = if (sharedScope != null) with(sharedScope) {
+                        Modifier.fillMaxSize().sharedElement(
+                            rememberSharedContentState(key = "book_cover_${book.id}"),
+                            this@AnimatedVisibility,
+                            boundsTransform = { _, _ -> androidx.compose.animation.core.tween(com.example.ui.ipad.IpadMotion.PanelMillis) }
                         )
-
-                        Box {
-                            IconButton(
-                                onClick = { showBookActions = true },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.MoreVert,
-                                    contentDescription = "Mais opções para ${book.title}"
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showBookActions,
-                                onDismissRequest = { showBookActions = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Editar livro") },
-                                    leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                                    onClick = { showBookActions = false; onEdit() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Excluir livro") },
-                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                                    onClick = { showBookActions = false; onDelete() }
-                                )
-                            }
+                    } else Modifier.fillMaxSize()
+                    val photoModel: Any? = if (!book.photoPath.isNullOrEmpty()) {
+                        if (book.photoPath.startsWith("http")) book.photoPath
+                        else {
+                            val file = File(book.photoPath)
+                            if (file.exists()) file else null
                         }
-                    }
-
-                    Text(
-                        text = "Autor: ${book.author}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (!shelfLocationText.isNullOrBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .background(ThemePurpleLight, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Layers,
-                                contentDescription = null,
-                                tint = ThemePurplePrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = shelfLocationText,
-                                fontSize = 14.sp,
-                                color = ThemePurplePrimary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    } else null
+                    if (photoModel != null) {
+                        AsyncImage(
+                            model = photoModel,
+                            contentDescription = book.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = coverModifier
+                        )
                     } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Place,
-                                contentDescription = null,
-                                tint = ThemeSecondaryText,
-                                modifier = Modifier.size(16.dp)
+                        val tone = remember(book.title, book.author) { bookSpineTone(book.title, book.author) }
+                        Box(modifier = coverModifier.background(tone)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .width(7.dp)
+                                    .fillMaxHeight()
+                                    .background(Color.Black.copy(alpha = 0.18f))
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = book.location.ifBlank { "Sem localização cadastrada" },
-                                fontSize = 14.sp,
-                                color = ThemeSecondaryText,
+                                text = book.genre.ifBlank { "Livro" },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = 13.dp, end = 4.dp, bottom = 8.dp)
                             )
                         }
                     }
                 }
+                if (isOverdue) {
+                    Text(
+                        text = "Atrasado",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StatusOverdueRedText,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(StatusOverdueRedBg)
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .semantics { contentDescription = "Possui cópias em atraso" }
+                    )
+                }
+            }
 
-                // Header footer status row
+            Spacer(Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f).heightIn(min = 128.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Disponíveis: ${book.availableQuantity} de ${book.totalQuantity}",
-                                fontSize = 14.sp,
-                                color = if (book.availableQuantity > 0) ThemePurplePrimary else StatusOverdueRedText,
-                                fontWeight = FontWeight.Bold
+                    Text(
+                        text = book.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ThemeOnBackground,
+                        maxLines = 2,
+                        minLines = if (uniformHeight) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(top = 2.dp)
+                    )
+                    Box {
+                        IconButton(
+                            onClick = { showBookActions = true },
+                            modifier = Modifier.size(40.dp).offset(x = 6.dp, y = (-6).dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.MoreVert,
+                                contentDescription = "Mais opções para ${book.title}",
+                                tint = ThemeSecondaryText
                             )
-                            if (isOverdue) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(StatusOverdueRedBg)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Warning,
-                                            contentDescription = "Possui cópias em atraso",
-                                            tint = StatusOverdueRedText,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                        Text(
-                                            text = "Atrasado",
-                                            fontSize = 12.sp,
-                                            color = StatusOverdueRedText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
                         }
-                        Text(
-                            text = "Ano: ${book.year}",
-                            fontSize = 14.sp,
-                            color = ThemeSecondaryText
-                        )
+                        DropdownMenu(
+                            expanded = showBookActions,
+                            onDismissRequest = { showBookActions = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Editar livro") },
+                                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                                onClick = { showBookActions = false; onEdit() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Excluir livro") },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                                onClick = { showBookActions = false; onDelete() }
+                            )
+                        }
                     }
+                }
 
-                    // Available/Check out Badge and trigger checkout
-                    if (book.availableQuantity > 0) {
-                        Button(
-                            onClick = onLoan,
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Emprestar", fontSize = 14.sp)
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(StatusOverdueRedBg)
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                               text = "Esgotado",
-                                color = StatusOverdueRedText,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                Text(
+                    text = book.author,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ThemeSecondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$place · ${book.year}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ThemeSecondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+
+                Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
+
+                // Estado em texto e cor juntos: a cor sozinha não pode carregar a informação.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = when {
+                            book.availableQuantity <= 0 -> "Esgotado"
+                            book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
+                            else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
+                        }.replace("1 disponíveis", "1 disponível"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (book.availableQuantity > 0) StatusAvailableGreenText else StatusOverdueRedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+                if (book.availableQuantity > 0) {
+                    FilledTonalButton(
+                        onClick = onLoan,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = LibrarySage,
+                            contentColor = LibraryForestDeep
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp)
+                    ) {
+                        Text("Emprestar", maxLines = 1, softWrap = false)
                     }
                 }
             }
         }
     }
+}
+
+/** Tons de lombada: terrosos e fechados, para a estante parecer uma estante e não um painel de cores. */
+private val BookSpineTones = listOf(
+    Color(0xFF2F5D50), Color(0xFF8A4B2F), Color(0xFF7D5E12),
+    Color(0xFF3F566E), Color(0xFF65455E), Color(0xFF56642B)
+)
+
+private fun bookSpineTone(title: String, author: String = ""): Color {
+    var h = 2166136261L // FNV-1a: espalha bem até títulos parecidos
+    (title + "|" + author).lowercase().forEach { h = (h xor it.code.toLong()) * 16777619L and 0xffffffffL }
+    return BookSpineTones[(h % BookSpineTones.size).toInt()]
 }
 
 // --- FORM DIALOG FOR NEW LOANS ---
@@ -2298,7 +2060,7 @@ fun LoanBookDialog(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = "${item.name} (${item.type} - ${item.classRoom.ifBlank { "Sem Turma" }})",
-                                                fontSize = 12.sp,
+                                                fontSize = 13.sp,
                                                 color = ThemeOnBackground
                                             )
                                         }
@@ -2751,148 +2513,57 @@ fun LoansTab(viewModel: LibraryViewModel) {
     ) {
         // 1. Header label
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            val titleStyle = if (isTablet) {
-                MaterialTheme.typography.headlineLarge
-            } else {
-                MaterialTheme.typography.headlineMedium
-            }
-            Column {
-                Text(
-                    text = "Circulação & Empréstimos",
-                    style = titleStyle,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Definição automática de prazo de 14 dias para devolução. Atrasados marcados em tempo real.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ThemeSecondaryText,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-                )
-            }
+            ScreenHeader(
+                title = "Empréstimos",
+                subtitle = run {
+                    val open = loans.count { it.returnDate == null }
+                    val late = loans.count { it.returnDate == null && it.calculatedIsOverdue() }
+                    when {
+                        open == 0 -> "Nenhum livro emprestado"
+                        late == 1 -> "$open em aberto, 1 atrasado"
+                        late > 1 -> "$open em aberto, $late atrasados"
+                        else -> "$open em aberto, todos em dia"
+                    }
+                }
+            )
         }
 
         // 3. Search Bar
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(
+            EducSearchField(
                 value = loanSearchQuery,
                 onValueChange = { loanSearchQuery = it },
-                placeholder = { Text("Buscar por título de livro, nome do leitor ou turma...") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ThemeSecondaryText) },
-                trailingIcon = {
-                    if (loanSearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { loanSearchQuery = "" }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = "Limpar busca")
-                        }
-                    }
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp)
-                    .testTag("search_loans_input"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ThemePurplePrimary,
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    focusedLabelColor = ThemePurplePrimary
-                ),
-                shape = RoundedCornerShape(12.dp)
+                placeholder = "Livro, leitor ou turma",
+                modifier = Modifier.testTag("search_loans_input")
             )
         }
 
         // 4. Dynamic Filter Chips
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val filterOptions = listOf("Pendentes", "Atrasados", "Reservas", "Todos")
-                filterOptions.forEach { option ->
-                    val isSelected = (loanFilter == option)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { loanFilter = option },
-                        label = { 
-                            Text(
-                                text = when (option) {
-                                    "Pendentes" -> "Ativos / Pendentes"
-                                    "Atrasados" -> "Atrasados"
-                                    "Reservas" -> "Reservas / Fila"
-                                    else -> "Histórico Geral"
-                                }
-                            ) 
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = when (option) {
-                                "Atrasados" -> BentoPurpleActive
-                                "Pendentes" -> BentoLilacSecondary
-                                "Reservas" -> StatusBorrowedAmberBg
-                                else -> ThemePurplePrimary
-                            },
-                            selectedLabelColor = when (option) {
-                                "Atrasados" -> BentoPurpleActiveOn
-                                "Pendentes" -> BentoLilacSecondaryOn
-                                "Reservas" -> StatusBorrowedAmberText
-                                else -> Color.White
-                            },
-                            containerColor = ThemePurpleLight.copy(alpha = 0.6f),
-                            labelColor = ThemePurplePrimary
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            selectedBorderColor = Color.Transparent,
-                            borderColor = ThemeBorder
-                        )
-                    )
+            EducFilterRow(
+                options = listOf("Pendentes", "Atrasados", "Reservas", "Todos"),
+                selected = loanFilter,
+                onSelect = { loanFilter = it },
+                labelFor = {
+                    when (it) {
+                        "Pendentes" -> "Em aberto"
+                        "Reservas" -> "Reservas"
+                        "Todos" -> "Histórico"
+                        else -> it
+                    }
                 }
-            }
+            )
         }
 
         // 5. Lists or Empty States
         if (loanFilter == "Reservas") {
             if (reservations.isEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(32.dp))
-                                    .background(LibrarySurfaceAlt),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Schedule,
-                                    contentDescription = null,
-                                    tint = ThemeSecondaryText,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Nenhuma reserva ativa!",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = ThemePurplePrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "As reservas são criadas quando um livro procurado está esgotado.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ThemeSecondaryText,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-                    }
+                    EducEmptyState(
+                        icon = Icons.Outlined.Schedule,
+                        title = "Nenhuma reserva",
+                        message = "Uma reserva é criada quando o livro procurado está emprestado."
+                    )
                 }
             } else {
                 items(reservations, key = { it.id }) { reservation ->
@@ -2935,50 +2606,19 @@ fun LoansTab(viewModel: LibraryViewModel) {
         } else {
             if (filteredLoans.isEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(32.dp))
-                                    .background(LibrarySurfaceAlt),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.SwapHoriz,
-                                    contentDescription = null,
-                                    tint = ThemeSecondaryText,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = when (loanFilter) {
-                                    "Atrasados" -> "Sem empréstimos atrasados!"
-                                    "Pendentes" -> "Nenhum empréstimo ativo no momento!"
-                                    else -> "Nenhum empréstimo registrado"
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = ThemePurplePrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = when (loanFilter) {
-                                    "Atrasados" -> "Parabéns! Todos os leitores estão em dia."
-                                    "Pendentes" -> "Todos os livros devidamente com sucesso!"
-                                    else -> "Realize empréstimos a partir do Acervo Geral."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ThemeSecondaryText,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
+                    EducEmptyState(
+                        icon = Icons.Outlined.SwapHoriz,
+                        title = when (loanFilter) {
+                            "Atrasados" -> "Nenhum atraso"
+                            "Pendentes" -> "Nenhum livro emprestado"
+                            else -> "Nenhum empréstimo registrado"
+                        },
+                        message = when (loanFilter) {
+                            "Atrasados" -> "Todos os leitores estão em dia."
+                            "Pendentes" -> "Os empréstimos em aberto aparecem aqui."
+                            else -> "Faça o primeiro empréstimo a partir do Acervo."
                         }
-                    }
+                    )
                 }
             } else {
                 items(filteredLoans, key = { it.id }) { loan ->
@@ -3085,354 +2725,212 @@ fun LoanCard(
     onAlertWhatsApp: (() -> Unit)? = null
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+    val shortFormat = remember { SimpleDateFormat("dd/MM", Locale.getDefault()) }
     val isOverdue = loan.calculatedIsOverdue()
+    val shareContext = LocalContext.current
+    var menuOpen by remember(loan.id) { mutableStateOf(false) }
+    val daysLate = remember(loan.dueDate) {
+        ((System.currentTimeMillis() - loan.dueDate) / (24L * 60 * 60 * 1000)).toInt().coerceAtLeast(1)
+    }
+
+    val ONE_WEEK_MS = 7L * 24 * 60 * 60 * 1000
+    val renewalCount = java.lang.Math.max(
+        0,
+        java.lang.Math.round((loan.dueDate - loan.loanDate).toDouble() / ONE_WEEK_MS - 1.0).toInt()
+    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isOverdue) Color(0xFFFFECEF) else Color.White
-        ),
-        border = BorderStroke(1.dp, if (isOverdue) StatusOverdueRedText else ThemeBorder),
-        shape = RoundedCornerShape(16.dp)
+        colors = CardDefaults.cardColors(containerColor = LibrarySurface),
+        border = BorderStroke(if (isOverdue) 1.dp else 0.5.dp, if (isOverdue) StatusOverdueRedText.copy(alpha = 0.55f) else ThemeBorder),
+        shape = RoundedCornerShape(18.dp)
     ) {
-        Column {
-            if (isOverdue) {
-                Row(
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
+            // Leitor + menu de ações
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(StatusOverdueRedText.copy(alpha = 0.08f))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (isOverdue) StatusOverdueRedBg else LibrarySage),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Warning,
-                        contentDescription = null,
-                        tint = StatusOverdueRedText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "DEVOLUÇÃO EM ATRASO • ALERTA DE PRAZO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = StatusOverdueRedText,
-                        fontWeight = FontWeight.Bold
+                        text = loan.borrowerName.take(2).uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isOverdue) StatusOverdueRedText else LibraryForestDeep
                     )
                 }
-            }
-            Column(modifier = Modifier.padding(16.dp)) {
-            // First Row: Borrower and Delete
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Initials circle
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (isOverdue) StatusOverdueRedBg else BentoLilacSecondary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = loan.borrowerName.take(2).uppercase(),
-                            color = if (isOverdue) StatusOverdueRedText else BentoLilacSecondaryOn,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Text(
-                            text = loan.borrowerName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemeOnBackground
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Turma: ${loan.borrowerClass}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ThemeSecondaryText
-                            )
-                            if (loan.quantity > 1) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(ThemePurpleLight)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "${loan.quantity} exemplares",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ThemePurplePrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            
-                            val ONE_WEEK_MS = 7L * 24 * 60 * 60 * 1000
-                            val totalWeeksPrecise = (loan.dueDate - loan.loanDate).toDouble() / ONE_WEEK_MS
-                            val renewalCount = java.lang.Math.max(0, java.lang.Math.round(totalWeeksPrecise - 1.0).toInt())
-                            if (renewalCount > 0 && loan.returnDate == null) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(StatusBorrowedAmberBg)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "Renovado $renewalCount x",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = StatusBorrowedAmberText,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = loan.borrowerName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ThemeOnBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val extra = buildList {
+                        add("Turma ${loan.borrowerClass}")
+                        if (loan.quantity > 1) add("${loan.quantity} exemplares")
+                        if (renewalCount > 0 && loan.returnDate == null) add("renovado ${renewalCount}x")
+                    }.joinToString(" · ")
+                    Text(
+                        text = extra,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ThemeSecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Mais ações deste empréstimo", tint = ThemeSecondaryText)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Imprimir ou salvar PDF") },
+                            leadingIcon = { Icon(Icons.Outlined.Print, contentDescription = null) },
+                            modifier = Modifier.testTag("print_loan_pdf_btn_${loan.id}"),
+                            onClick = {
+                                menuOpen = false
+                                PdfPrintHelper.printLoanPdf(shareContext, loan, book, borrower)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Compartilhar comprovante (PDF)") },
+                            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                            modifier = Modifier.testTag("share_loan_pdf_btn_${loan.id}"),
+                            onClick = {
+                                menuOpen = false
+                                val shareIntent = PdfPrintHelper.shareLoanPdf(shareContext, loan, book, borrower)
+                                if (shareIntent != null) {
+                                    shareContext.startActivity(Intent.createChooser(shareIntent, "Compartilhar Comprovante PDF"))
+                                } else {
+                                    Toast.makeText(shareContext, "Erro ao gerar comprovante PDF", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Compartilhar comprovante (texto)") },
+                            leadingIcon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                val statusLabel = if (loan.returnDate != null) {
+                                    "DEVOLVIDO em ${dateFormat.format(Date(loan.returnDate))}"
+                                } else if (isOverdue) {
+                                    "ATRASADO (Prazo era ${dateFormat.format(Date(loan.dueDate))})"
+                                } else {
+                                    "ATIVO (Prazo de devolução: ${dateFormat.format(Date(loan.dueDate))})"
+                                }
+                                val text = """
+                                    📚 *EducLib - Comprovante de Empréstimo* 📚
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val shareContext = LocalContext.current
-                    
-                    // Native Print / Save as PDF Button
-                    IconButton(
-                        onClick = {
-                            PdfPrintHelper.printLoanPdf(shareContext, loan, book, borrower)
-                        },
-                        modifier = Modifier.size(28.dp).testTag("print_loan_pdf_btn_${loan.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Print,
-                            contentDescription = "Imprimir ou Salvar PDF",
-                            tint = ThemePurplePrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.width(4.dp))
-                    
-                    // Share PDF Document Button
-                    IconButton(
-                        onClick = {
-                            val shareIntent = PdfPrintHelper.shareLoanPdf(shareContext, loan, book, borrower)
-                            if (shareIntent != null) {
-                                shareContext.startActivity(Intent.createChooser(shareIntent, "Compartilhar Comprovante PDF"))
-                            } else {
-                                Toast.makeText(shareContext, "Erro ao gerar comprovante PDF", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.size(28.dp).testTag("share_loan_pdf_btn_${loan.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = "Compartilhar Comprovante PDF",
-                            tint = ThemePurplePrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.width(4.dp))
+                                    👤 *Leitor:* ${loan.borrowerName} (${loan.borrowerClass})
+                                    📖 *Livro:* "${loan.bookTitle}" (por ${loan.bookAuthor})
+                                    🔢 *Quantidade:* ${loan.quantity} exemplar(es)
+                                    📅 *Data de Retirada:* ${dateFormat.format(Date(loan.loanDate))}
+                                    📌 *Status:* $statusLabel
 
-                    IconButton(
-                        onClick = {
-                            val statusLabel = if (loan.returnDate != null) {
-                                "DEVOLVIDO em ${dateFormat.format(Date(loan.returnDate))}"
-                            } else if (isOverdue) {
-                                "ATRASADO (Prazo era ${dateFormat.format(Date(loan.dueDate))})"
-                            } else {
-                                "ATIVO (Prazo de devolução: ${dateFormat.format(Date(loan.dueDate))})"
+                                    _Por favor, conserve o livro e respeite a data de entrega. Obrigado!_
+                                """.trimIndent()
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                    type = "text/plain"
+                                }
+                                shareContext.startActivity(Intent.createChooser(sendIntent, "Compartilhar Comprovante"))
                             }
-                            
-                            val text = """
-                                📚 *EducLib - Comprovante de Empréstimo* 📚
-                                
-                                👤 *Leitor:* ${loan.borrowerName} (${loan.borrowerClass})
-                                📖 *Livro:* "${loan.bookTitle}" (por ${loan.bookAuthor})
-                                🔢 *Quantidade:* ${loan.quantity} exemplar(es)
-                                📅 *Data de Retirada:* ${dateFormat.format(Date(loan.loanDate))}
-                                📌 *Status:* $statusLabel
-                                
-                                _Por favor, conserve o livro e respeite a data de entrega. Obrigado!_
-                            """.trimIndent()
-                            
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, text)
-                                type = "text/plain"
-                            }
-                            val shareIntent = Intent.createChooser(sendIntent, "Compartilhar Comprovante")
-                            shareContext.startActivity(shareIntent)
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Assignment,
-                            contentDescription = "Compartilhar Texto",
-                            tint = ThemeSecondaryText,
-                            modifier = Modifier.size(16.dp)
                         )
-                    }
-                    if (isOverdue && onAlertWhatsApp != null) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(
-                            onClick = onAlertWhatsApp,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Send,
-                                contentDescription = "WhatsApp",
-                                tint = StatusAvailableGreenText,
-                                modifier = Modifier.size(16.dp)
+                        if (isOverdue && onAlertWhatsApp != null) {
+                            DropdownMenuItem(
+                                text = { Text("Avisar no WhatsApp") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null) },
+                                onClick = { menuOpen = false; onAlertWhatsApp() }
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Excluir Registro", tint = ThemeSecondaryText, modifier = Modifier.size(16.dp))
+                        DropdownMenuItem(
+                            text = { Text("Excluir registro", color = StatusOverdueRedText) },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = StatusOverdueRedText) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Book info panel
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ThemeBackground)
-                    .padding(8.dp)
-            ) {
-                Column {
-                    Text(
-                        text = loan.bookTitle,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+            // Livro
+            Column(modifier = Modifier.padding(end = 8.dp)) {
+                Text(
+                    text = loan.bookTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ThemeOnBackground
+                )
+                Text(
+                    text = loan.bookAuthor,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ThemeSecondaryText
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Datas e situação: texto e cor juntos
+            Column(modifier = Modifier.padding(end = 8.dp)) {
+                when {
+                    loan.returnDate != null -> Text(
+                        text = "Entregue em ${dateFormat.format(Date(loan.returnDate))}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StatusAvailableGreenText
+                    )
+                    isOverdue -> Text(
+                        text = if (daysLate == 1) "Atrasado há 1 dia" else "Atrasado há $daysLate dias",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StatusOverdueRedText
+                    )
+                    else -> Text(
+                        text = "Devolver até ${dateFormat.format(Date(loan.dueDate))}",
+                        style = MaterialTheme.typography.labelLarge,
                         color = ThemeOnBackground
                     )
-                    Text(
-                        text = "por ${loan.bookAuthor}",
-                        fontSize = 11.sp,
-                        color = ThemeSecondaryText
-                    )
                 }
+                Text(
+                    text = if (loan.returnDate != null) "Retirado em ${dateFormat.format(Date(loan.loanDate))}"
+                    else "Retirado em ${shortFormat.format(Date(loan.loanDate))}" +
+                        if (isOverdue) " · prazo era ${dateFormat.format(Date(loan.dueDate))}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ThemeSecondaryText
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Timestamps and status action bottom
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Retirada: ${dateFormat.format(Date(loan.loanDate))}",
-                        fontSize = 11.sp,
-                        color = ThemeSecondaryText
-                    )
-                    val expectedReturn = Date(loan.dueDate)
-                    Text(
-                        text = if (loan.returnDate != null) {
-                            "Devolvido em: ${dateFormat.format(Date(loan.returnDate))}"
-                        } else {
-                            "Prazo Limite: ${dateFormat.format(expectedReturn)}"
-                        },
-                        fontSize = 11.sp,
-                        color = if (isOverdue) StatusOverdueRedText else ThemeSecondaryText,
-                        fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-
-                // Show dynamic Status Badge or Devolution/Renewal Buttons
-                if (loan.returnDate != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(StatusAvailableGreenBg)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+            if (loan.returnDate == null) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onRenew,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ThemeBorder),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
                     ) {
-                        Text(
-                            text = "Entregue",
-                            color = StatusAvailableGreenText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("Renovar", color = ThemePurplePrimary, maxLines = 1)
                     }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Button(
+                        onClick = onReturn,
+                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
                     ) {
-                        if (isOverdue) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(StatusOverdueRedBg)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "Atrasado",
-                                    color = StatusOverdueRedText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        if (isOverdue && onAlertWhatsApp != null) {
-                            Button(
-                                onClick = onAlertWhatsApp,
-                                colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Send,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Alertar WhatsApp", fontSize = 11.sp, color = Color.White)
-                            }
-                        }
-
-                        // Renew Action button
-                        OutlinedButton(
-                            onClick = onRenew,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, ThemePurplePrimary),
-                            modifier = Modifier.height(28.dp)
-                        ) {
-                            Text("Renovar", fontSize = 11.sp, color = ThemePurplePrimary)
-                        }
-
-                        Button(
-                            onClick = onReturn,
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(28.dp)
-                        ) {
-                            Text("Registrar Devolução", fontSize = 11.sp)
-                        }
+                        Text("Devolver", maxLines = 1)
                     }
                 }
             }
         }
     }
-}
 }
 
 @Composable
@@ -3565,1053 +3063,6 @@ private fun Context.findActivity(): Activity? {
     }
     return null
 }
-
-// --- TAB 3: SETTINGS & BACKUPS ---
-@Composable
-fun SettingsTab(viewModel: LibraryViewModel) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val isTablet = maxWidth >= 600.dp
-    val books by viewModel.books.collectAsStateWithLifecycle()
-    val loans by viewModel.loans.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var returnRemindersEnabled by remember {
-        mutableStateOf(com.example.reminders.LoanReminderSettings.isEnabled(context))
-    }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            com.example.reminders.LoanReminderSettings.setEnabled(context, true)
-            returnRemindersEnabled = true
-            Toast.makeText(context, "Lembretes diários ativados.", Toast.LENGTH_SHORT).show()
-        } else {
-            returnRemindersEnabled = false
-            Toast.makeText(context, "Permissão não concedida. Os lembretes ficaram desativados.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    var oldPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var changeStatusText by remember { mutableStateOf("") }
-
-    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
-    var pendingRestorePreview by remember { mutableStateOf<com.example.data.BackupPreview?>(null) }
-    var isRestoringBackup by remember { mutableStateOf(false) }
-
-    var isUnlocked by rememberSaveable { mutableStateOf(false) }
-    var passwordInput by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf("") }
-
-    var pendingPortableBackup by remember { mutableStateOf<Uri?>(null) }
-    val exportPortableLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        if (uri != null) viewModel.exportPortableBackup(context, uri) { success, problem ->
-            val message = if (success) "Backup com fotos salvo. Guarde o arquivo em local privado: ele contém dados e imagens de leitores."
-            else "Falha ao exportar backup com fotos. ${problem.orEmpty()}"
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
-    }
-    val importPortableLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri -> pendingPortableBackup = uri }
-
-    // Backup selectors
-    val selectBackupFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                val inputAsString = com.example.data.BackupManager.readBackupText(context, uri)
-                if (inputAsString.isNullOrBlank()) {
-                    Toast.makeText(context, "O arquivo está vazio ou não pôde ser lido.", Toast.LENGTH_LONG).show()
-                } else {
-                    val preview = viewModel.previewBackup(inputAsString)
-                    if (preview.isValid) {
-                        pendingRestoreJson = inputAsString
-                        pendingRestorePreview = preview
-                    } else {
-                        Toast.makeText(context, preview.problem ?: "Este arquivo não é um backup compatível.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } catch (e: IllegalArgumentException) {
-                Toast.makeText(context, e.message ?: "O arquivo é grande demais para importar.", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Erro ao abrir arquivo.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    val saveBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        if (uri != null) {
-            viewModel.exportBackupToJson { jsonStr ->
-                try {
-                    if (jsonStr.isNullOrBlank()) error("Não foi possível preparar os dados da biblioteca.")
-                    val output = context.contentResolver.openOutputStream(uri)
-                        ?: error("O local escolhido não permite salvar o arquivo.")
-                    output.use { it.write(jsonStr.toByteArray(Charsets.UTF_8)) }
-                    Toast.makeText(context, "Cópia de segurança salva.", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, e.message ?: "Erro ao salvar a cópia.", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    val selectCsvFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                val inputAsString = context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    inputStream.bufferedReader().readText()
-                }
-                if (!inputAsString.isNullOrBlank()) {
-                    viewModel.importBooksFromCsv(context, inputAsString) { success, count ->
-                        if (success) {
-                            Toast.makeText(context, "$count livros importados com sucesso!", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, "Erro: Arquivo inválido ou nenhum livro importado. Verifique os cabeçalhos.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "Erro ao abrir arquivo.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    if (false) {
-        val activity = context.findActivity() as? FragmentActivity
-        val isBiometricAvailable = remember { BiometricHelper.isBiometricAvailable(context) }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            ThemePurpleLight.copy(alpha = 0.4f),
-                            ThemeBackground
-                        )
-                    )
-                )
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isSystemInDarkTheme()) Color(0xFF1E1E24).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f)
-                ),
-                border = BorderStroke(
-                    width = 1.2.dp,
-                    color = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.15f) else ThemePurpleLight
-                ),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier
-                    .widthIn(max = 440.dp)
-                    .fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(32.dp)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val userEmail by viewModel.userEmail.collectAsStateWithLifecycle()
-                    val userName by viewModel.userName.collectAsStateWithLifecycle()
-                    val loginMethod by viewModel.loginMethod.collectAsStateWithLifecycle()
-
-                    if (userEmail != null || !userName.isNullOrBlank()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(ThemePurpleLight.copy(alpha = 0.5f))
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(ThemePurplePrimary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = userName?.take(2)?.uppercase() ?: "AD",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = userName ?: "Administrador",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThemeOnBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = userEmail ?: "usuario@example.com",
-                                    fontSize = 11.sp,
-                                    color = ThemeSecondaryText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { viewModel.logout() },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Logout,
-                                    contentDescription = "Desconectar",
-                                    tint = Color.Red.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(20.dp))
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(76.dp)
-                            .clip(CircleShape)
-                            .background(ThemePurpleLight),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isBiometricAvailable) Icons.Outlined.Face else Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = ThemePurplePrimary,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Text(
-                        text = "Configurações Seguras",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "A exportação de planilhas CSV, gerenciamento de banco de dados SQLite e restauração de dados exige autenticação.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(28.dp))
-
-                    OutlinedTextField(
-                        value = passwordInput,
-                        onValueChange = {
-                            passwordInput = it
-                            errorMessage = ""
-                        },
-                        label = { Text("Senha Mestre") },
-                        placeholder = { Text("Digite para desbloquear") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_lock_password_input"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ThemePurplePrimary,
-                            unfocusedBorderColor = ThemeBorder,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedLabelColor = ThemePurplePrimary
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    if (errorMessage.isNotEmpty()) {
-                        Text(
-                            text = errorMessage,
-                            color = Color(0xFFD32F2F),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = 10.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (isBiometricAvailable) {
-                            Button(
-                                onClick = {
-                                    if (activity != null) {
-                                        BiometricHelper.authenticate(
-                                            activity = activity,
-                                            title = "Área Administrativa",
-                                            subtitle = "Autentique com a biometria do aparelho",
-                                            onSuccess = {
-                                                isUnlocked = true
-                                                errorMessage = ""
-                                            },
-                                            onError = { err ->
-                                                errorMessage = "Toque em 'Entrar' e insira sua senha mestre."
-                                            }
-                                        )
-                                    } else {
-                                        errorMessage = "Biometria indisponível no momento."
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ThemePurpleLight,
-                                    contentColor = ThemePurplePrimary
-                                ),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Fingerprint,
-                                    contentDescription = "Digital",
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Biometria", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    val success = viewModel.login(passwordInput)
-                                    if (success) {
-                                        isUnlocked = true
-                                        errorMessage = ""
-                                    } else {
-                                        errorMessage = "Senha incorreta! Digite novamente."
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ThemePurplePrimary
-                            ),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Key,
-                                contentDescription = "Validar",
-                                modifier = Modifier.size(18.dp)
-                                    .graphicsLayer { rotationZ = -45f }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Entrar", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 20.dp, horizontal = 20.dp),
-        contentPadding = PaddingValues(bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        item {
-            val titleStyle = if (isTablet) {
-                MaterialTheme.typography.headlineLarge
-            } else {
-                MaterialTheme.typography.headlineMedium
-            }
-            Column {
-                Text(
-                    text = "Configurações & Backup",
-                    style = titleStyle,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Ajustes simples e cópia de segurança do seu acervo.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ThemeSecondaryText,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = LibrarySage),
-                border = BorderStroke(1.dp, ThemeBorder.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier.size(44.dp).clip(CircleShape).background(LibrarySageStrong),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.LocalLibrary, contentDescription = null, tint = LibraryForest)
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
-                        Text("EducLib", fontWeight = FontWeight.Bold, color = ThemeOnBackground)
-                        Text(
-                            "Sem conta ou senha. Seus dados ficam neste aparelho.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ThemeSecondaryText,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                        Text(
-                            "Criado por @nabikendo",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = LibraryForestDeep,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Acessibilidade e leitura", style = MaterialTheme.typography.titleMedium, color = ThemeOnBackground)
-                    Text(
-                        "O EducLib acompanha o tamanho de texto configurado no Android. Se estiver difícil de ler, amplie o texto nas configurações do celular.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS))
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    ) {
-                        Text("Ajustar texto no celular")
-                    }
-                }
-            }
-        }
-
-        // Card: SQLite integration info
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(StatusAvailableGreenBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.Storage, contentDescription = null, tint = StatusAvailableGreenText)
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = "Armazenamento SQLite Offline",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemeOnBackground
-                        )
-                        Text(
-                            text = "Todos os registros e captações de fotos estão salvos localmente no aparelho. Sem dependências na nuvem, garantindo velocidade total nos atendimentos aos alunos.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ThemeSecondaryText,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Card: Configuração de Empréstimos
-        item {
-            val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
-            val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
-
-            var localStudentDays by remember(studentDays) { mutableStateOf(studentDays.toString()) }
-            var localTeacherDays by remember(teacherDays) { mutableStateOf(teacherDays.toString()) }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(ThemePurpleLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.Timer, contentDescription = null, tint = ThemePurplePrimary)
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = "Prazo Padrão de Empréstimos",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = ThemeOnBackground
-                            )
-                            Text(
-                                text = "Defina os dias limite para devoluções de alunos e professores.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ThemeSecondaryText
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        OutlinedTextField(
-                            value = localStudentDays,
-                            onValueChange = { localStudentDays = it },
-                            label = { Text("Prazo alunos (dias)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        OutlinedTextField(
-                            value = localTeacherDays,
-                            onValueChange = { localTeacherDays = it },
-                            label = { Text("Prazo professores (dias)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Button(
-                        onClick = {
-                            val stDays = localStudentDays.toLongOrNull()?.takeIf { it > 0 }
-                            val tcDays = localTeacherDays.toLongOrNull()?.takeIf { it > 0 }
-                            if (stDays == null || tcDays == null) {
-                                Toast.makeText(context, "Informe um número de dias maior que zero.", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            viewModel.setStudentLoanDays(stDays)
-                            viewModel.setTeacherLoanDays(tcDays)
-                            Toast.makeText(context, "Prazos salvos com sucesso!", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text("Salvar Prazos", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Card: Orientação da Tela (Rotação)
-        item {
-            var selectedOrientation by rememberSaveable { mutableStateOf("sensor") }
-            val activity = context.findActivity()
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(ThemePurpleLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.ScreenRotation, contentDescription = null, tint = ThemePurplePrimary)
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = "Orientação da Tela",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = ThemeOnBackground
-                            )
-                            Text(
-                                text = "Defina a exibição horizontal para tablets e notebooks, controle modo retrato ou siga o sensor automático do aparelho.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ThemeSecondaryText
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val options = listOf(
-                            "sensor" to "Automático 🔄",
-                            "portrait" to "Vertical 📱",
-                            "landscape" to "Horizontal 🌅"
-                        )
-
-                        options.forEach { (key, label) ->
-                            val isSelected = selectedOrientation == key
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) ThemePurplePrimary else ThemePurpleLight.copy(alpha = 0.5f))
-                                    .clickable {
-                                        selectedOrientation = key
-                                        activity?.let { act ->
-                                            act.requestedOrientation = when (key) {
-                                                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                                else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                                            }
-                                        }
-                                    }
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else ThemePurplePrimary,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Card: Ícone do app
-        item {
-            AppIconCard()
-        }
-
-        // Card: Gerenciamento de Backup
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Relatórios e Estatísticas",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground
-                    )
-                    Text(
-                        text = "Gere relatórios em formato CSV do acervo para visualização em Excel ou outros softwares.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 16.dp)
-                    )
-
-                    Button(
-                        onClick = {
-                            val intent = viewModel.getShareBooksCsvIntent(context)
-                            if (intent != null) {
-                                context.startActivity(Intent.createChooser(intent, "Compartilhar Relatório CSV"))
-                            } else {
-                                Toast.makeText(context, "Erro ao gerar arquivo CSV.", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenBg),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                    ) {
-                        Icon(Icons.Outlined.TableView, contentDescription = null, tint = StatusAvailableGreenText)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Exportar Acervo (CSV)", color = StatusAvailableGreenText, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Card: Importar Acervo de Planilha (Excel/CSV)
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Importar Acervo de Planilha (Excel / CSV)",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Adicione múltiplos livros de uma só vez importando uma planilha do Excel.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ThemePurplePrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-                    
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "Como preparar sua planilha no Excel:",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = ThemeOnBackground
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            val listSteps = listOf(
-                                "1. Crie uma planilha com as seguintes colunas na primeira linha (cabeçalho):\n   • Titulo (Nome do livro - Obrigatório)\n   • Autor (Autor responsável - Obrigatório)\n   • Genero (Categoria, ex: Ficção, Didático)\n   • Ano (Ano de publicação, ex: 2024)\n   • Quantidade (Unidades no acervo, ex: 3)\n   • Localizacao (Corredor, Estante, ex: Estante A1)",
-                                "2. No Excel, clique em Salvar Como e selecione o formato:\n   • CSV (separado por vírgulas) (*.csv) ou CSV UTF-8.",
-                                "3. Transfira o arquivo para o seu celular ou use o Google Drive.",
-                                "4. Toque no botão abaixo, escolha o arquivo .csv e os livros serão carregados e adicionados ao seu acervo local instantaneamente!"
-                            )
-                            
-                            listSteps.forEachIndexed { idx, step ->
-                                Text(
-                                    text = step,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ThemeSecondaryText,
-                                    modifier = Modifier.padding(bottom = if (idx < listSteps.size - 1) 8.dp else 0.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Button(
-                        onClick = {
-                            selectCsvFileLauncher.launch("*/*")
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                    ) {
-                        Icon(Icons.Outlined.Upload, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Selecionar e Importar Planilha (.csv)", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Lembretes locais de devolução, desligados até a pessoa optar por ativá-los.
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Lembretes de devolução",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground
-                    )
-                    Text(
-                        text = "Receba um resumo diário às 9h quando houver empréstimos vencendo hoje ou atrasados. Funciona no aparelho, sem conta ou internet; o Android pode atrasar avisos para economizar bateria.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-                    )
-                    Button(
-                        onClick = {
-                            if (returnRemindersEnabled) {
-                                com.example.reminders.LoanReminderSettings.setEnabled(context, false)
-                                returnRemindersEnabled = false
-                                Toast.makeText(context, "Lembretes desativados.", Toast.LENGTH_SHORT).show()
-                            } else if (
-                                android.os.Build.VERSION.SDK_INT >= 33 &&
-                                androidx.core.content.ContextCompat.checkSelfPermission(
-                                    context,
-                                    android.Manifest.permission.POST_NOTIFICATIONS
-                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                            ) {
-                                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                com.example.reminders.LoanReminderSettings.setEnabled(context, true)
-                                returnRemindersEnabled = true
-                                Toast.makeText(context, "Lembretes diários ativados.", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Notifications, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (returnRemindersEnabled) "Desativar lembretes" else "Ativar lembretes")
-                    }
-                }
-            }
-        }
-
-        // Card: Gerenciamento de Backup
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Cópia de segurança",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground
-                    )
-                    Text(
-                        text = "Salve seus dados para trocar de celular ou guarde uma cópia privada. Inclui registros do acervo, leitores, empréstimos, reservas e organização das estantes; não inclui fotos, senhas nem configurações.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 16.dp)
-                    )
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Button(
-                            onClick = { saveBackupLauncher.launch("EducLib_backup_v2.json") },
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("save_backup_button")
-                        ) {
-                            Icon(Icons.Outlined.SaveAlt, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Salvar uma cópia")
-                        }
-
-                        Button(
-                            onClick = {
-                                viewModel.getShareBackupIntent(context) { intent ->
-                                    if (intent != null) {
-                                        context.startActivity(Intent.createChooser(intent, "Compartilhar cópia de segurança"))
-                                    } else {
-                                        Toast.makeText(context, "Não foi possível preparar a cópia.", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurpleLight.copy(alpha = 0.5f), contentColor = ThemePurplePrimary),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("export_backup_button")
-                        ) {
-                            Icon(Icons.Outlined.Share, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Compartilhar backup")
-                        }
-
-                        Button(
-                            onClick = { exportPortableLauncher.launch("EducLib_com_fotos.edulib.zip") },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Outlined.Archive, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Salvar backup completo com fotos (.zip)")
-                        }
-                        OutlinedButton(
-                            onClick = { importPortableLauncher.launch("application/zip") },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Outlined.Unarchive, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Restaurar backup com fotos (.zip)")
-                        }
-
-                        OutlinedButton(
-                            onClick = { selectBackupFileLauncher.launch("application/json") },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("restore_backup_button"),
-                            border = BorderStroke(1.dp, ThemeBorder)
-                        ) {
-                            Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = ThemePurplePrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Restaurar backup", color = ThemePurplePrimary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-        pendingPortableBackup?.let { uri ->
-            AlertDialog(
-                onDismissRequest = { if (!isRestoringBackup) pendingPortableBackup = null },
-                title = { Text("Restaurar backup completo?") },
-                text = { Text("O ZIP contém registros de livros/leitores, possíveis nomes, turmas, telefones e fotografias locais; não é criptografado e deve ser mantido em local privado. Ao confirmar, os cadastros atuais serão substituídos pelos dados deste arquivo.") },
-                confirmButton = {
-                    Button(
-                        enabled = !isRestoringBackup,
-                        onClick = {
-                            isRestoringBackup = true
-                            viewModel.restorePortableBackup(context, uri) { success, problem ->
-                                isRestoringBackup = false
-                                pendingPortableBackup = null
-                                val message = if (success) "Backup com fotos restaurado."
-                                else "Falha na restauração; confira o arquivo. ${problem.orEmpty()}"
-                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    ) { Text(if (isRestoringBackup) "Restaurando..." else "Confirmar restauração") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingPortableBackup = null }, enabled = !isRestoringBackup) { Text("Cancelar") }
-                }
-            )
-        }
-
-        pendingRestorePreview?.let { preview ->
-            val createdAtText = preview.createdAt?.let {
-                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
-            }
-            AlertDialog(
-                onDismissRequest = {
-                    if (!isRestoringBackup) {
-                        pendingRestorePreview = null
-                        pendingRestoreJson = null
-                    }
-                },
-                title = { Text("Confira antes de restaurar") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (createdAtText != null) Text("Cópia criada: $createdAtText")
-                        Text("Livros: ${preview.bookCount}  •  Empréstimos: ${preview.loanCount}")
-                        if (!preview.isLegacy) {
-                            Text("Leitores: ${preview.borrowerCount}  •  Reservas: ${preview.reservationCount}  •  Estantes: ${preview.shelfCount}")
-                            Text("Ao confirmar, os registros da biblioteca neste aparelho serão substituídos. Senhas e configurações ficam como estão.")
-                        } else {
-                            Text("Este backup antigo substitui apenas livros e empréstimos. Leitores, reservas, estantes e configurações atuais serão mantidos.")
-                        }
-                        Text("Fotos e capas não estão incluídas. O arquivo pode conter nomes, turmas e telefones de leitores; guarde-o com cuidado.")
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            val json = pendingRestoreJson ?: return@Button
-                            isRestoringBackup = true
-                            viewModel.restoreBackup(context, json) { success ->
-                                isRestoringBackup = false
-                                pendingRestorePreview = null
-                                pendingRestoreJson = null
-                                Toast.makeText(
-                                    context,
-                                    if (success) "Cópia restaurada com segurança." else "Não foi possível restaurar. Seus dados anteriores foram mantidos.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        },
-                        enabled = !isRestoringBackup
-                    ) {
-                        if (isRestoringBackup) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(if (isRestoringBackup) "Restaurando…" else "Restaurar agora")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            pendingRestorePreview = null
-                            pendingRestoreJson = null
-                        },
-                        enabled = !isRestoringBackup
-                    ) { Text("Cancelar") }
-                }
-            )
-        }
-}
-    }
-}
-
 
 // --- SCREEN: ADD & EDIT BOOK ---
 @OptIn(ExperimentalMaterial3Api::class)
@@ -4838,10 +3289,9 @@ fun AddEditBookScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (bookToEdit == null) "Adicionar Livro" else "Editar Livro",
+                    text = if (bookToEdit == null) "Novo livro" else "Editar livro",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
+                    color = ThemeOnBackground
                 )
             }
 
@@ -5176,7 +3626,7 @@ fun AddEditBookScreen(
                             .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Toque para alterar a foto", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Toque para alterar a foto", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 } else {
                     Column(
@@ -5191,7 +3641,7 @@ fun AddEditBookScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("Selecione uma Capa", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 14.sp)
-                        Text("Formatos: JPG ou PNG offline.", color = ThemeSecondaryText, fontSize = 11.sp)
+                        Text("Formatos: JPG ou PNG offline.", color = ThemeSecondaryText, fontSize = 12.sp)
                     }
                 }
             }
@@ -5554,7 +4004,7 @@ object AlertDialogHelper {
 fun BorrowersTab(viewModel: LibraryViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val isTablet = maxWidth >= 600.dp
-    val gridCells = if (isTablet) GridCells.Adaptive(minSize = 260.dp) else GridCells.Fixed(1)
+    val gridCells = if (isTablet) GridCells.Adaptive(minSize = 340.dp) else GridCells.Fixed(1)
     val context = LocalContext.current
     val borrowers by viewModel.borrowers.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
@@ -5588,206 +4038,67 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
     ) {
         // 1. Header label & actions
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            if (isTablet) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Alunos & Professores",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = ThemePurplePrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Gerencie o cadastro de leitores do colégio e consulte seus históricos.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ThemeSecondaryText,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
+            ScreenHeader(
+                title = "Leitores",
+                subtitle = if (borrowers.size == 1) "1 leitor" else "${borrowers.size} leitores",
+                trailing = {
                     Button(
                         onClick = { showDialogForNewBorrower = true },
                         colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("add_borrower_button")
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("add_borrower_button")
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Novo Leitor", fontSize = 14.sp)
+                        Text("Novo leitor")
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Alunos & Professores",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = ThemePurplePrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Gerencie o cadastro de leitores do colégio e consulte seus históricos.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ThemeSecondaryText
-                    )
-                    Button(
-                        onClick = { showDialogForNewBorrower = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("add_borrower_button")
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Novo Leitor", fontSize = 14.sp)
-                    }
-                }
-            }
+            )
         }
 
         // 2. Search Field
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(
+            EducSearchField(
                 value = borrowerSearchQuery,
                 onValueChange = { viewModel.searchBorrowers(it) },
-                placeholder = { Text("Buscar leitor por nome, turma ou disciplina...") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ThemeSecondaryText) },
-                trailingIcon = {
-                    if (borrowerSearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.searchBorrowers("") }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = "Limpar busca")
-                        }
-                    }
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("search_borrowers_input"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ThemePurplePrimary,
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    focusedLabelColor = ThemePurplePrimary
-                ),
-                shape = RoundedCornerShape(12.dp)
+                placeholder = "Nome, turma ou disciplina",
+                modifier = Modifier.testTag("search_borrowers_input")
             )
         }
 
         // 3. Filter Chips selection
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                listOf("Todos", "Aluno", "Professor").forEach { type ->
-                    FilterChip(
-                        selected = filterType == type,
-                        onClick = { filterType = type },
-                        label = { Text(type) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BentoLilacSecondary,
-                            selectedLabelColor = BentoLilacSecondaryOn,
-                            selectedLeadingIconColor = ThemePurplePrimary
-                        ),
-                        modifier = Modifier.testTag("filter_borrower_chip_$type")
-                    )
-                }
-            }
+            EducFilterRow(
+                options = listOf("Todos", "Aluno", "Professor"),
+                selected = filterType,
+                onSelect = { filterType = it },
+                tagPrefix = "filter_borrower_chip_"
+            )
         }
 
         // 4. Content section
         if (filteredList.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(LibrarySurfaceAlt),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = ThemeSecondaryText,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Nenhum leitor cadastrado",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = ThemePurplePrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Comece cadastrando um aluno ou professor para registrar empréstimos vinculados.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ThemeSecondaryText,
-                            modifier = Modifier.padding(top = 2.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+                val searching = borrowerSearchQuery.isNotBlank() || filterType != "Todos"
+                EducEmptyState(
+                    icon = Icons.Outlined.Person,
+                    title = if (searching) "Nenhum leitor encontrado" else "Nenhum leitor cadastrado",
+                    message = if (searching) "Tente outro nome ou turma, ou mude o filtro."
+                              else "Toque em Novo leitor para cadastrar um aluno ou professor."
+                )
             }
         } else {
             groupedByTurma.forEach { (turma, borrowersInTurma) ->
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = ThemePurpleLight),
-                        shape = RoundedCornerShape(8.dp),
+                    Text(
+                        text = "$turma  ·  ${if (borrowersInTurma.size == 1) "1 leitor" else "${borrowersInTurma.size} leitores"}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = ThemeSecondaryText,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.School,
-                                contentDescription = null,
-                                tint = ThemePurplePrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Turma: $turma",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ThemePurplePrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(ThemePurplePrimary)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "${borrowersInTurma.size}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
+                            .padding(start = 4.dp, top = 14.dp, bottom = 2.dp)
+                            .semantics { heading() }
+                    )
                 }
 
                 items(borrowersInTurma) { borrower ->
@@ -5846,13 +4157,13 @@ fun BorrowerCard(
             .fillMaxWidth()
             .clickable { onClick() }
             .testTag("borrower_card_${borrower.name}"),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, ThemeBorder),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = LibrarySurface),
+        border = BorderStroke(0.5.dp, ThemeBorder),
+        shape = RoundedCornerShape(16.dp)
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(14.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -5867,8 +4178,7 @@ fun BorrowerCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = borrower.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     color = ThemeOnBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -5876,10 +4186,10 @@ fun BorrowerCard(
 
                 Text(
                     text = if (borrower.type == "Aluno") {
-                        if (borrower.classRoom.isNotBlank()) "Série/Turma: ${borrower.classRoom}" else "Série/Turma: ${borrower.identifier}"
+                        "Aluno · " + borrower.classRoom.ifBlank { borrower.identifier }
                     } else {
-                        val specSec = if (borrower.classRoom.isNotBlank()) " • Turmas: ${borrower.classRoom}" else ""
-                        "Matéria: ${borrower.identifier}$specSec"
+                        val specSec = if (borrower.classRoom.isNotBlank()) " · turmas ${borrower.classRoom}" else ""
+                        "Professor · ${borrower.identifier}$specSec"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = ThemeSecondaryText,
@@ -5890,34 +4200,17 @@ fun BorrowerCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Show outstanding loans bubble
+            // Empréstimos em aberto; sem empréstimo, nada a mostrar.
             if (totalActiveLoans > 0) {
-                Box(
+                Text(
+                    text = if (totalActiveLoans == 1) "1 empréstimo" else "$totalActiveLoans empréstimos",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LibraryForestDeep,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(ThemePurpleLight)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "$totalActiveLoans ativos",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ThemePurplePrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ThemeBackground)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "Sem débitos",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ThemeSecondaryText
-                    )
-                }
+                        .background(LibrarySage)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
         }
     }
@@ -6095,7 +4388,7 @@ fun AddEditBorrowerDialog(
                             ) {
                                 Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Carregar da Galeria", color = ThemePurplePrimary, fontSize = 12.sp, maxLines = 1)
+                                Text("Carregar da Galeria", color = ThemePurplePrimary, fontSize = 13.sp, maxLines = 1)
                             }
 
                             if (photoUri != null) {
@@ -6107,7 +4400,7 @@ fun AddEditBorrowerDialog(
                                 ) {
                                     Icon(Icons.Outlined.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Remover Foto", color = Color.Red, fontSize = 12.sp, maxLines = 1)
+                                    Text("Remover Foto", color = Color.Red, fontSize = 13.sp, maxLines = 1)
                                 }
                             }
                         }
@@ -6117,7 +4410,7 @@ fun AddEditBorrowerDialog(
 
                     Text(
                         text = "Escolha um Avatar Rápido:",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = ThemeSecondaryText
                     )
@@ -6533,7 +4826,7 @@ fun BorrowerDetailsDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("WhatsApp", fontSize = 12.sp, color = StatusAvailableGreenText, fontWeight = FontWeight.Bold)
+                                Text("WhatsApp", fontSize = 13.sp, color = StatusAvailableGreenText, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -6654,7 +4947,7 @@ fun BorrowerDetailsDialog(
                                                     .background(StatusAvailableGreenBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Devolvido", color = StatusAvailableGreenText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Devolvido", color = StatusAvailableGreenText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             }
                                         } else if (isOverdue) {
                                             Box(
@@ -6663,7 +4956,7 @@ fun BorrowerDetailsDialog(
                                                     .background(StatusOverdueRedBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Atrasado", color = StatusOverdueRedText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Atrasado", color = StatusOverdueRedText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             }
                                         } else {
                                             Box(
@@ -6672,13 +4965,13 @@ fun BorrowerDetailsDialog(
                                                     .background(BentoLilacSecondary)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Ativo", color = BentoLilacSecondaryOn, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Ativo", color = BentoLilacSecondaryOn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
 
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text(text = "Autor: ${loan.bookAuthor}", fontSize = 11.sp, color = ThemeSecondaryText)
+                                    Text(text = "Autor: ${loan.bookAuthor}", fontSize = 12.sp, color = ThemeSecondaryText)
                                     Spacer(modifier = Modifier.height(4.dp))
 
                                     Row(
@@ -6689,20 +4982,20 @@ fun BorrowerDetailsDialog(
                                         Column {
                                             Text(
                                                 text = "Empréstimo: ${dateFormat.format(Date(loan.loanDate))}",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 color = ThemeSecondaryText
                                             )
                                             if (loan.returnDate != null) {
                                                 Text(
                                                     text = "Devolução: ${dateFormat.format(Date(loan.returnDate))}",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = StatusAvailableGreenText,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             } else {
                                                 Text(
                                                     text = "Prazo: ${dateFormat.format(Date(loan.dueDate))}",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = if (loan.calculatedIsOverdue()) Color.Red else ThemePurplePrimary,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -6763,7 +5056,7 @@ fun BorrowerDetailsDialog(
                                                     modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("receive_borrower_loan_${loan.id}"),
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                                 ) {
-                                                    Text("Receber", fontSize = 11.sp)
+                                                    Text("Receber", fontSize = 12.sp)
                                                 }
                                             }
                                         }
@@ -7070,17 +5363,17 @@ fun BookDetailsDialog(
                                         Text(
                                             text = reservation.borrowerName,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
+                                            fontSize = 13.sp,
                                             color = ThemeOnBackground
                                         )
                                         Text(
                                             text = "Turma/Contato: ${reservation.borrowerClass}",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = ThemeSecondaryText
                                         )
                                         Text(
                                             text = "Reservado em: ${dateFormat.format(Date(reservation.requestDate))}",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = ThemeSecondaryText
                                         )
                                     }
@@ -7103,7 +5396,7 @@ fun BookDetailsDialog(
                                                 modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Emprestar", fontSize = 11.sp, color = Color.White)
+                                                Text("Emprestar", fontSize = 12.sp, color = Color.White)
                                             }
                                         }
 
@@ -7207,23 +5500,23 @@ fun BookDetailsDialog(
                                             Text(
                                                 text = loan.borrowerName,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
+                                                fontSize = 13.sp,
                                                 color = ThemeOnBackground
                                             )
                                             Text(
                                                 text = "Leitor: ${loan.borrowerClass}",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 color = ThemeSecondaryText
                                             )
                                             Text(
                                                 text = "Retirado em: ${dateFormat.format(Date(loan.loanDate))}",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 color = ThemeSecondaryText
                                             )
                                             if (loan.returnDate != null) {
                                                 Text(
                                                     text = "Devolvido em: ${dateFormat.format(Date(loan.returnDate))}",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = StatusAvailableGreenText,
                                                     fontWeight = FontWeight.Medium
                                                 )
@@ -7243,7 +5536,7 @@ fun BookDetailsDialog(
                                                     text = "Devolvido",
                                                     color = StatusAvailableGreenText,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
+                                                    fontSize = 12.sp
                                                 )
                                             }
                                         } else {
@@ -7257,14 +5550,14 @@ fun BookDetailsDialog(
                                                     text = if (isLoanOverdue) "Atrasado" else "Em aberto",
                                                     color = if (isLoanOverdue) StatusOverdueRedText else ThemePurplePrimary,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
+                                                    fontSize = 12.sp
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = "Prazo: ${dateFormat.format(Date(loan.dueDate))}",
                                                 color = if (isLoanOverdue) Color.Red else ThemeSecondaryText,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium
                                             )
                                             
@@ -7289,7 +5582,7 @@ fun BookDetailsDialog(
                                                 modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Receber", fontSize = 11.sp, color = Color.White)
+                                                Text("Receber", fontSize = 12.sp, color = Color.White)
                                             }
                                         }
                                     }
@@ -7522,7 +5815,7 @@ fun LibraryInsightsDialog(
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
                                         text = "EMPRÉSTIMOS",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = ThemePurplePrimary,
                                         letterSpacing = 0.5.sp
@@ -7536,7 +5829,7 @@ fun LibraryInsightsDialog(
                                     )
                                     Text(
                                         text = "registros totais",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = ThemeSecondaryText
                                     )
                                 }
@@ -7550,7 +5843,7 @@ fun LibraryInsightsDialog(
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
                                         text = "TAXA DE RETORNO",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = StatusAvailableGreenText,
                                         letterSpacing = 0.5.sp
@@ -7564,7 +5857,7 @@ fun LibraryInsightsDialog(
                                     )
                                     Text(
                                         text = "livros devolvidos",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = ThemeSecondaryText
                                     )
                                 }
@@ -7660,7 +5953,7 @@ fun LibraryInsightsDialog(
                                                     ) {
                                                         Text(
                                                             text = "${index + 1}",
-                                                            fontSize = 12.sp,
+                                                            fontSize = 13.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = when (index) {
                                                                 0 -> Color(0xFF9E8A00)
@@ -7696,7 +5989,7 @@ fun LibraryInsightsDialog(
                                                 ) {
                                                     Text(
                                                         text = "$count saídas",
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = ThemePurplePrimary
                                                     )
@@ -7818,7 +6111,7 @@ fun LibraryInsightsDialog(
                                                 ) {
                                                     Text(
                                                         text = "$count livros",
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = BentoLilacSecondaryOn
                                                     )
@@ -7925,7 +6218,7 @@ fun LibraryInsightsDialog(
                                                 ) {
                                                     Text(
                                                         text = "ESGOTADO",
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = StatusOverdueRedText
                                                     )
@@ -8227,7 +6520,7 @@ fun ReserveBookDialog(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = "${item.name} (${item.type} - ${item.classRoom.ifBlank { "Sem Turma" }})",
-                                                fontSize = 12.sp,
+                                                fontSize = 13.sp,
                                                 color = ThemeOnBackground
                                             )
                                         }
@@ -8301,7 +6594,7 @@ fun ReserveBookDialog(
                     Text(
                         text = errorText,
                         color = Color.Red,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
@@ -8462,10 +6755,10 @@ fun ReservationCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onApprove, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text("Aprovar", fontSize = 12.sp)
+                        Text("Aprovar", fontSize = 13.sp)
                     }
                     OutlinedButton(onClick = onReject, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text("Rejeitar", fontSize = 12.sp, color = StatusOverdueRedText)
+                        Text("Rejeitar", fontSize = 13.sp, color = StatusOverdueRedText)
                     }
                 }
             }
@@ -8488,7 +6781,7 @@ fun ReservationCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (bookAvailable) StatusAvailableGreenText else StatusOverdueRedText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
 
@@ -8539,7 +6832,7 @@ fun ReservationCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Emprestar", fontSize = 12.sp, color = Color.White)
+                            Text("Emprestar", fontSize = 13.sp, color = Color.White)
                         }
                     }
                 }
@@ -8679,7 +6972,7 @@ fun CarteirinhaDialog(
                     ) {
                         Text(
                             text = "CARTEIRA DE LEITOR",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = ThemePurplePrimary
                         )
@@ -8734,20 +7027,20 @@ fun CarteirinhaDialog(
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Turma/Série", fontSize = 11.sp, color = ThemeSecondaryText)
+                                Text("Turma/Série", fontSize = 12.sp, color = ThemeSecondaryText)
                                 Text(
                                     text = borrower.classRoom.ifBlank { "Sem Turma" },
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     color = ThemeOnBackground
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Matrícula/ID", fontSize = 11.sp, color = ThemeSecondaryText)
+                                Text("Matrícula/ID", fontSize = 12.sp, color = ThemeSecondaryText)
                                 Text(
                                     text = borrower.identifier.ifBlank { "NÃO INF" },
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     color = ThemeOnBackground
                                 )
                             }
@@ -8774,7 +7067,7 @@ fun CarteirinhaDialog(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Código de Validação QR",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = ThemeSecondaryText
                         )
                     }
@@ -8834,7 +7127,7 @@ fun CarteirinhaDialog(
                     ) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Compartilhar", fontSize = 13.sp)
+                        Text("Compartilhar", fontSize = 14.sp)
                     }
 
                     Button(
@@ -8843,7 +7136,7 @@ fun CarteirinhaDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1.5f)
                     ) {
-                        Text("Fechar Carteirinha", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Fechar Carteirinha", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                 }
             }
@@ -8898,12 +7191,12 @@ fun FichaEtiquetaDialog(
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("Ficha Catalográfica", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("Ficha Catalográfica", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        text = { Text("Etiqueta & Código", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("Etiqueta & Código", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
 
@@ -8941,7 +7234,7 @@ fun FichaEtiquetaDialog(
                         ) {
                             Text(
                                 text = "Ficha Catalográfica desenvolvida localmente (CIP)",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = ThemeSecondaryText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
@@ -8952,8 +7245,8 @@ fun FichaEtiquetaDialog(
                             
                             Row(modifier = Modifier.padding(top = 12.dp)) {
                                 Column(modifier = Modifier.width(48.dp)) {
-                                    Text(text = cdd, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.Black)
-                                    Text(text = cutter, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.Black)
+                                    Text(text = cdd, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Black)
+                                    Text(text = cutter, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Black)
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -8965,18 +7258,18 @@ fun FichaEtiquetaDialog(
                                             book.author.uppercase()
                                         }
                                     }
-                                    Text(text = formattedAuthor, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Black)
+                                    Text(text = formattedAuthor, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.Black)
                                     Text(
                                         text = "${book.title} / ${book.author} — Edição Escolar local, ${book.year}.",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.sp,
                                         color = Color.Black,
                                         modifier = Modifier.padding(vertical = 4.dp)
                                     )
-                                    Text(text = "${book.title.length * 4} p. ; il.", fontSize = 11.sp, color = Color.Black)
-                                    Text(text = "ISBN: 978-85-8822-${(book.id * 17) + 100}-X (Local)", fontSize = 11.sp, color = Color.Black)
+                                    Text(text = "${book.title.length * 4} p. ; il.", fontSize = 12.sp, color = Color.Black)
+                                    Text(text = "ISBN: 978-85-8822-${(book.id * 17) + 100}-X (Local)", fontSize = 12.sp, color = Color.Black)
                                     
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text(text = "1. Gênero: ${book.genre}. 2. Localização: ${book.location}. I. Título.", fontSize = 11.sp, color = Color.Black)
+                                    Text(text = "1. Gênero: ${book.genre}. 2. Localização: ${book.location}. I. Título.", fontSize = 12.sp, color = Color.Black)
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
@@ -9019,7 +7312,7 @@ fun FichaEtiquetaDialog(
                                     .fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Etiqueta de Lombada", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
+                                Text("Etiqueta de Lombada", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 
                                 Box(
@@ -9033,11 +7326,11 @@ fun FichaEtiquetaDialog(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(cdd, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                         Text(cutter, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                                        Text(book.location.take(8), fontSize = 11.sp, color = ThemeSecondaryText)
+                                        Text(book.location.take(8), fontSize = 12.sp, color = ThemeSecondaryText)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("Colar na lombada", fontSize = 11.sp, color = ThemeSecondaryText)
+                                Text("Colar na lombada", fontSize = 12.sp, color = ThemeSecondaryText)
                             }
                         }
 
@@ -9054,7 +7347,7 @@ fun FichaEtiquetaDialog(
                                     .fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Código de Barras", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
+                                Text("Código de Barras", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Render customizable dynamic Barcode
@@ -9068,12 +7361,12 @@ fun FichaEtiquetaDialog(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "* ${book.id.toString().padStart(5, '0')} *",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                     color = Color.Black
                                 )
-                                Text(book.title.take(16), fontSize = 11.sp, color = ThemeSecondaryText, maxLines = 1)
+                                Text(book.title.take(16), fontSize = 12.sp, color = ThemeSecondaryText, maxLines = 1)
                             }
                         }
                     }
@@ -9113,7 +7406,7 @@ fun FichaEtiquetaDialog(
                     ) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Compartilhar", fontSize = 13.sp)
+                        Text("Compartilhar", fontSize = 14.sp)
                     }
 
                     Button(
@@ -9229,7 +7522,7 @@ fun ScannerDialog(
                     Text(
                         text = if (scannedBook != null || scannedBorrower != null) "CÓDIGO IDENTIFICADO! 🟢" else "MIRA DE VARREDURA ATIVA",
                         color = if (scannedBook != null || scannedBorrower != null) StatusAvailableGreenText else Color.White.copy(alpha = 0.5f),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
                         modifier = Modifier.padding(top = 40.dp)
@@ -9257,7 +7550,7 @@ fun ScannerDialog(
                         Text(
                             text = "Aponte a câmera para o código de barras do livro",
                             color = Color.White,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center
                         )
@@ -9342,7 +7635,7 @@ fun ScannerDialog(
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = "Código Livro: ${bk.id.toString().padStart(5, '0')} - ${bk.title}",
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.sp,
                                                     color = ThemeOnBackground
                                                 )
                                             }
@@ -9379,7 +7672,7 @@ fun ScannerDialog(
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = "Matrícula QR: ${bor.identifier.ifBlank { bor.name }} - ${bor.name}",
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.sp,
                                                     color = ThemeOnBackground
                                                 )
                                             }
@@ -9414,14 +7707,14 @@ fun ScannerDialog(
                                         Icon(Icons.Outlined.Book, contentDescription = null, tint = ThemePurplePrimary)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column {
-                                            Text(text = "Livro Identificado", fontSize = 11.sp, color = ThemeSecondaryText, fontWeight = FontWeight.Bold)
+                                            Text(text = "Livro Identificado", fontSize = 12.sp, color = ThemeSecondaryText, fontWeight = FontWeight.Bold)
                                             Text(text = bk.title, fontWeight = FontWeight.Bold, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Text(text = "Autor: ${bk.author}", fontSize = 12.sp, color = ThemeSecondaryText)
-                                    Text(text = "Localização na Estante: ${bk.location}", fontSize = 12.sp, color = ThemeSecondaryText)
-                                    Text(text = "Disponíveis para Empréstimo: ${bk.availableQuantity} de ${bk.totalQuantity}", fontSize = 12.sp, color = ThemeSecondaryText)
+                                    Text(text = "Autor: ${bk.author}", fontSize = 13.sp, color = ThemeSecondaryText)
+                                    Text(text = "Localização na Estante: ${bk.location}", fontSize = 13.sp, color = ThemeSecondaryText)
+                                    Text(text = "Disponíveis para Empréstimo: ${bk.availableQuantity} de ${bk.totalQuantity}", fontSize = 13.sp, color = ThemeSecondaryText)
                                     
                                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -9445,7 +7738,7 @@ fun ScannerDialog(
                                                 modifier = Modifier.weight(1f),
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
-                                                Text("Emprestar", fontSize = 12.sp)
+                                                Text("Emprestar", fontSize = 13.sp)
                                             }
                                         }
                                         if (activeBookLoan != null) {
@@ -9463,7 +7756,7 @@ fun ScannerDialog(
                                                 modifier = Modifier.weight(1f),
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
-                                                Text("Receber / Devolver", fontSize = 12.sp)
+                                                Text("Receber / Devolver", fontSize = 13.sp)
                                             }
                                         }
                                     }
@@ -9483,21 +7776,21 @@ fun ScannerDialog(
                                         Icon(Icons.Outlined.Person, contentDescription = null, tint = ThemePurplePrimary)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column {
-                                            Text(text = "Leitor Identificado (Via QR Carteirinha)", fontSize = 11.sp, color = ThemeSecondaryText, fontWeight = FontWeight.Bold)
+                                            Text(text = "Leitor Identificado (Via QR Carteirinha)", fontSize = 12.sp, color = ThemeSecondaryText, fontWeight = FontWeight.Bold)
                                             Text(text = bor.name, fontWeight = FontWeight.Bold, color = ThemeOnBackground, maxLines = 1)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Text(text = "Tipo: ${bor.type}", fontSize = 12.sp, color = ThemeSecondaryText)
-                                    Text(text = "Turma/Série: ${bor.classRoom}", fontSize = 12.sp, color = ThemeSecondaryText)
-                                    Text(text = "ID Matrícula: ${bor.identifier}", fontSize = 12.sp, color = ThemeSecondaryText)
+                                    Text(text = "Tipo: ${bor.type}", fontSize = 13.sp, color = ThemeSecondaryText)
+                                    Text(text = "Turma/Série: ${bor.classRoom}", fontSize = 13.sp, color = ThemeSecondaryText)
+                                    Text(text = "ID Matrícula: ${bor.identifier}", fontSize = 13.sp, color = ThemeSecondaryText)
 
                                     val isBlocked = bor.blockedUntil != null && bor.blockedUntil!! > System.currentTimeMillis()
                                     if (isBlocked) {
                                         Spacer(modifier = Modifier.height(10.dp))
                                         Text(
                                             text = "⚠️ ATENÇÃO: Contém penalidade de empréstimo ativa!", 
-                                            fontSize = 11.sp, 
+                                            fontSize = 12.sp, 
                                             fontWeight = FontWeight.Bold, 
                                             color = Color.Red
                                         )
@@ -9515,7 +7808,7 @@ fun ScannerDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Ir ao Perfil Completo do Leitor", fontSize = 12.sp)
+                                        Text("Ir ao Perfil Completo do Leitor", fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -9543,7 +7836,7 @@ fun ScannerDialog(
                                 )
                                 Text(
                                     text = "Use a busca acima para simular a varredura visual de forma instantânea.",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = ThemeSecondaryText.copy(alpha = 0.8f),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(top = 4.dp)
@@ -9623,13 +7916,13 @@ fun JtaRoofTab(viewModel: LibraryViewModel) {
             Tab(
                 selected = activeSubTab == 0,
                 onClick = { activeSubTab = 0 },
-                text = { Text("Justificativa (JTA)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) },
+                text = { Text("Justificativa (JTA)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                 icon = { Icon(Icons.Outlined.VerifiedUser, contentDescription = "JTA icon", modifier = Modifier.size(18.dp)) }
             )
             Tab(
                 selected = activeSubTab == 1,
                 onClick = { activeSubTab = 1 },
-                text = { Text("Organização Estantes (ROOF)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) },
+                text = { Text("Organização Estantes (ROOF)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                 icon = { Icon(Icons.Outlined.Layers, contentDescription = "ROOF icon", modifier = Modifier.size(18.dp)) }
             )
         }
@@ -9679,7 +7972,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
             ) {
                 Text(
                     "DEFENSABILIDADE (IDA)", 
-                    fontSize = 11.sp, 
+                    fontSize = 12.sp, 
                     fontWeight = FontWeight.Bold, 
                     color = ThemePurplePrimary,
                     textAlign = TextAlign.Center
@@ -9710,7 +8003,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                     style = MaterialTheme.typography.labelSmall,
                     color = ThemeSecondaryText,
                     textAlign = TextAlign.Center,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -9723,19 +8016,19 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text("FILTRAGEM DE AUDITORIA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
+                Text("FILTRAGEM DE AUDITORIA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
                 Spacer(modifier = Modifier.height(10.dp))
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Total Acervo: ${books.size} un.", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(text = "Total Acervo: ${books.size} un.", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Warning, contentDescription = null, tint = Color(0xFFFF9800), modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Ociosos/Baixos: ${lowCircList.size} un.", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(text = "Ociosos/Baixos: ${lowCircList.size} un.", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -9751,7 +8044,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                 ) {
                     Icon(Icons.Outlined.DocumentScanner, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Gerar Relatório JTA", fontSize = 11.sp)
+                    Text("Gerar Relatório JTA", fontSize = 12.sp)
                 }
             }
         }
@@ -9780,8 +8073,8 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
             ) {
                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = StatusAvailableGreenText, modifier = Modifier.size(36.dp))
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Alta Rotatividade Geral!", fontWeight = FontWeight.Bold, color = ThemeOnBackground, fontSize = 13.sp)
-                Text("Toda a coleção registra retiradas externas contínuas regulares.", color = ThemeSecondaryText, modifier = Modifier.padding(top = 4.dp), fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text("Alta Rotatividade Geral!", fontWeight = FontWeight.Bold, color = ThemeOnBackground, fontSize = 14.sp)
+                Text("Toda a coleção registra retiradas externas contínuas regulares.", color = ThemeSecondaryText, modifier = Modifier.padding(top = 4.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
             }
         }
     } else {
@@ -9823,7 +8116,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                                 .background(badgeBg)
                                 .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
-                            Text(text = entry.classification, color = badgeText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(text = entry.classification, color = badgeText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     
@@ -9831,7 +8124,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         text = "Autor: ${book.author} | Gênero: ${book.genre} | Tipo: ${book.tipoObra}",
                         style = MaterialTheme.typography.bodySmall,
                         color = ThemeSecondaryText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
 
@@ -9839,13 +8132,13 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
 
                     Text(
                         text = "Justificativa Técnica JTA:",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = ThemePurplePrimary
                     )
                     Text(
                         text = entry.justification,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = ThemeOnBackground,
                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                         modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
@@ -9854,13 +8147,13 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                     if (book.textoJustificativa?.isNotBlank() == true) {
                         Text(
                             text = "Anotação do Bibliotecário:",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = StatusAvailableGreenText
                         )
                         Text(
                             text = book.textoJustificativa,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = ThemeOnBackground,
                             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
                         )
@@ -9879,7 +8172,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         ) {
                             Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ajustar Parâmetros", fontSize = 11.sp, color = ThemePurplePrimary)
+                            Text("Ajustar Parâmetros", fontSize = 12.sp, color = ThemePurplePrimary)
                         }
 
                         OutlinedButton(
@@ -9891,7 +8184,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = null, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Anotar Motivação", fontSize = 11.sp, color = StatusAvailableGreenText)
+                            Text("Anotar Motivação", fontSize = 12.sp, color = StatusAvailableGreenText)
                         }
                     }
                 }
@@ -9937,7 +8230,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                                 text = selectedReportText,
                                 style = androidx.compose.ui.text.TextStyle(
                                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             )
                         }
@@ -9962,7 +8255,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copiar Tudo", fontSize = 12.sp)
+                            Text("Copiar Tudo", fontSize = 13.sp)
                         }
 
                         Button(
@@ -9971,7 +8264,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
                         ) {
-                            Text("Fechar", fontSize = 12.sp)
+                            Text("Fechar", fontSize = 13.sp)
                         }
                     }
                 }
@@ -10030,7 +8323,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { tipoObraSelected = t },
-                                label = { Text(t, fontSize = 11.sp) }
+                                label = { Text(t, fontSize = 12.sp) }
                             )
                         }
                     }
@@ -10045,7 +8338,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { publicoAlvoSelected = p },
-                                label = { Text(p, fontSize = 11.sp) }
+                                label = { Text(p, fontSize = 12.sp) }
                             )
                         }
                     }
@@ -10058,7 +8351,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             onClick = { editingBookMetadata = null },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Cancelar", fontSize = 12.sp)
+                            Text("Cancelar", fontSize = 13.sp)
                         }
 
                         Button(
@@ -10070,7 +8363,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
                         ) {
-                            Text("Salvar", fontSize = 12.sp)
+                            Text("Salvar", fontSize = 13.sp)
                         }
                     }
                 }
@@ -10122,7 +8415,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             onClick = { editingBookJustification = null },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Cancelar", fontSize = 12.sp)
+                            Text("Cancelar", fontSize = 13.sp)
                         }
 
                         Button(
@@ -10134,7 +8427,7 @@ fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText)
                         ) {
-                            Text("Gravar", fontSize = 12.sp)
+                            Text("Gravar", fontSize = 13.sp)
                         }
                     }
                 }
@@ -10185,7 +8478,7 @@ fun RoofModuleView(
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text("ROOF - ROTA ÓTIMA E DISPOSIÇÃO FÍSICA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
+            Text("ROOF - ROTA ÓTIMA E DISPOSIÇÃO FÍSICA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
             Spacer(modifier = Modifier.height(10.dp))
 
             Text("Selecione Estante Física:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -10200,14 +8493,14 @@ fun RoofModuleView(
                     FilterChip(
                         selected = isSel,
                         onClick = { selectedShelfId = sh.id },
-                        label = { Text(sh.name, fontSize = 11.sp) }
+                        label = { Text(sh.name, fontSize = 12.sp) }
                     )
                 }
                 
                 FilterChip(
                     selected = false,
                     onClick = { showShelfAddDialog = true },
-                    label = { Text("+ Criar Estante", fontSize = 11.sp, color = ThemePurplePrimary) }
+                    label = { Text("+ Criar Estante", fontSize = 12.sp, color = ThemePurplePrimary) }
                 )
             }
 
@@ -10223,7 +8516,7 @@ fun RoofModuleView(
                 ) {
                     Icon(Icons.Outlined.ViewInAr, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Mapa 3D", fontSize = 12.sp)
+                    Text("Mapa 3D", fontSize = 13.sp)
                 }
                 OutlinedButton(
                     onClick = { context.startActivity(Intent(context, LibraryScanActivity::class.java)) },
@@ -10232,7 +8525,7 @@ fun RoofModuleView(
                 ) {
                     Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Escanear (RA)", fontSize = 12.sp)
+                    Text("Escanear (RA)", fontSize = 13.sp)
                 }
             }
 
@@ -10258,7 +8551,7 @@ fun RoofModuleView(
                         Text(text = currentShelf.name.uppercase(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ThemeOnBackground)
                         Text(
                             text = "Locais: ${currentShelfPositions.size} | Livros Alocados: ${currentShelfBooks.size}",
-                            style = MaterialTheme.typography.labelSmall, color = ThemeSecondaryText, fontSize = 11.sp
+                            style = MaterialTheme.typography.labelSmall, color = ThemeSecondaryText, fontSize = 12.sp
                         )
                     }
 
@@ -10269,7 +8562,7 @@ fun RoofModuleView(
                         Text(
                             text = "Eficiência: $efficiencyIndex%", 
                             fontWeight = FontWeight.Bold, 
-                            fontSize = 11.sp, 
+                            fontSize = 12.sp, 
                             color = ThemePurplePrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -10291,7 +8584,7 @@ fun RoofModuleView(
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Criar Posição", fontSize = 11.sp)
+                        Text("Criar Posição", fontSize = 12.sp)
                     }
 
                     Button(
@@ -10303,7 +8596,7 @@ fun RoofModuleView(
                     ) {
                         Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mapear Rota ROOF", fontSize = 11.sp)
+                        Text("Mapear Rota ROOF", fontSize = 12.sp)
                     }
                 }
             }
@@ -10345,8 +8638,8 @@ fun RoofModuleView(
                 ) {
                     Icon(Icons.Outlined.GridOff, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(36.dp))
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Sem posições físicas cadastradas.", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Adicione coordenadas operacionais (ex: Prateleira 1) para posicionar os exemplares.", color = ThemeSecondaryText, textAlign = TextAlign.Center, fontSize = 11.sp)
+                    Text("Sem posições físicas cadastradas.", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Adicione coordenadas operacionais (ex: Prateleira 1) para posicionar os exemplares.", color = ThemeSecondaryText, textAlign = TextAlign.Center, fontSize = 12.sp)
                 }
             }
         } else {
@@ -10390,7 +8683,7 @@ fun RoofModuleView(
                                     Text(
                                         text = pos.coordinate, 
                                         fontWeight = FontWeight.Bold, 
-                                        fontSize = 13.sp, 
+                                        fontSize = 14.sp, 
                                         color = ThemeOnBackground
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -10400,7 +8693,7 @@ fun RoofModuleView(
                                             .background(badgeAcessBg)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text(text = acessibilityLabel, color = badgeAcessText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = acessibilityLabel, color = badgeAcessText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 
@@ -10413,7 +8706,7 @@ fun RoofModuleView(
                                         Text(
                                             text = allocatedBook.title, 
                                             fontWeight = FontWeight.Bold, 
-                                            fontSize = 12.sp, 
+                                            fontSize = 13.sp, 
                                             color = ThemeOnBackground,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -10421,14 +8714,14 @@ fun RoofModuleView(
                                     }
                                     Text(
                                         text = "Frequência real de consultas: ${allocatedBook.useFrequency} empréstimos",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = ThemeSecondaryText,
                                         modifier = Modifier.padding(top = 2.dp)
                                     )
                                 } else {
                                     Text(
                                         text = "Nenhuma obra alocada. Toque para vincular.",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = ThemeSecondaryText,
                                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                     )
@@ -10474,7 +8767,7 @@ fun RoofModuleView(
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showShelfAddDialog = false }, modifier = Modifier.weight(1f)) {
-                            Text("Cancelar", fontSize = 12.sp)
+                            Text("Cancelar", fontSize = 13.sp)
                         }
                         Button(
                             onClick = {
@@ -10487,7 +8780,7 @@ fun RoofModuleView(
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
                         ) {
-                            Text("Salvar", fontSize = 12.sp)
+                            Text("Salvar", fontSize = 13.sp)
                         }
                     }
                 }
@@ -10579,7 +8872,7 @@ fun RoofModuleView(
                     }
                     Text(
                         "Prateleira 1 é a de baixo; coluna 1 é a da esquerda, olhando de frente. Usado para mostrar o livro no mapa 3D.",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = ThemeSecondaryText
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -10591,7 +8884,7 @@ fun RoofModuleView(
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
                     )
                     if (finalCoordinate.isNotBlank()) {
-                        Text("Será salva como: $finalCoordinate", fontSize = 11.sp, color = ThemeSecondaryText)
+                        Text("Será salva como: $finalCoordinate", fontSize = 12.sp, color = ThemeSecondaryText)
                     }
                     
                     Spacer(modifier = Modifier.height(10.dp))
@@ -10600,22 +8893,22 @@ fun RoofModuleView(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { accessLvl = 3 }) {
                             RadioButton(selected = accessLvl == 3, onClick = { accessLvl = 3 })
-                            Text("Nível 3 - Olhos (Mais Acessível)", fontSize = 12.sp)
+                            Text("Nível 3 - Olhos (Mais Acessível)", fontSize = 13.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { accessLvl = 2 }) {
                             RadioButton(selected = accessLvl == 2, onClick = { accessLvl = 2 })
-                            Text("Nível 2 - Cintura (Tolerável)", fontSize = 12.sp)
+                            Text("Nível 2 - Cintura (Tolerável)", fontSize = 13.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { accessLvl = 1 }) {
                             RadioButton(selected = accessLvl == 1, onClick = { accessLvl = 1 })
-                            Text("Nível 1 - Pés/Teto (Difícil Acesso)", fontSize = 12.sp)
+                            Text("Nível 1 - Pés/Teto (Difícil Acesso)", fontSize = 13.sp)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showPositionAddDialog = false }, modifier = Modifier.weight(1f)) {
-                            Text("Cancelar", fontSize = 12.sp)
+                            Text("Cancelar", fontSize = 13.sp)
                         }
                         Button(
                             onClick = {
@@ -10633,7 +8926,7 @@ fun RoofModuleView(
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
                         ) {
-                            Text("Salvar", fontSize = 12.sp)
+                            Text("Salvar", fontSize = 13.sp)
                         }
                     }
                 }
@@ -10693,7 +8986,7 @@ fun RoofModuleView(
                                             }
                                             .padding(10.dp)
                                     ) {
-                                        Text(bk.title, fontSize = 12.sp, color = ThemeOnBackground)
+                                        Text(bk.title, fontSize = 13.sp, color = ThemeOnBackground)
                                     }
                                 }
                             }
@@ -10713,7 +9006,7 @@ fun RoofModuleView(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText)
                         ) {
-                            Text("Remover Vínculo", fontSize = 12.sp)
+                            Text("Remover Vínculo", fontSize = 13.sp)
                         }
                     }
 
@@ -10721,7 +9014,7 @@ fun RoofModuleView(
                         onClick = { associateBookTargetPosition = null },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Fechar", fontSize = 12.sp)
+                        Text("Fechar", fontSize = 13.sp)
                     }
                 }
             }
@@ -10758,8 +9051,8 @@ fun RoofModuleView(
                         Icon(Icons.Outlined.HourglassBottom, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
-                            Text("Redução no Tempo de Busca Física: ~ $timeReductionPercent%", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 12.sp)
-                            Text("Com base na proximidade operacional das obras mais requisitadas", fontSize = 11.sp, color = ThemeSecondaryText)
+                            Text("Redução no Tempo de Busca Física: ~ $timeReductionPercent%", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 13.sp)
+                            Text("Com base na proximidade operacional das obras mais requisitadas", fontSize = 12.sp, color = ThemeSecondaryText)
                         }
                     }
 
@@ -10770,8 +9063,8 @@ fun RoofModuleView(
                             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Outlined.Celebration, contentDescription = null, tint = StatusAvailableGreenText, modifier = Modifier.size(40.dp))
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text("Organização Ideal Registrada!", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("A distribuição coincide exatamente com a demanda de empréstimos física.", color = ThemeSecondaryText, textAlign = TextAlign.Center, fontSize = 11.sp)
+                                Text("Organização Ideal Registrada!", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("A distribuição coincide exatamente com a demanda de empréstimos física.", color = ThemeSecondaryText, textAlign = TextAlign.Center, fontSize = 12.sp)
                             }
                         } else {
                             Column(modifier = Modifier.verticalScrollWithKeyboard(rememberScrollState())) {
@@ -10787,24 +9080,24 @@ fun RoofModuleView(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text(sugest.book.title, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = ThemeOnBackground)
+                                                Text(sugest.book.title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = ThemeOnBackground)
                                             }
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = "Ação Recomendada:",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = ThemeSecondaryText
                                             )
                                             Text(
                                                 text = "Remover de '${sugest.currentPosition?.coordinate ?: "Sem Posição"}' e mover para o local otimizado '${sugest.recommendedPosition.coordinate}'.",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 color = ThemeOnBackground
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = sugest.reason,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                                 color = ThemePurplePrimary
                                             )
@@ -10820,7 +9113,7 @@ fun RoofModuleView(
                                                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Efetivar", fontSize = 11.sp)
+                                                Text("Efetivar", fontSize = 12.sp)
                                             }
                                         }
                                     }
@@ -10835,7 +9128,7 @@ fun RoofModuleView(
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
                     ) {
-                        Text("Fechar", fontSize = 12.sp)
+                        Text("Fechar", fontSize = 13.sp)
                     }
                 }
             }
@@ -10892,7 +9185,7 @@ fun WeeklySuggestionsSection(
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Indicar Livro", fontSize = 12.sp)
+                    Text("Indicar Livro", fontSize = 13.sp)
                 }
             }
 
@@ -10950,7 +9243,7 @@ fun WeeklySuggestionsSection(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Recomendado para: ${suggestion.classRoom}",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = ThemePurplePrimary,
                                             modifier = Modifier
@@ -11014,7 +9307,7 @@ fun WeeklySuggestionsSection(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = "— Prof. ${suggestion.professorName}",
-                                            fontSize = 12.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = ThemePurplePrimary
                                         )

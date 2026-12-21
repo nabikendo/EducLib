@@ -44,6 +44,27 @@ private const val KEY_CACHED_PAGE_URL = "cached_release_page_url"
 private val RELEASE_CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(12)
 private const val LATEST_RELEASE_URL = "https://api.github.com/repos/nabikendo/EducLib/releases/latest"
 
+/**
+ * Resultado de uma procura por atualização. Uma consulta que falhou não é a mesma coisa que estar
+ * em dia: sem essa diferença, uma rede fora do ar ou um limite do GitHub apareciam como
+ * "você está na versão mais recente", e a pessoa ficava numa versão antiga sem saber.
+ */
+internal sealed interface UpdateCheck {
+    data class Found(val release: AvailableRelease) : UpdateCheck
+    object UpToDate : UpdateCheck
+    data class Failed(val message: String) : UpdateCheck
+}
+
+/** O que dizer quando o GitHub recusa a consulta, em palavras do dia a dia. */
+internal fun updateCheckFailureMessage(httpCode: Int): String = when (httpCode) {
+    403, 429 -> "O GitHub recusou a consulta agora porque esta rede fez pedidos demais. Tente de novo mais tarde."
+    in 500..599 -> "O GitHub está fora do ar agora. Tente de novo mais tarde."
+    else -> "Não foi possível consultar as atualizações (erro $httpCode)."
+}
+
+internal const val UPDATE_CHECK_OFFLINE_MESSAGE =
+    "Não foi possível consultar as atualizações. Confira a internet e tente de novo."
+
 internal data class AvailableRelease(
     val tagName: String,
     val versionName: String,
@@ -62,14 +83,18 @@ internal object AppUpdateChecker {
      * Procura uma versão nova no GitHub. A verificação automática acontece no máximo a cada 12 horas;
      * com [force] (o botão "Procurar atualização" em Ajustes) ela consulta na hora.
      */
-    suspend fun findUpdate(context: Context, currentVersion: String, force: Boolean = false): AvailableRelease? = withContext(Dispatchers.IO) {
+    /** Versão simples para o aviso automático, que só age quando há uma versão nova. */
+    suspend fun findUpdate(context: Context, currentVersion: String, force: Boolean = false): AvailableRelease? =
+        (findUpdateResult(context, currentVersion, force) as? UpdateCheck.Found)?.release
+
+    suspend fun findUpdateResult(context: Context, currentVersion: String, force: Boolean = false): UpdateCheck = withContext(Dispatchers.IO) {
         val preferences = context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val cachedUpdate = readCachedUpdate(preferences, currentVersion)
         val lastCheckedAt = preferences.getLong(KEY_LAST_CHECKED_AT, 0L)
 
         if (!force && now - lastCheckedAt < RELEASE_CHECK_INTERVAL_MS) {
-            return@withContext cachedUpdate
+            return@withContext cachedUpdate?.let { UpdateCheck.Found(it) } ?: UpdateCheck.UpToDate
         }
 
         // Record the attempt before networking so an outage cannot cause a request on every app launch.
@@ -87,30 +112,33 @@ internal object AppUpdateChecker {
             client.newCall(request).execute().use { response ->
                 if (response.code == 404) {
                     clearCachedRelease(preferences)
-                    return@withContext null
+                    return@withContext UpdateCheck.UpToDate
                 }
                 if (!response.isSuccessful) {
-                    return@withContext cachedUpdate
+                    return@withContext cachedUpdate?.let { UpdateCheck.Found(it) }
+                        ?: UpdateCheck.Failed(updateCheckFailureMessage(response.code))
                 }
 
-                val body = response.body?.string() ?: return@withContext cachedUpdate
+                val body = response.body?.string()
+                    ?: return@withContext cachedUpdate?.let { UpdateCheck.Found(it) }
+                        ?: UpdateCheck.Failed(UPDATE_CHECK_OFFLINE_MESSAGE)
                 val release = JSONObject(body)
                 if (release.optBoolean("draft") || release.optBoolean("prerelease")) {
                     clearCachedRelease(preferences)
-                    return@withContext null
+                    return@withContext UpdateCheck.UpToDate
                 }
 
                 val tagName = release.optString("tag_name").trim()
                 val versionName = tagName.removePrefix("v").removePrefix("V")
                 if (tagName.isBlank() || !isVersionNewer(versionName, currentVersion)) {
                     clearCachedRelease(preferences)
-                    return@withContext null
+                    return@withContext UpdateCheck.UpToDate
                 }
 
                 val assets = release.optJSONArray("assets")
                 if (assets == null) {
                     clearCachedRelease(preferences)
-                    return@withContext null
+                    return@withContext UpdateCheck.UpToDate
                 }
 
                 var apkDownloadUrl: String? = null
@@ -124,7 +152,7 @@ internal object AppUpdateChecker {
 
                 if (apkDownloadUrl == null) {
                     clearCachedRelease(preferences)
-                    return@withContext null
+                    return@withContext UpdateCheck.UpToDate
                 }
 
                 val availableRelease = AvailableRelease(
@@ -139,11 +167,11 @@ internal object AppUpdateChecker {
                     .putString(KEY_CACHED_APK_URL, availableRelease.apkDownloadUrl)
                     .putString(KEY_CACHED_PAGE_URL, availableRelease.releasePageUrl)
                     .apply()
-                availableRelease
+                UpdateCheck.Found(availableRelease)
             }
         } catch (exception: Exception) {
             Log.w("AppUpdateChecker", "Release check failed; continuing without blocking the app.", exception)
-            cachedUpdate
+            cachedUpdate?.let { UpdateCheck.Found(it) } ?: UpdateCheck.Failed(UPDATE_CHECK_OFFLINE_MESSAGE)
         }
     }
 
@@ -242,7 +270,7 @@ internal object AppUpdateChecker {
         return AvailableRelease(tagName, versionName, apkUrl, pageUrl)
     }
 
-    private fun isVersionNewer(latest: String, current: String): Boolean {
+    internal fun isVersionNewer(latest: String, current: String): Boolean {
         val latestParts = numericVersionParts(latest)
         val currentParts = numericVersionParts(current)
         if (latestParts.isEmpty() || currentParts.isEmpty()) return false

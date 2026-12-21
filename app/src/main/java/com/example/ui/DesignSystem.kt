@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -121,10 +122,52 @@ fun Modifier.glassSource(state: GlassState): Modifier = this
     }
 
 object GlassDefaults {
-    /** Preenchimento do vidro "regular": claro, deixa o conteúdo aparecer sem perder o contraste do texto. */
-    val Fill = Color(0xFFFFFFFF).copy(alpha = 0.58f)
-    val FillOpaque = Color(0xFFFBFAF7).copy(alpha = 0.96f)
-    val Blur = 26.dp
+    /** Preenchimento do vidro "regular": deixa o conteúdo aparecer sem perder o contraste do texto. */
+    val Fill: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color(0xFF26251F).copy(alpha = 0.55f)
+        else Color(0xFFFFFFFF).copy(alpha = 0.52f)
+    val FillOpaque: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color(0xFF22211D).copy(alpha = 0.97f)
+        else Color(0xFFFBFAF7).copy(alpha = 0.96f)
+    val Highlight: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color.White.copy(alpha = 0.22f)
+        else Color.White.copy(alpha = 0.95f)
+    val Blur = 30.dp
+}
+
+/**
+ * Fundo do estilo vidro: papel com duas ou três luzes suaves e dessaturadas, na cor de destaque.
+ * É o que dá ao vidro algo para desfocar: sobre um fundo liso, o vidro some.
+ */
+fun Modifier.glassAmbience(): Modifier = this.drawBehind {
+    val p = com.example.ui.theme.EducColors.current
+    drawRect(p.paper)
+    val w = size.width; val h = size.height; val r = maxOf(w, h)
+    drawCircle(
+        Brush.radialGradient(listOf(p.glowA.copy(alpha = 0.85f), Color.Transparent), center = Offset(w * 0.08f, h * 0.05f), radius = r * 0.55f),
+        radius = r * 0.55f, center = Offset(w * 0.08f, h * 0.05f)
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(p.glowB.copy(alpha = 0.75f), Color.Transparent), center = Offset(w * 0.95f, h * 0.92f), radius = r * 0.5f),
+        radius = r * 0.5f, center = Offset(w * 0.95f, h * 0.92f)
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(p.accentSoft.copy(alpha = 0.6f), Color.Transparent), center = Offset(w * 0.72f, h * 0.18f), radius = r * 0.3f),
+        radius = r * 0.3f, center = Offset(w * 0.72f, h * 0.18f)
+    )
+}
+
+/** Formas que mudam com o estilo: no Expressive, botões em pílula e cartões mais arredondados. */
+object EducShapes {
+    private val expressive get() = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
+    val control: androidx.compose.ui.graphics.Shape get() = if (expressive) CircleShape else RoundedCornerShape(14.dp)
+    val card: androidx.compose.ui.graphics.Shape get() = if (expressive) RoundedCornerShape(28.dp) else RoundedCornerShape(18.dp)
+    val group: androidx.compose.ui.graphics.Shape get() = if (expressive) RoundedCornerShape(24.dp) else RoundedCornerShape(16.dp)
+}
+
+/** Cor dos cartões: no estilo vidro, levemente translúcida sobre o fundo de luz; no Expressive, opaca. */
+val LibraryCardSurface: Color get() {
+    val p = com.example.ui.theme.EducColors.current
+    return if (com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.VIDRO)
+        p.surface.copy(alpha = if (p.isDark) 0.72f else 0.78f)
+    else p.surface
 }
 
 /**
@@ -167,7 +210,7 @@ fun Modifier.glass(
             // Borda de luz: mais clara no alto, quase some embaixo.
             drawPath(
                 path,
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.25f))),
+                Brush.verticalGradient(listOf(GlassDefaults.Highlight, GlassDefaults.Highlight.copy(alpha = 0.15f))),
                 style = Stroke(width = hairline)
             )
             drawPath(path, Color(0x1A1B1B19), style = Stroke(width = hairline * 0.5f))
@@ -241,7 +284,7 @@ fun EducSearchField(
         },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
-        shape = RoundedCornerShape(14.dp),
+        shape = EducShapes.control,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = LibrarySurface,
             unfocusedContainerColor = LibrarySurfaceAlt.copy(alpha = 0.65f),
@@ -346,7 +389,7 @@ fun EducEmptyState(
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onAction,
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) { Text(actionLabel) }
@@ -376,8 +419,8 @@ fun SettingsGroup(
             )
         }
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = LibrarySurface,
+            shape = EducShapes.group,
+            color = LibraryCardSurface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(content = content)
@@ -507,7 +550,7 @@ fun EducField(
             isError = isError,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
             textStyle = MaterialTheme.typography.bodyLarge,
-            shape = RoundedCornerShape(14.dp),
+            shape = EducShapes.control,
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = container,
                 unfocusedContainerColor = container,

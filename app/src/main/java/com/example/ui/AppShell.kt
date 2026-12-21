@@ -18,10 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,7 +82,7 @@ internal fun GlassSidebar(
                 modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(LibraryForest),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.LocalLibrary, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.LocalLibrary, contentDescription = null, tint = com.example.ui.theme.LibraryOnAccent, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(10.dp))
             Text("EducLib", style = MaterialTheme.typography.titleLarge, color = LibraryInk)
@@ -93,7 +95,7 @@ internal fun GlassSidebar(
                     .padding(bottom = 4.dp)
                     .height(48.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (selected) LibrarySage.copy(alpha = 0.9f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .background(if (selected) com.example.ui.theme.LibrarySurface.copy(alpha = 0.85f) else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { onSelect(entry.tab) }
                     .semantics { role = Role.Tab; this.selected = selected }
                     .padding(horizontal = 12.dp),
@@ -151,7 +153,7 @@ internal fun GlassTabBar(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(if (selected) LibrarySage.copy(alpha = 0.9f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .background(if (selected) com.example.ui.theme.LibrarySurface.copy(alpha = 0.85f) else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { onSelect(entry.tab) }
                     .semantics { role = Role.Tab; this.selected = selected },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -174,6 +176,70 @@ internal fun GlassTabBar(
                     textAlign = TextAlign.Center
                 )
             }
+        }
+    }
+}
+
+/** Barra inferior do Material 3 Expressive (celular). */
+@Composable
+internal fun ExpressiveTabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
+    androidx.compose.material3.NavigationBar(
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        navEntries.forEach { entry ->
+            NavigationBarItem(
+                selected = selectedTab == entry.tab,
+                onClick = { onSelect(entry.tab) },
+                icon = { Icon(entry.icon, contentDescription = null) },
+                label = { Text(entry.label, maxLines = 1, softWrap = false) },
+                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                    selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+                )
+            )
+        }
+    }
+}
+
+/** Trilho lateral do Material 3 Expressive (tablet), com o botão de adicionar livro no alto. */
+@Composable
+internal fun ExpressiveRail(selectedTab: Int, onSelect: (Int) -> Unit, onAddBook: () -> Unit) {
+    androidx.compose.material3.NavigationRail(
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer,
+        header = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp).size(40.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(LibraryForest),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.LocalLibrary, contentDescription = "EducLib", tint = com.example.ui.theme.LibraryOnAccent, modifier = Modifier.size(22.dp))
+                }
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = onAddBook,
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro") }
+            }
+        },
+        modifier = Modifier.width(112.dp)
+    ) {
+        Spacer(Modifier.height(8.dp))
+        navEntries.forEach { entry ->
+            androidx.compose.material3.NavigationRailItem(
+                selected = selectedTab == entry.tab,
+                onClick = { onSelect(entry.tab) },
+                icon = { Icon(entry.icon, contentDescription = null) },
+                label = { Text(entry.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                    selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+                ),
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
         }
     }
 }

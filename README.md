@@ -2,7 +2,7 @@
 
 O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
 
-Versões atuais: **Android 16.7.0** (`versionCode` 24) e **computador 1.2.0**.
+Versões atuais: **Android 16.7.1** (`versionCode` 25) e **computador 1.2.0**.
 
 ## Estrutura do repositório
 
@@ -89,7 +89,7 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **16.7.0** (`versionCode` 24). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **16.7.1** (`versionCode` 25). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
 

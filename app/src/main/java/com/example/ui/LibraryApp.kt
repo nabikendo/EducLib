@@ -2439,6 +2439,16 @@ fun LoansTab(viewModel: LibraryViewModel) {
     }
 }
 
+/**
+ * O empréstimo guarda a turma com o vínculo na frente ("Aluno - 8º A", "Prof - 6º ao 9º ano").
+ * Na tela mostramos só o que ajuda a achar a pessoa, sem repetir "Turma Aluno - …".
+ */
+internal fun loanClassLabel(borrowerClass: String): String = when {
+    borrowerClass.startsWith("Aluno - ") -> "Turma ${borrowerClass.removePrefix("Aluno - ")}"
+    borrowerClass.startsWith("Prof - ") -> "Professor · ${borrowerClass.removePrefix("Prof - ")}"
+    else -> "Turma $borrowerClass"
+}
+
 @Composable
 fun LoanCard(
     loan: LoanEntity,
@@ -2497,7 +2507,7 @@ fun LoanCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     val extra = buildList {
-                        add("Turma ${loan.borrowerClass}")
+                        add(loanClassLabel(loan.borrowerClass))
                         if (loan.quantity > 1) add("${loan.quantity} exemplares")
                         if (renewalCount > 0 && loan.returnDate == null) add("renovado ${renewalCount}x")
                     }.joinToString(" · ")

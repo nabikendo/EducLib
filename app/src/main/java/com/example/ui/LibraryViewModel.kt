@@ -12,8 +12,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
+    /** Filtros do Acervo. Ficam aqui para não se perderem ao editar um livro ou trocar de aba. */
+    var catalogFilter by androidx.compose.runtime.mutableStateOf(com.example.data.CatalogFilter())
+
 
     private val _studentLoanDays = MutableStateFlow(7L)
     val studentLoanDays: StateFlow<Long> = _studentLoanDays.asStateFlow()
@@ -420,10 +425,16 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         year: Int,
         location: String,
         photoPath: String?,
-        totalQuantity: Int
+        totalQuantity: Int,
+        pageCount: Int? = null,
+        audience: String = "Geral",
+        workType: String = "Literário"
     ) {
         viewModelScope.launch {
             val book = BookEntity(
+                pageCount = pageCount,
+                publicoAlvo = audience,
+                tipoObra = workType,
                 title = title,
                 author = author,
                 isbn = isbn,
@@ -449,7 +460,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         year: Int,
         location: String,
         photoPath: String?,
-        totalQuantity: Int
+        totalQuantity: Int,
+        pageCount: Int? = null,
+        audience: String = book.publicoAlvo,
+        workType: String = book.tipoObra
     ) {
         viewModelScope.launch {
             // Adjust available quantity: we add/sub the difference in total counts
@@ -465,7 +479,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 location = location,
                 photoPath = photoPath ?: book.photoPath,
                 totalQuantity = totalQuantity,
-                availableQuantity = newAvailable
+                availableQuantity = newAvailable,
+                pageCount = pageCount,
+                publicoAlvo = audience,
+                tipoObra = workType
             )
             repository.updateBook(updated)
             triggerAutoBackup(context)

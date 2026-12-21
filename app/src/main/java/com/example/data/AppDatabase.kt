@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 12, exportSchema = false)
+@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 13, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun loanDao(): LoanDao
@@ -160,6 +160,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Número de páginas do livro, usado no filtro de tamanho. Fica vazio nos livros antigos. */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `pageCount` INTEGER DEFAULT NULL")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             val tempInstance = INSTANCE
             if (tempInstance != null) {
@@ -175,7 +182,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "school_library_db"
                     )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                     .build()
 
                     try {

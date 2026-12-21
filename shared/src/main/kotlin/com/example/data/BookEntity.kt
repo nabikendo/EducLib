@@ -25,5 +25,7 @@ data class BookEntity(
     val publicoAlvo: String = "Geral", // Infantil, Infanto-Juvenil, Jovem Adulto, Adulto
     val classificacaoJTA: String? = null, // Baixa circulação estrutural, Baixa circulação situacional, Baixa circulação crítica, Normal
     val textoJustificativa: String? = null,
-    val posicaoEstanteId: Int? = null
+    val posicaoEstanteId: Int? = null,
+    /** Número de páginas; nulo quando não informado. */
+    val pageCount: Int? = null
 )

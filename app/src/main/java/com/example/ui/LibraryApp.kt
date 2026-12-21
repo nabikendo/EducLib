@@ -1471,6 +1471,9 @@ fun CatalogTab(
     var showDialogForLoanBook by remember { mutableStateOf<BookEntity?>(null) }
     var showBookDetailsDialog by remember { mutableStateOf<BookEntity?>(null) }
     var selectedCatalogFilter by rememberSaveable { mutableStateOf("Todos") }
+    var catalogFilter by viewModel::catalogFilter
+    var showCatalogFilters by remember { mutableStateOf(false) }
+    val loanCounts = remember(loans) { loans.groupingBy { it.bookId }.eachCount() }
 
     val barcodeLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (result.contents != null) viewModel.searchBooks(result.contents)
@@ -1479,18 +1482,31 @@ fun CatalogTab(
     val overdueBookIds = remember(loans) {
         loans.filter { it.returnDate == null && it.calculatedIsOverdue() }.map { it.bookId }.toSet()
     }
-    val orderedBooks = remember(books, selectedCatalogFilter, activeLoanBookIds, overdueBookIds) {
-        books.filter { book ->
-            when (selectedCatalogFilter) {
-                "Disponíveis" -> book.availableQuantity > 0
-                "Emprestados" -> book.id in activeLoanBookIds
-                "Atrasados" -> book.id in overdueBookIds
-                else -> true
-            }
-        }.sortedBy { it.title.lowercase() }
+    val orderedBooks = remember(books, selectedCatalogFilter, activeLoanBookIds, overdueBookIds, catalogFilter, loanCounts) {
+        com.example.data.applyCatalogFilter(
+            books.filter { book ->
+                when (selectedCatalogFilter) {
+                    "Disponíveis" -> book.availableQuantity > 0
+                    "Emprestados" -> book.id in activeLoanBookIds
+                    "Atrasados" -> book.id in overdueBookIds
+                    else -> true
+                }
+            },
+            catalogFilter,
+            loanCounts
+        )
     }
     var selectedDetailBookId by rememberSaveable { mutableStateOf<Int?>(null) }
     val selectedDetailBook = books.firstOrNull { it.id == selectedDetailBookId }
+
+    if (showCatalogFilters) {
+        CatalogFilterDialog(
+            initial = catalogFilter,
+            genres = remember(books) { books.map { it.genre }.filter { it.isNotBlank() }.distinct().sorted() },
+            onDismiss = { showCatalogFilters = false },
+            onApply = { catalogFilter = it; showCatalogFilters = false }
+        )
+    }
 
     SharedTransitionLayout {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1539,19 +1555,29 @@ fun CatalogTab(
             )
         }
 
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            CatalogFilterBar(
+                filter = catalogFilter,
+                shown = orderedBooks.size,
+                total = books.size,
+                onOpen = { showCatalogFilters = true },
+                onChange = { catalogFilter = it }
+            )
+        }
+
         if (orderedBooks.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                val filtering = searchQuery.isNotBlank() || selectedCatalogFilter != "Todos"
+                val filtering = searchQuery.isNotBlank() || selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0
                 EducEmptyState(
                     icon = Icons.AutoMirrored.Outlined.MenuBook,
                     title = when {
                         searchQuery.isNotBlank() -> "Nenhum livro encontrado"
-                        selectedCatalogFilter != "Todos" -> "Nenhum livro aqui"
+                        selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0 -> "Nenhum livro aqui"
                         else -> "Seu acervo está vazio"
                     },
                     message = when {
                         searchQuery.isNotBlank() -> "Tente outro título ou autor, ou limpe a busca."
-                        selectedCatalogFilter != "Todos" -> "Nenhum livro se encaixa neste filtro."
+                        selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0 -> "Nenhum livro se encaixa nestes filtros."
                         else -> "Toque em Adicionar livro para cadastrar o primeiro."
                     },
                     actionLabel = if (filtering) "Limpar busca e filtros" else null,
@@ -1559,6 +1585,7 @@ fun CatalogTab(
                         {
                             viewModel.searchBooks("")
                             selectedCatalogFilter = "Todos"
+                            catalogFilter = com.example.data.CatalogFilter(sort = catalogFilter.sort)
                         }
                     } else null
                 )
@@ -2798,6 +2825,9 @@ fun AddEditBookScreen(
     var location by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.location ?: "") }
     var totalQuantity by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.totalQuantity?.toString() ?: "1") }
     var selectedGenre by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.genre ?: "Literatura Clássica") }
+    var pages by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.pageCount?.toString() ?: "") }
+    var audience by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.publicoAlvo ?: "Geral") }
+    var workType by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.tipoObra ?: "Literário") }
     var photoPathByUri by rememberSaveable(bookToEdit?.id) { mutableStateOf<String?>(bookToEdit?.photoPath) }
     
     var isbnToSearch by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.isbn ?: "") }
@@ -2996,6 +3026,7 @@ fun AddEditBookScreen(
                                         var foundTitle = ""
                                         var foundAuthors = ""
                                         var foundYear = ""
+                                        var foundPages = ""
                                         var foundPublisher = ""
                                         var foundGenre = "Literatura Clássica"
                                         var automaticCoverUrl: String? = null
@@ -3025,6 +3056,7 @@ fun AddEditBookScreen(
                                                 } else ""
                                                 
                                                 foundYear = if (jsonObj.has("year") && !jsonObj.isNull("year")) jsonObj.get("year").toString() else ""
+                                                foundPages = jsonObj.optInt("page_count", 0).takeIf { it > 0 }?.toString() ?: ""
                                                 val foundCover = if (jsonObj.has("cover_url") && !jsonObj.isNull("cover_url")) jsonObj.getString("cover_url") else null
                                                 if (!foundCover.isNullOrBlank()) {
                                                     automaticCoverUrl = foundCover
@@ -3068,6 +3100,7 @@ fun AddEditBookScreen(
                                                             foundTitle = volumeInfo.title ?: ""
                                                             foundAuthors = volumeInfo.authors?.joinToString(", ") ?: ""
                                                             foundYear = volumeInfo.publishedDate?.take(4) ?: ""
+                                                            if (foundPages.isBlank()) foundPages = volumeInfo.pageCount?.takeIf { it > 0 }?.toString() ?: ""
                                                             val foundThumbnail = volumeInfo.imageLinks?.thumbnail?.replace("http:", "https:")
                                                             if (!foundThumbnail.isNullOrBlank()) {
                                                                 automaticCoverUrl = foundThumbnail
@@ -3112,6 +3145,7 @@ fun AddEditBookScreen(
                                                         
                                                         val pubDate = if (bookJson.has("publish_date") && !bookJson.isNull("publish_date")) bookJson.getString("publish_date") else ""
                                                         foundYear = if (pubDate.length >= 4) pubDate.takeLast(4) else pubDate
+                                                        if (foundPages.isBlank()) foundPages = bookJson.optInt("number_of_pages", 0).takeIf { it > 0 }?.toString() ?: ""
                                                         
                                                         foundPublisher = if (bookJson.has("publishers") && !bookJson.isNull("publishers")) {
                                                             val pubArray = bookJson.getJSONArray("publishers")
@@ -3151,6 +3185,7 @@ fun AddEditBookScreen(
                                                 if (foundTitle.isNotBlank()) title = foundTitle
                                                 if (foundAuthors.isNotBlank()) author = foundAuthors
                                                 if (foundYear.isNotBlank() && foundYear.toIntOrNull() != null) year = foundYear
+                                                if (foundPages.isNotBlank()) pages = foundPages
                                                 if (foundPublisher.isNotBlank()) {
                                                     location = "Ed. $foundPublisher"
                                                 }
@@ -3212,7 +3247,10 @@ fun AddEditBookScreen(
                                 year = parsedYear,
                                 location = location,
                                 photoPath = photoPathByUri,
-                                totalQuantity = parsedTotal
+                                totalQuantity = parsedTotal,
+                                pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
+                                audience = audience,
+                                workType = workType
                             )
                             Toast.makeText(context, "Livro cadastrado com sucesso!", Toast.LENGTH_SHORT).show()
                         } else {
@@ -3226,7 +3264,10 @@ fun AddEditBookScreen(
                                 year = parsedYear,
                                 location = location,
                                 photoPath = photoPathByUri,
-                                totalQuantity = parsedTotal
+                                totalQuantity = parsedTotal,
+                                pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
+                                audience = audience,
+                                workType = workType
                             )
                             Toast.makeText(context, "Livro atualizado com sucesso!", Toast.LENGTH_SHORT).show()
                         }
@@ -3403,6 +3444,22 @@ fun AddEditBookScreen(
                     }
                 }
             }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Público", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    com.example.data.BookAudiences.all.forEach { a ->
+                        EducFilterPill(label = com.example.data.BookAudiences.label(a), selected = audience == a, onClick = { audience = a })
+                    }
+                }
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Tipo", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    com.example.data.BookWorkTypes.all.forEach { t ->
+                        EducFilterPill(label = t, selected = workType == t, onClick = { workType = t })
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Box(modifier = Modifier.weight(1f)) {
                     EducField(
@@ -3412,6 +3469,16 @@ fun AddEditBookScreen(
                         placeholder = "1899",
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
                         modifier = Modifier.testTag("book_year_input")
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    EducField(
+                        label = "Páginas",
+                        value = pages,
+                        onValueChange = { pages = it.filter { ch -> ch.isDigit() }.take(5) },
+                        placeholder = "Opcional",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        modifier = Modifier.testTag("book_pages_input")
                     )
                 }
                 Box(modifier = Modifier.weight(1f)) {
@@ -7941,3 +8008,129 @@ fun Modifier.horizontalScrollWithKeyboard(state: ScrollState): Modifier {
             }
         }
 }
+
+
+/** Linha do Acervo com o botão Filtros, a contagem e os filtros ligados, cada um com um × para tirar. */
+@Composable
+private fun CatalogFilterBar(
+    filter: com.example.data.CatalogFilter,
+    shown: Int,
+    total: Int,
+    onOpen: () -> Unit,
+    onChange: (com.example.data.CatalogFilter) -> Unit
+) {
+    val chips = buildList<Pair<String, com.example.data.CatalogFilter>> {
+        filter.audiences.forEach { add(com.example.data.BookAudiences.label(it) to filter.copy(audiences = filter.audiences - it)) }
+        filter.genres.forEach { add(it to filter.copy(genres = filter.genres - it)) }
+        filter.workTypes.forEach { add(it to filter.copy(workTypes = filter.workTypes - it)) }
+        filter.lengths.forEach { add(it.label to filter.copy(lengths = filter.lengths - it)) }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            onClick = onOpen,
+            shape = CircleShape,
+            color = if (filter.activeCount > 0) LibrarySage else LibrarySurfaceAlt.copy(alpha = 0.65f),
+            contentColor = if (filter.activeCount > 0) LibraryForestDeep else LibraryInk,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("catalog_filters_button")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    if (filter.activeCount > 0) "Filtros · ${filter.activeCount}" else "Filtros",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        if (filter.sort != com.example.data.BookSort.TITLE) {
+            Text(
+                filter.sort.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = LibraryMuted
+            )
+        }
+        chips.forEach { (label, without) ->
+            Surface(
+                onClick = { onChange(without) },
+                shape = CircleShape,
+                color = LibrarySurfaceAlt.copy(alpha = 0.65f),
+                contentColor = LibraryInk,
+                modifier = Modifier.minimumInteractiveComponentSize().semantics { contentDescription = "Tirar filtro $label" }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge)
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        if (filter.activeCount > 0) {
+            Text(
+                "$shown de $total livros",
+                style = MaterialTheme.typography.labelLarge,
+                color = LibraryMuted,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+    }
+}
+
+/** Painel de filtros do Acervo. As escolhas só valem ao tocar em Mostrar. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CatalogFilterDialog(
+    initial: com.example.data.CatalogFilter,
+    genres: List<String>,
+    onDismiss: () -> Unit,
+    onApply: (com.example.data.CatalogFilter) -> Unit
+) {
+    var draft by remember { mutableStateOf(initial) }
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Filtros",
+        subtitle = "Livros sem público definido aparecem em qualquer idade, e livros sem páginas, em qualquer tamanho.",
+        actions = {
+            TextButton(
+                onClick = { draft = com.example.data.CatalogFilter() },
+                enabled = draft != com.example.data.CatalogFilter()
+            ) { Text("Limpar") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            Button(onClick = { onApply(draft) }, modifier = Modifier.testTag("catalog_filters_apply")) { Text("Mostrar") }
+        }
+    ) {
+        @Composable
+        fun <T> section(title: String, options: List<T>, label: (T) -> String, selected: (T) -> Boolean, toggle: (T) -> Unit) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { o -> EducFilterPill(label = label(o), selected = selected(o), onClick = { toggle(o) }) }
+            }
+        }
+        section("Público", com.example.data.BookAudiences.all.drop(1), { com.example.data.BookAudiences.label(it) },
+            { it in draft.audiences }) { a -> draft = draft.copy(audiences = draft.audiences.toggle(a)) }
+        section("Tamanho", com.example.data.BookLength.entries,
+            { "${it.label} · " + when (it) {
+                com.example.data.BookLength.SHORT -> "até ${com.example.data.BookLength.SHORT_MAX} p."
+                com.example.data.BookLength.MEDIUM -> "até ${com.example.data.BookLength.MEDIUM_MAX} p."
+                com.example.data.BookLength.LONG -> "mais de ${com.example.data.BookLength.MEDIUM_MAX} p."
+            } }, { it in draft.lengths }) { l -> draft = draft.copy(lengths = draft.lengths.toggle(l)) }
+        if (genres.isNotEmpty()) {
+            section("Gênero", genres, { it }, { it in draft.genres }) { g -> draft = draft.copy(genres = draft.genres.toggle(g)) }
+        }
+        section("Tipo", com.example.data.BookWorkTypes.all, { it }, { it in draft.workTypes }) { t -> draft = draft.copy(workTypes = draft.workTypes.toggle(t)) }
+        section("Ordenar por", com.example.data.BookSort.entries, { it.label }, { it == draft.sort }) { o -> draft = draft.copy(sort = o) }
+    }
+}
+
+private fun <T> Set<T>.toggle(item: T): Set<T> = if (item in this) this - item else this + item

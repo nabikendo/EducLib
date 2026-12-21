@@ -7,6 +7,14 @@ on:
   push:
     tags:
       - 'desktop-v*'
+  # Disparo manual: anexa os instaladores a uma release que já existe (por exemplo a `v16.6.0` do APK),
+  # para Android, Windows e Linux ficarem na mesma página. Rode a partir da main.
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag da release que já existe e vai receber os instaladores (exemplo: v16.6.0)'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -33,6 +41,10 @@ jobs:
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#desktop-v}"
           BUILD_VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' desktop/build.gradle.kts)"
+          # No disparo manual a versão vem do build.gradle.kts, não do nome da tag.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG_VERSION="$BUILD_VERSION"
+          fi
           if [ "$TAG_VERSION" != "$BUILD_VERSION" ]; then
             echo "Tag $GITHUB_REF_NAME does not match desktop version $BUILD_VERSION." >&2
             exit 1
@@ -139,7 +151,13 @@ jobs:
           NOTES
           # Se a release já existe (criada pela interface com a tag), só anexa os arquivos
           # e mantém o texto. Sem ela, cria a release como antes.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          INPUT_TAG="${{ github.event.inputs.release_tag }}"
+          if [ -n "$INPUT_TAG" ]; then
+            # Disparo manual: a release já existe (é a do APK). Só anexa os arquivos e NÃO mexe no
+            # "latest", porque o app Android procura o APK na release mais recente.
+            gh release view "$INPUT_TAG" >/dev/null
+            gh release upload "$INPUT_TAG" dist/* --clobber
+          elif gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
             gh release edit "$GITHUB_REF_NAME" --latest=false
           else

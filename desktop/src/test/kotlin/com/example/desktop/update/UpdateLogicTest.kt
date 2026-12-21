@@ -76,6 +76,37 @@ class UpdateLogicTest {
     }
 
     @Test
+    fun findsInstallersAttachedToAnAndroidReleaseTag() {
+        // A release do Android (`v16.6.0`) pode trazer os instaladores de desktop; a versão vem do nome do arquivo.
+        val androidRelease = release(
+            "v16.6.0",
+            asset("EducLib-16.6.0.apk"),
+            asset("EducLib-Desktop-1.2.0-Windows.msi"),
+            asset("EducLib-Desktop-1.2.0-Linux-x86_64.AppImage"),
+            asset("SHA256SUMS.txt"),
+        )
+        val releases = listOf(desktopRelease("1.1.0"), androidRelease, release("v16.5.0", asset("EducLib-16.5.0.apk")))
+
+        val update = UpdatePolicy.newestNewerRelease(releases, SemVer(1, 1, 0), InstallerPlatform.LINUX_APPIMAGE)
+
+        assertNotNull(update)
+        assertEquals(SemVer(1, 2, 0), update.version)
+        assertEquals("EducLib-Desktop-1.2.0-Linux-x86_64.AppImage", update.installer.name)
+    }
+
+    @Test
+    fun androidReleaseWithoutDesktopInstallerIsIgnoredAndDesktopTagMustMatchInstaller() {
+        val onlyApk = release("v16.6.0", asset("EducLib-16.6.0.apk"), asset("SHA256SUMS.txt"))
+        val mismatchedTag = release(
+            "desktop-v1.5.0",
+            asset("EducLib-Desktop-1.9.0-Windows.msi"),
+            asset("SHA256SUMS.txt"),
+        )
+
+        assertNull(UpdatePolicy.newestNewerRelease(listOf(onlyApk, mismatchedTag), SemVer(1, 0, 0), InstallerPlatform.WINDOWS))
+    }
+
+    @Test
     fun linuxGetsTheAppImageAndWindowsGetsTheMsi() {
         val releases = listOf(desktopRelease("1.1.0"))
         assertEquals(

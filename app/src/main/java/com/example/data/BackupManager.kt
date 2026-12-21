@@ -54,6 +54,8 @@ object BackupManager {
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "Backup do EducLib")
             putExtra(Intent.EXTRA_TEXT, "Cópia dos dados da biblioteca. Este arquivo contém dados de leitores; compartilhe apenas em local privado.")
+            // Android 18 removeu a permissão implícita de arquivos compartilhados: o ClipData concede a leitura explicitamente.
+            clipData = android.content.ClipData.newRawUri("Backup do EducLib", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }.getOrNull()
@@ -76,6 +78,7 @@ object BackupManager {
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "Relatório do Acervo - EducLib")
             putExtra(Intent.EXTRA_TEXT, "Arquivo CSV do acervo de livros.")
+            clipData = android.content.ClipData.newRawUri("Acervo CSV", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }.getOrNull()

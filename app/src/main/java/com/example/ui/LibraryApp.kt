@@ -937,9 +937,10 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                     }
                 },
                 bottomBar = {
+                    // Barra de abas no estilo iOS: fundo claro, sem pílula de destaque, cor de ação para o item selecionado.
                     NavigationBar(
-                        containerColor = ThemePurpleLight,
-                        tonalElevation = 8.dp
+                        containerColor = LibrarySurface,
+                        tonalElevation = 0.dp
                     ) {
                         NavigationBarItem(
                             selected = selectedTab == 0 && !isAddingBookRoute && bookToEditId == null,
@@ -952,8 +953,8 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                             label = { Text("Acervo") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemeOnBackground,
-                                indicatorColor = BentoLilacSecondary,
+                                selectedTextColor = ThemePurplePrimary,
+                                indicatorColor = Color.Transparent,
                                 unselectedIconColor = ThemeSecondaryText,
                                 unselectedTextColor = ThemeSecondaryText
                             )
@@ -970,8 +971,8 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                             label = { Text("Empréstimos") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemeOnBackground,
-                                indicatorColor = BentoLilacSecondary,
+                                selectedTextColor = ThemePurplePrimary,
+                                indicatorColor = Color.Transparent,
                                 unselectedIconColor = ThemeSecondaryText,
                                 unselectedTextColor = ThemeSecondaryText
                             )
@@ -988,8 +989,8 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                             label = { Text("Leitores") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemeOnBackground,
-                                indicatorColor = BentoLilacSecondary,
+                                selectedTextColor = ThemePurplePrimary,
+                                indicatorColor = Color.Transparent,
                                 unselectedIconColor = ThemeSecondaryText,
                                 unselectedTextColor = ThemeSecondaryText
                             )
@@ -1006,8 +1007,8 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                             label = { Text("Ajustes") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ThemePurplePrimary,
-                                selectedTextColor = ThemeOnBackground,
-                                indicatorColor = BentoLilacSecondary,
+                                selectedTextColor = ThemePurplePrimary,
+                                indicatorColor = Color.Transparent,
                                 unselectedIconColor = ThemeSecondaryText,
                                 unselectedTextColor = ThemeSecondaryText
                             )
@@ -4239,6 +4240,11 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     }
                 }
             }
+        }
+
+        // Card: Ícone do app
+        item {
+            AppIconCard()
         }
 
         // Card: Gerenciamento de Backup

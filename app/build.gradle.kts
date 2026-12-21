@@ -7,14 +7,14 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) }
 
   defaultConfig {
     applicationId = "com.aistudio.biblioteca.vwtpxn"
     minSdk = 24
-    targetSdk = 36
-    versionCode = 21
-    versionName = "16.5.0"
+    targetSdk = 37
+    versionCode = 22
+    versionName = "16.6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

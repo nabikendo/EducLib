@@ -852,20 +852,59 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         )
     }
 
+    val expressive = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(ThemeBackground)) {
         val isTablet = maxWidth > 600.dp
         val isWideTablet = maxWidth >= 900.dp
 
-        if (isTablet) {
+        if (expressive) {
+            // Material 3 Expressive: trilho lateral no tablet, barra inferior no celular, superfícies opacas.
+            if (isTablet) {
+                Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    ExpressiveRail(
+                        selectedTab = if (showingForm) 0 else selectedTab,
+                        onSelect = goToTab,
+                        onAddBook = { goToTab(0); isAddingBookRoute = true }
+                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) { screen() }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                    ) {
+                        screen()
+                        if (!showingForm && selectedTab == 0) {
+                            FloatingActionButton(
+                                onClick = { isAddingBookRoute = true },
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 16.dp, bottom = 16.dp)
+                                    .testTag("fab_add_book")
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro") }
+                        }
+                    }
+                    if (!showingForm) {
+                        ExpressiveTabBar(selectedTab = selectedTab, onSelect = goToTab)
+                    }
+                }
+            }
+        } else if (isTablet) {
             // O conteúdo ocupa a tela toda, com margem para a barra lateral; a barra é vidro e
-            // flutua por cima, então o que rola por baixo dela aparece desfocado.
+            // flutua por cima, sobre um fundo de luz suave que aparece desfocado através dela.
             val sidebarWidth = if (isWideTablet) 228.dp else 200.dp
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .glassSource(glass)
-                        .background(ThemeBackground)
+                        .glassAmbience()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(start = sidebarWidth + 12.dp)
                 ) { screen() }
@@ -886,7 +925,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .glassSource(glass)
-                        .background(ThemeBackground)
+                        .glassAmbience()
                         .windowInsetsPadding(WindowInsets.statusBars)
                 ) { screen() }
                 if (!showingForm) {
@@ -894,7 +933,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                         FloatingActionButton(
                             onClick = { isAddingBookRoute = true },
                             containerColor = ThemePurplePrimary,
-                            contentColor = Color.White,
+                            contentColor = LibraryOnAccent,
                             shape = CircleShape,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
@@ -1649,13 +1688,13 @@ fun CatalogTab(
                     Button(
                         onClick = { showDialogForLoanBook = book },
                         enabled = book.availableQuantity > 0,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = EducShapes.control,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
                     ) { Text("Emprestar") }
                     OutlinedButton(
                         onClick = { onEditBookClick(book) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = EducShapes.control,
                         border = BorderStroke(1.dp, ThemeBorder),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                     ) { Text("Editar livro", color = ThemePurplePrimary) }
@@ -1744,9 +1783,9 @@ fun BookCard(
             .animateContentSize()
             .clickable(onClickLabel = "Ver detalhes de ${book.title}") { onCardClick() }
             .testTag("book_card_${book.title}"),
-        colors = CardDefaults.cardColors(containerColor = LibrarySurface),
+        colors = CardDefaults.cardColors(containerColor = LibraryCardSurface),
         border = BorderStroke(0.5.dp, ThemeBorder),
-        shape = RoundedCornerShape(18.dp)
+        shape = EducShapes.card
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             // Capa: foto quando existe; senão uma lombada de cor, sempre a mesma para o mesmo livro.
@@ -2022,7 +2061,7 @@ fun LoanBookDialog(
                 onClick = confirmLoan,
                 enabled = !isSubmittingLoan,
                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 if (isSubmittingLoan) {
@@ -2162,7 +2201,7 @@ fun LoanBookDialog(
             )
             OutlinedButton(
                 onClick = { showQuickRegisterDialog = true },
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 border = BorderStroke(1.dp, ThemePurplePrimary),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("quick_register_borrower_button")
             ) {
@@ -2477,9 +2516,9 @@ fun LoanCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = LibrarySurface),
+        colors = CardDefaults.cardColors(containerColor = LibraryCardSurface),
         border = BorderStroke(if (isOverdue) 1.dp else 0.5.dp, if (isOverdue) StatusOverdueRedText.copy(alpha = 0.55f) else ThemeBorder),
-        shape = RoundedCornerShape(18.dp)
+        shape = EducShapes.card
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
             // Leitor + menu de ações
@@ -2649,7 +2688,7 @@ fun LoanCard(
                 ) {
                     OutlinedButton(
                         onClick = onRenew,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = EducShapes.control,
                         border = BorderStroke(1.dp, ThemeBorder),
                         modifier = Modifier.weight(1f).heightIn(min = 44.dp)
                     ) {
@@ -2782,7 +2821,7 @@ fun OverdueWhatsAppDialog(
                 }
                 TextButton(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = EducShapes.control
                 ) {
                     Text("Cancelar")
                 }
@@ -3475,7 +3514,7 @@ fun AddEditBookScreen(
                 Button(
                     onClick = saveBook,
                     colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = EducShapes.control,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("submit_book_form_button")
                 ) {
                     Text("Salvar")
@@ -3599,7 +3638,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
                     Button(
                         onClick = { showDialogForNewBorrower = true },
                         colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = EducShapes.control,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("add_borrower_button")
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -3711,7 +3750,7 @@ fun BorrowerCard(
             .fillMaxWidth()
             .clickable { onClick() }
             .testTag("borrower_card_${borrower.name}"),
-        colors = CardDefaults.cardColors(containerColor = LibrarySurface),
+        colors = CardDefaults.cardColors(containerColor = LibraryCardSurface),
         border = BorderStroke(0.5.dp, ThemeBorder),
         shape = RoundedCornerShape(16.dp)
     ) {
@@ -3918,7 +3957,7 @@ fun AddEditBorrowerDialog(
             Button(
                 onClick = saveBorrower,
                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("submit_borrower_button")
             ) { Text("Salvar") }
         }
@@ -4404,14 +4443,14 @@ fun BookDetailsDialog(
                 Button(
                     onClick = { onDismiss(); onLoan() },
                     colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = EducShapes.control,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("Emprestar") }
             } else {
                 Button(
                     onClick = { showReserveDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = EducShapes.control,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("Entrar na fila") }
             }
@@ -5185,7 +5224,7 @@ fun PartialReturnDialog(
             Button(
                 onClick = { onConfirm(quantityToReturn) },
                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) { Text("Receber") }
         }
@@ -5315,7 +5354,7 @@ fun ReserveBookDialog(
             Button(
                 onClick = confirmReserve,
                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) { Text("Reservar") }
         }

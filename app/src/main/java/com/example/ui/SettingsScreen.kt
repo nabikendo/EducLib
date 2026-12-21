@@ -49,6 +49,12 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Backup
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -96,7 +102,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { PRAZOS, ICONE, ORIENTACAO, BACKUP, IMPORTAR }
+private enum class SettingsPage { PRAZOS, ESTILO, MODO, COR, ICONE, ORIENTACAO, BACKUP, IMPORTAR, ATUALIZACAO }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -281,6 +287,30 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             }
             SettingsGroup(title = "Aparência") {
                 SettingsRow(
+                    icon = Icons.Outlined.Style,
+                    title = "Estilo",
+                    value = com.example.ui.theme.Appearance.style.label,
+                    selected = current == SettingsPage.ESTILO,
+                    onClick = { open(SettingsPage.ESTILO) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.DarkMode,
+                    title = "Claro ou escuro",
+                    value = com.example.ui.theme.Appearance.mode.label,
+                    selected = current == SettingsPage.MODO,
+                    onClick = { open(SettingsPage.MODO) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Palette,
+                    title = "Cor",
+                    value = if (com.example.ui.theme.Appearance.systemColors) "Do sistema" else com.example.ui.theme.Appearance.accent.label,
+                    selected = current == SettingsPage.COR,
+                    onClick = { open(SettingsPage.COR) }
+                )
+                SettingsDivider()
+                SettingsRow(
                     icon = Icons.Outlined.AppShortcut,
                     title = "Ícone do app",
                     value = iconChoice.titulo,
@@ -339,6 +369,14 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             }
             SettingsGroup(title = "Sobre") {
                 SettingsRow(
+                    icon = Icons.Outlined.SystemUpdate,
+                    title = "Atualizações",
+                    value = "Versão ${com.example.BuildConfig.VERSION_NAME}",
+                    selected = current == SettingsPage.ATUALIZACAO,
+                    onClick = { open(SettingsPage.ATUALIZACAO) }
+                )
+                SettingsDivider()
+                SettingsRow(
                     icon = Icons.Outlined.Info,
                     title = "EducLib",
                     subtitle = "Criado por @nabikendo"
@@ -383,6 +421,10 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 onRestorePortable = { importPortableLauncher.launch("application/zip") }
             )
             SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
+            SettingsPage.ESTILO -> StylePage()
+            SettingsPage.MODO -> ModePage()
+            SettingsPage.COR -> ColorPage()
+            SettingsPage.ATUALIZACAO -> UpdatePage()
         }
     }
 
@@ -532,6 +574,151 @@ private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.ORIENTACAO -> "Orientação"
     SettingsPage.BACKUP -> "Cópia de segurança"
     SettingsPage.IMPORTAR -> "Importar planilha"
+    SettingsPage.ESTILO -> "Estilo"
+    SettingsPage.MODO -> "Claro ou escuro"
+    SettingsPage.COR -> "Cor"
+    SettingsPage.ATUALIZACAO -> "Atualizações"
+}
+
+@Composable
+private fun StylePage() {
+    val context = LocalContext.current
+    val current = com.example.ui.theme.Appearance.style
+    SettingsGroup(footer = "Os dois estilos usam as mesmas telas e os mesmos dados; muda só a aparência.") {
+        com.example.ui.theme.AppStyle.entries.forEachIndexed { index, option ->
+            if (index > 0) HorizontalInsetDivider()
+            CheckRow(option.label, option.description, option == current) {
+                com.example.ui.theme.Appearance.setStyle(context, option)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModePage() {
+    val context = LocalContext.current
+    val current = com.example.ui.theme.Appearance.mode
+    SettingsGroup(footer = "Automático acompanha o modo escuro do Android.") {
+        com.example.ui.theme.AppMode.entries.forEachIndexed { index, option ->
+            if (index > 0) HorizontalInsetDivider()
+            CheckRow(option.label, null, option == current) {
+                com.example.ui.theme.Appearance.setMode(context, option)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorPage() {
+    val context = LocalContext.current
+    val appearance = com.example.ui.theme.Appearance
+    val dark = com.example.ui.theme.EducColors.current.isDark
+    SettingsGroup(
+        footer = if (appearance.systemColorsAvailable) "Cores do sistema seguem o papel de parede do Android (Material You)." else null
+    ) {
+        com.example.ui.theme.EducAccent.entries.forEachIndexed { index, option ->
+            if (index > 0) HorizontalInsetDivider()
+            ColorRow(
+                label = option.label,
+                swatch = com.example.ui.theme.EducColors.palette(option, dark).accent,
+                selected = !appearance.systemColors && appearance.accent == option
+            ) { appearance.setAccent(context, option) }
+        }
+        if (appearance.systemColorsAvailable && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            HorizontalInsetDivider()
+            val systemSwatch = if (dark) androidx.compose.material3.dynamicDarkColorScheme(context).primary
+                else androidx.compose.material3.dynamicLightColorScheme(context).primary
+            ColorRow(label = "Cores do sistema", swatch = systemSwatch, selected = appearance.systemColors) {
+                appearance.useSystemColors(context)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorRow(label: String, swatch: Color, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(28.dp).clip(CircleShape).background(swatch))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = LibraryInk, modifier = Modifier.weight(1f))
+        if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = LibraryForest)
+    }
+}
+
+/** Atualização dentro do app: procura no GitHub, baixa, confere a assinatura e abre o instalador. */
+@Composable
+private fun UpdatePage() {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<AvailableRelease?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val installed = com.example.BuildConfig.VERSION_NAME
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsGroup(
+            footer = "O EducLib também procura sozinho, no máximo a cada 12 horas, quando há internet. A atualização vem das releases do GitHub e só é aceita se tiver a mesma assinatura do app instalado."
+        ) {
+            SettingsRow(icon = Icons.Outlined.Info, title = "Versão instalada", value = installed)
+            HorizontalInsetDivider()
+            SettingsRow(
+                icon = Icons.Outlined.SystemUpdate,
+                title = when {
+                    checking -> "Procurando…"
+                    found != null -> "Versão ${found!!.versionName} disponível"
+                    checked && problem == null -> "Você está na versão mais recente"
+                    else -> "Procurar atualização"
+                },
+                subtitle = if (found != null && !downloading) "Toque em Baixar e instalar" else null,
+                showChevron = false,
+                onClick = if (checking || downloading) null else ({
+                    checking = true
+                    problem = null
+                    scope.launch {
+                        found = runCatching { AppUpdateChecker.findUpdate(context, installed, force = true) }
+                            .onFailure { problem = "Não foi possível consultar. Confira a internet." }
+                            .getOrNull()
+                        checking = false
+                        checked = true
+                    }
+                }),
+                trailing = if (checking) ({ CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp) }) else null
+            )
+        }
+        found?.let { release ->
+            Button(
+                onClick = {
+                    downloading = true
+                    problem = null
+                    scope.launch {
+                        try {
+                            val uri = AppUpdateChecker.downloadApk(context, release)
+                            problem = launchInstaller(context, uri)
+                        } catch (e: Exception) {
+                            problem = e.message ?: "Erro ao baixar a atualização."
+                        } finally {
+                            downloading = false
+                        }
+                    }
+                },
+                enabled = !downloading,
+                colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
+                shape = EducShapes.control,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            ) { Text(if (downloading) "Baixando…" else "Baixar e instalar ${release.versionName}") }
+            if (downloading) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        problem?.let { EducNotice(text = it, danger = true) }
+    }
 }
 
 /** Título do detalhe. No celular, traz o botão "Ajustes" para voltar, como a barra de navegação do iOS. */
@@ -748,7 +935,7 @@ private fun ImportPage(onPick: () -> Unit) {
         Button(
             onClick = onPick,
             colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
-            shape = RoundedCornerShape(14.dp),
+            shape = EducShapes.control,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
             Text("Escolher planilha (.csv)")

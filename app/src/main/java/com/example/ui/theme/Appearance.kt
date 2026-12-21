@@ -1,0 +1,100 @@
+package com.example.ui.theme
+
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** Os dois estilos do app: vidro (inspirado no Liquid Glass da Apple) e Material 3 Expressive. */
+enum class AppStyle(val label: String, val description: String) {
+    VIDRO("Vidro", "Barras de vidro sobre um fundo de luz suave"),
+    EXPRESSIVE("Material Expressive", "Material 3 Expressive, do Android: formas e movimento mais marcados")
+}
+
+enum class AppMode(val label: String) {
+    SISTEMA("Automático"),
+    CLARO("Claro"),
+    ESCURO("Escuro")
+}
+
+/**
+ * Preferências de aparência, guardadas no aparelho. Mudar qualquer uma reaplica a paleta na hora.
+ * O modo automático segue o Android: a tela é recriada quando o sistema muda entre claro e escuro.
+ */
+object Appearance {
+    private const val PREFS = "educlib_aparencia"
+
+    var style by mutableStateOf(AppStyle.VIDRO)
+        private set
+    var mode by mutableStateOf(AppMode.SISTEMA)
+        private set
+    var accent by mutableStateOf(EducAccent.VERDE)
+        private set
+    /** Cores do papel de parede (Material You), só no Android 12 ou mais novo. */
+    var systemColors by mutableStateOf(false)
+        private set
+
+    val systemColorsAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    fun load(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        style = runCatching { AppStyle.valueOf(prefs.getString("estilo", null)!!) }.getOrDefault(AppStyle.VIDRO)
+        mode = runCatching { AppMode.valueOf(prefs.getString("modo", null)!!) }.getOrDefault(AppMode.SISTEMA)
+        accent = runCatching { EducAccent.valueOf(prefs.getString("cor", null)!!) }.getOrDefault(EducAccent.VERDE)
+        systemColors = prefs.getBoolean("cores_sistema", false) && systemColorsAvailable
+        apply(context)
+    }
+
+    fun setStyle(context: Context, value: AppStyle) { style = value; save(context) }
+    fun setMode(context: Context, value: AppMode) { mode = value; save(context) }
+    fun setAccent(context: Context, value: EducAccent) { accent = value; systemColors = false; save(context) }
+    fun useSystemColors(context: Context) { if (systemColorsAvailable) { systemColors = true; save(context) } }
+
+    private fun save(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("estilo", style.name)
+            .putString("modo", mode.name)
+            .putString("cor", accent.name)
+            .putBoolean("cores_sistema", systemColors)
+            .apply()
+        apply(context)
+    }
+
+    fun isDark(context: Context): Boolean = when (mode) {
+        AppMode.CLARO -> false
+        AppMode.ESCURO -> true
+        AppMode.SISTEMA -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+    }
+
+    fun apply(context: Context) {
+        val dark = isDark(context)
+        val base = EducColors.palette(accent, dark)
+        EducColors.current = if (systemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            fromScheme(base, if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+        } else base
+    }
+
+    /** Leva os papéis de cor do Material You para os nomes que as telas usam. */
+    private fun fromScheme(base: EducPalette, s: ColorScheme) = base.copy(
+        accent = s.primary,
+        onAccent = s.onPrimary,
+        accentDeep = s.onSecondaryContainer,
+        accentSoft = s.secondaryContainer,
+        accentSoftStrong = s.primaryContainer,
+        paper = s.surface,
+        surface = s.surfaceContainerLowest,
+        surfaceAlt = s.surfaceContainerHighest,
+        ink = s.onSurface,
+        muted = s.onSurfaceVariant,
+        outline = s.outlineVariant,
+        controlOutline = s.outline,
+        glowA = s.primaryContainer,
+        glowB = s.tertiaryContainer
+    )
+}

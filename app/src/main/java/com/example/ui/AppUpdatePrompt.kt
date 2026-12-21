@@ -11,7 +11,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,27 +44,31 @@ private const val KEY_CACHED_PAGE_URL = "cached_release_page_url"
 private val RELEASE_CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(12)
 private const val LATEST_RELEASE_URL = "https://api.github.com/repos/nabikendo/EducLib/releases/latest"
 
-private data class AvailableRelease(
+internal data class AvailableRelease(
     val tagName: String,
     val versionName: String,
     val apkDownloadUrl: String,
     val releasePageUrl: String
 )
 
-private object AppUpdateChecker {
+internal object AppUpdateChecker {
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
 
-    suspend fun findUpdate(context: Context, currentVersion: String): AvailableRelease? = withContext(Dispatchers.IO) {
+    /**
+     * Procura uma versão nova no GitHub. A verificação automática acontece no máximo a cada 12 horas;
+     * com [force] (o botão "Procurar atualização" em Ajustes) ela consulta na hora.
+     */
+    suspend fun findUpdate(context: Context, currentVersion: String, force: Boolean = false): AvailableRelease? = withContext(Dispatchers.IO) {
         val preferences = context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val cachedUpdate = readCachedUpdate(preferences, currentVersion)
         val lastCheckedAt = preferences.getLong(KEY_LAST_CHECKED_AT, 0L)
 
-        if (now - lastCheckedAt < RELEASE_CHECK_INTERVAL_MS) {
+        if (!force && now - lastCheckedAt < RELEASE_CHECK_INTERVAL_MS) {
             return@withContext cachedUpdate
         }
 
@@ -257,6 +262,28 @@ private object AppUpdateChecker {
     }
 }
 
+/**
+ * Abre o instalador do Android para o APK baixado. Se o EducLib ainda não puder instalar apps,
+ * leva para a tela de permissão e devolve uma mensagem; senão devolve null.
+ */
+internal fun launchInstaller(context: Context, uri: Uri): String? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        return "Autorize o EducLib a instalar apps e toque de novo em Baixar e instalar."
+    }
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    )
+    return null
+}
+
 @Composable
 fun AppUpdatePrompt() {
     val context = LocalContext.current
@@ -286,20 +313,14 @@ fun AppUpdatePrompt() {
         }
     }
 
-    AlertDialog(
-        onDismissRequest = dismissForLater,
-        title = { Text("Atualização disponível") },
-        text = {
-            Text(
-                when {
-                    downloading -> "Baixando a versão ${update.versionName} dentro do EducLib…"
-                    error != null -> "Não foi possível preparar a atualização: $error"
-                    else -> "Versão ${update.versionName}. O EducLib baixa o APK e solicita a confirmação de instalação do Android."
-                }
-            )
-        },
-        confirmButton = {
-            TextButton(
+    EducDialog(
+        onDismiss = dismissForLater,
+        title = "Atualização disponível",
+        subtitle = "Versão ${update.versionName}",
+        maxWidth = 460.dp,
+        actions = {
+            TextButton(enabled = !downloading, onClick = dismissForLater) { Text("Mais tarde") }
+            androidx.compose.material3.Button(
                 enabled = !downloading,
                 onClick = {
                     downloading = true
@@ -307,24 +328,8 @@ fun AppUpdatePrompt() {
                     scope.launch {
                         try {
                             val uri = AppUpdateChecker.downloadApk(context, update)
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, "application/vnd.android.package-archive")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                !context.packageManager.canRequestPackageInstalls()
-                            ) {
-                                val settingsIntent = Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:${context.packageName}")
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(settingsIntent)
-                                error = "Autorize a instalação para o EducLib nas configurações e tente novamente."
-                            } else {
-                                context.startActivity(intent)
-                                availableRelease = null
-                            }
+                            error = launchInstaller(context, uri)
+                            if (error == null) availableRelease = null
                         } catch (exception: Exception) {
                             Log.w("AppUpdatePrompt", "In-app update failed.", exception)
                             error = exception.message ?: "Erro desconhecido."
@@ -333,14 +338,17 @@ fun AppUpdatePrompt() {
                         }
                     }
                 }
-            ) {
-                Text(if (downloading) "Baixando…" else "Atualizar agora")
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !downloading, onClick = dismissForLater) {
-                Text("Mais tarde")
-            }
+            ) { Text(if (downloading) "Baixando…" else "Atualizar agora") }
         }
-    )
+    ) {
+        Text(
+            when {
+                downloading -> "Baixando a nova versão. O Android pede confirmação para instalar."
+                error != null -> "Não foi possível preparar a atualização: $error"
+                else -> "O EducLib baixa o APK do GitHub, confere a assinatura e abre o instalador do Android. Seus dados continuam no aparelho."
+            },
+            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+        )
+        if (downloading) androidx.compose.material3.LinearProgressIndicator(modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+    }
 }

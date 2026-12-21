@@ -44,6 +44,7 @@ class MainActivity : FragmentActivity() {
           android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
         )
       )
+      com.example.ui.theme.Appearance.load(this)
       setContent {
         LibraryApp(viewModel = viewModel)
       }

@@ -5,6 +5,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -13,26 +21,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val EducLibColorScheme = lightColorScheme(
-    primary = LibraryForest,
-    onPrimary = Color.White,
-    primaryContainer = LibrarySage,
-    onPrimaryContainer = LibraryForestDeep,
-    secondary = LibraryTerracotta,
-    onSecondary = Color.White,
-    secondaryContainer = LibraryApricot,
-    onSecondaryContainer = LibraryInk,
-    background = LibraryPaper,
-    onBackground = LibraryInk,
-    surface = LibrarySurface,
-    onSurface = LibraryInk,
-    surfaceVariant = LibrarySurfaceAlt,
-    onSurfaceVariant = LibraryMuted,
-    outline = LibraryControlOutline,
-    error = StatusOverdueRedText,
-    onError = Color.White,
-    errorContainer = StatusOverdueRedBg,
-    onErrorContainer = StatusOverdueRedText
+/** Monta o esquema de cores do Material a partir da paleta atual (claro ou escuro). */
+private fun educColorScheme(p: EducPalette) = if (p.isDark) darkColorScheme(
+    primary = p.accent, onPrimary = p.onAccent,
+    primaryContainer = p.accentSoft, onPrimaryContainer = p.accentDeep,
+    secondary = p.terracotta, onSecondary = p.onAccent,
+    secondaryContainer = p.accentSoftStrong, onSecondaryContainer = p.accentDeep,
+    background = p.paper, onBackground = p.ink,
+    surface = p.surface, onSurface = p.ink,
+    surfaceVariant = p.surfaceAlt, onSurfaceVariant = p.muted,
+    surfaceContainerLowest = p.paper, surfaceContainerLow = p.surface, surfaceContainer = p.surface,
+    surfaceContainerHigh = p.surfaceAlt, surfaceContainerHighest = p.surfaceAlt,
+    outline = p.controlOutline, outlineVariant = p.outline,
+    error = p.dangerText, onError = p.paper, errorContainer = p.dangerBg, onErrorContainer = p.dangerText
+) else lightColorScheme(
+    primary = p.accent, onPrimary = p.onAccent,
+    primaryContainer = p.accentSoft, onPrimaryContainer = p.accentDeep,
+    secondary = p.terracotta, onSecondary = Color.White,
+    secondaryContainer = p.accentSoftStrong, onSecondaryContainer = p.accentDeep,
+    background = p.paper, onBackground = p.ink,
+    surface = p.surface, onSurface = p.ink,
+    surfaceVariant = p.surfaceAlt, onSurfaceVariant = p.muted,
+    surfaceContainerLowest = p.surface, surfaceContainerLow = p.surface, surfaceContainer = p.paper,
+    surfaceContainerHigh = p.surfaceAlt, surfaceContainerHighest = p.surfaceAlt,
+    outline = p.controlOutline, outlineVariant = p.outline,
+    error = p.dangerText, onError = Color.White, errorContainer = p.dangerBg, onErrorContainer = p.dangerText
 )
 
 // Escala tipográfica do iOS (tamanhos padrão em pontos, de typography.md › Large (default)).
@@ -75,14 +88,58 @@ private val AppleShapes = Shapes(
     extraLarge = RoundedCornerShape(20.dp)
 )
 
+// Material 3 Expressive: títulos mais pesados e cantos maiores.
+private val ExpressiveTypography = SchoolLibraryTypography.copy(
+    headlineLarge = appleStyle(32, 38, FontWeight.ExtraBold, 0.0),
+    headlineMedium = appleStyle(26, 32, FontWeight.ExtraBold, 0.0),
+    headlineSmall = appleStyle(22, 28, FontWeight.Bold, 0.0),
+    titleLarge = appleStyle(20, 26, FontWeight.Bold, 0.0),
+    titleMedium = appleStyle(17, 23, FontWeight.Bold, 0.0),
+    labelLarge = appleStyle(15, 20, FontWeight.Bold, 0.1)
+)
+
+private val ExpressiveShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp)
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MyApplicationTheme(
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = EducLibColorScheme,
-        typography = SchoolLibraryTypography,
-        shapes = AppleShapes,
-        content = content
-    )
+    val palette = EducColors.current
+    val colorScheme = educColorScheme(palette)
+
+    // Ícones da barra de status e de navegação: escuros no modo claro, claros no escuro.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !palette.isDark
+                isAppearanceLightNavigationBars = !palette.isDark
+            }
+        }
+    }
+
+    if (Appearance.style == AppStyle.EXPRESSIVE) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            shapes = ExpressiveShapes,
+            typography = ExpressiveTypography,
+            content = content
+        )
+    } else {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = SchoolLibraryTypography,
+            shapes = AppleShapes,
+            content = content
+        )
+    }
 }

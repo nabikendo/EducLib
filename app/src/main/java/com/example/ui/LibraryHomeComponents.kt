@@ -47,7 +47,7 @@ fun LibraryWelcomeHeader(
             {
                 Button(
                     onClick = onAddBook,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = EducShapes.control,
                     colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("add_book_button_header")
                 ) {
@@ -89,7 +89,7 @@ fun LibrarySearchToolbar(
                     .testTag("scanner_station_button"),
                 contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(0.dp)
                     else ButtonDefaults.ContentPadding,
-                shape = RoundedCornerShape(14.dp),
+                shape = EducShapes.control,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = LibrarySage,
                     contentColor = LibraryForestDeep

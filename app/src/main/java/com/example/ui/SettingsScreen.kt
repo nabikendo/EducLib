@@ -675,18 +675,30 @@ private fun UpdatePage() {
                 title = when {
                     checking -> "Procurando…"
                     found != null -> "Versão ${found!!.versionName} disponível"
-                    checked && problem == null -> "Você está na versão mais recente"
+                    problem != null -> "Não foi possível procurar"
+                    checked -> "Você está na versão mais recente"
                     else -> "Procurar atualização"
                 },
-                subtitle = if (found != null && !downloading) "Toque em Baixar e instalar" else null,
+                subtitle = when {
+                    found != null && !downloading -> "Toque em Baixar e instalar"
+                    checking -> null
+                    // Depois de responder, a linha continua clicável: sem esta frase ninguém adivinha.
+                    checked || problem != null -> "Toque para procurar de novo"
+                    else -> null
+                },
                 showChevron = false,
                 onClick = if (checking || downloading) null else ({
                     checking = true
                     problem = null
+                    found = null
                     scope.launch {
-                        found = runCatching { AppUpdateChecker.findUpdate(context, installed, force = true) }
-                            .onFailure { problem = "Não foi possível consultar. Confira a internet." }
-                            .getOrNull()
+                        when (val result = runCatching {
+                            AppUpdateChecker.findUpdateResult(context, installed, force = true)
+                        }.getOrElse { UpdateCheck.Failed(UPDATE_CHECK_OFFLINE_MESSAGE) }) {
+                            is UpdateCheck.Found -> found = result.release
+                            is UpdateCheck.Failed -> problem = result.message
+                            UpdateCheck.UpToDate -> Unit
+                        }
                         checking = false
                         checked = true
                     }

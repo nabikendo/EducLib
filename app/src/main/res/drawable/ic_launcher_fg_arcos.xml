@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arcos concêntricos azuis sobre uma linha de horizonte, com o reflexo suave embaixo.
+     Lembra um livro aberto em leque e o "nascer do dia" de uma biblioteca. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Reflexo embaixo da linha -->
+    <path android:pathData="M24,56 A30,30 0 0 0 84,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="58"
+                android:gradientRadius="30">
+                <item android:offset="0" android:color="#802F6FEB" />
+                <item android:offset="1" android:color="#002F6FEB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Arcos, do maior para o menor -->
+    <path
+        android:fillColor="#26396FEB"
+        android:pathData="M24,56 A30,30 0 0 1 84,56 Z" />
+    <path
+        android:fillColor="#4D396FEB"
+        android:pathData="M31,56 A23,23 0 0 1 77,56 Z" />
+    <path
+        android:fillColor="#80396FEB"
+        android:pathData="M37,56 A17,17 0 0 1 71,56 Z" />
+    <path android:pathData="M43,56 A11,11 0 0 1 65,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="43"
+                android:startY="50"
+                android:endX="65"
+                android:endY="56">
+                <item android:offset="0" android:color="#FF4F8BFF" />
+                <item android:offset="1" android:color="#FF1F58D8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

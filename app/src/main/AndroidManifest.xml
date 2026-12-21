@@ -71,6 +71,34 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".LauncherLaranja"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_laranja"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_laranja"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherClaro"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_claro"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_claro"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <meta-data
             android:name="com.google.ar.core"
             android:value="optional" />

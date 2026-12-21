@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fundo "liquid glass" azul: degradê de azul vivo para azul-claro, com um brilho suave no canto superior. -->
+<!-- Céu azul: degradê vertical simples, como o ícone do cisne. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -10,25 +10,12 @@
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="20"
+                android:startX="54"
                 android:startY="0"
-                android:endX="88"
+                android:endX="54"
                 android:endY="108">
-                <item android:offset="0" android:color="#FF1F7BFF" />
-                <item android:offset="0.55" android:color="#FF5AA9FF" />
-                <item android:offset="1" android:color="#FFBFE0FF" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="34"
-                android:centerY="26"
-                android:gradientRadius="62">
-                <item android:offset="0" android:color="#66FFFFFF" />
-                <item android:offset="1" android:color="#00FFFFFF" />
+                <item android:offset="0" android:color="#FF3D66D6" />
+                <item android:offset="1" android:color="#FF86B4F0" />
             </gradient>
         </aapt:attr>
     </path>

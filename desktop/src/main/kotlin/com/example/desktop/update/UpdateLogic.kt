@@ -53,19 +53,31 @@ object UpdatePolicy {
     const val TAG_PREFIX = "desktop-v"
     const val CHECKSUMS_NAME = "SHA256SUMS.txt"
 
+    /** Nome do instalador: `EducLib-Desktop-<versão>-...`. A versão do computador sai daqui. */
+    private val INSTALLER_NAME = Regex("""^EducLib-Desktop-(\d+\.\d+\.\d+)-""")
+
     /**
-     * Escolhe a release de desktop mais nova que a versão atual. Ignora rascunhos, pré-lançamentos,
-     * tags de outras plataformas (ex.: APK `v*`) e releases sem o instalador e o SHA256SUMS.txt.
+     * Escolhe a release com o instalador de desktop mais novo que a versão atual. Ignora rascunhos,
+     * pré-lançamentos e releases sem o instalador e o SHA256SUMS.txt (por exemplo, só com o APK).
+     *
+     * A versão vem do nome do instalador, então serve tanto para releases `desktop-vX.Y.Z` quanto para
+     * uma release do Android (`v16.6.0`) que tenha os instaladores anexados. Em tags `desktop-v…`,
+     * a versão da tag precisa continuar igual à do instalador.
      */
     fun newestNewerRelease(releases: List<ReleaseInfo>, current: SemVer, platform: InstallerPlatform): AvailableUpdate? =
         releases.asSequence()
-            .filter { !it.draft && !it.prerelease && it.tag.startsWith(TAG_PREFIX) }
+            .filter { !it.draft && !it.prerelease }
             .mapNotNull { release ->
-                val version = SemVer.parse(release.tag.removePrefix(TAG_PREFIX)) ?: return@mapNotNull null
-                if (version <= current) return@mapNotNull null
                 val installer = release.assets.firstOrNull {
-                    it.name.endsWith(platform.assetSuffix) && it.name.contains("Desktop-$version-")
+                    it.name.endsWith(platform.assetSuffix) && INSTALLER_NAME.containsMatchIn(it.name)
                 } ?: return@mapNotNull null
+                val version = SemVer.parse(INSTALLER_NAME.find(installer.name)!!.groupValues[1])
+                    ?: return@mapNotNull null
+                if (release.tag.startsWith(TAG_PREFIX)) {
+                    val tagVersion = SemVer.parse(release.tag.removePrefix(TAG_PREFIX)) ?: return@mapNotNull null
+                    if (tagVersion.compareTo(version) != 0) return@mapNotNull null
+                }
+                if (version <= current) return@mapNotNull null
                 val checksums = release.assets.firstOrNull { it.name == CHECKSUMS_NAME } ?: return@mapNotNull null
                 AvailableUpdate(version, installer, checksums)
             }

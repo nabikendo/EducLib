@@ -50,20 +50,20 @@ val SchoolLibraryTypography = Typography(
     displayLarge = appleStyle(34, 41, FontWeight.Bold, 0.37),     // Large Title
     displayMedium = appleStyle(28, 34, FontWeight.Bold, 0.36),    // Title 1
     displaySmall = appleStyle(22, 28, FontWeight.Bold, 0.35),     // Title 2
-    headlineLarge = appleStyle(28, 34, FontWeight.Bold, 0.36),    // Title 1
-    headlineMedium = appleStyle(22, 28, FontWeight.Bold, 0.35),   // Title 2
-    headlineSmall = appleStyle(20, 25, FontWeight.SemiBold, 0.38), // Title 3
-    // Corpo e rótulos ficam nos tamanhos originais do app (16, 14, 12, 11). O app tem telas densas,
-    // com mais de 110 textos fixos em 11 sp, então a escala padrão do iPhone (17/15/13) estourava os cartões.
-    titleLarge = appleStyle(18, 24, FontWeight.SemiBold, -0.2),   // Headline
-    titleMedium = appleStyle(16, 22, FontWeight.SemiBold, -0.2),  // Subhead
-    titleSmall = appleStyle(14, 20, FontWeight.SemiBold, -0.1),   // Footnote
-    bodyLarge = appleStyle(16, 22, FontWeight.Normal, -0.2),      // Body
-    bodyMedium = appleStyle(14, 20, FontWeight.Normal, -0.1),     // Subhead
-    bodySmall = appleStyle(12, 17, FontWeight.Normal, 0.0),       // Footnote
-    labelLarge = appleStyle(14, 20, FontWeight.SemiBold, -0.1),   // Botões
-    labelMedium = appleStyle(12, 16, FontWeight.Medium, 0.0),     // Botões menores
-    labelSmall = appleStyle(11, 16, FontWeight.Medium, 0.0)       // Caption 2 (mínimo do iOS: 11 pt)
+    headlineLarge = appleStyle(30, 36, FontWeight.Bold, 0.3),     // título de tela
+    headlineMedium = appleStyle(24, 30, FontWeight.Bold, 0.3),    // título de detalhe
+    headlineSmall = appleStyle(20, 25, FontWeight.SemiBold, 0.3), // Title 3
+    // Escala em torno do corpo de 16 sp (o app é denso, com cartões de livros e empréstimos):
+    // nada abaixo de 12 sp, e cada degrau muda pelo menos 2 sp para a hierarquia aparecer.
+    titleLarge = appleStyle(20, 26, FontWeight.SemiBold, 0.2),    // título de seção e estado vazio
+    titleMedium = appleStyle(17, 23, FontWeight.SemiBold, -0.1),  // título de cartão
+    titleSmall = appleStyle(15, 20, FontWeight.SemiBold, -0.1),
+    bodyLarge = appleStyle(17, 23, FontWeight.Normal, -0.2),      // Body
+    bodyMedium = appleStyle(15, 21, FontWeight.Normal, -0.1),
+    bodySmall = appleStyle(13, 18, FontWeight.Normal, 0.0),       // nota de rodapé
+    labelLarge = appleStyle(15, 20, FontWeight.SemiBold, -0.1),   // botões e filtros
+    labelMedium = appleStyle(13, 17, FontWeight.Medium, 0.0),
+    labelSmall = appleStyle(12, 16, FontWeight.Medium, 0.0)       // menor texto do app
 )
 
 // Cantos arredondados contínuos, como nos cartões e folhas do iOS.

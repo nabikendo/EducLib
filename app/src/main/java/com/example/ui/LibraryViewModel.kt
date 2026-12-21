@@ -821,11 +821,40 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     // Shelf CRUD functions
-    fun addShelf(name: String) {
+    fun addShelf(name: String, levelCount: Int = ShelfEntity.DEFAULT_LEVEL_COUNT, columnCount: Int = 1) {
         viewModelScope.launch {
             if (name.isNotBlank()) {
-                repository.insertShelf(ShelfEntity(name = name))
+                repository.insertShelf(
+                    ShelfEntity(
+                        name = name,
+                        levelCount = levelCount.coerceIn(1, ShelfEntity.MAX_LEVELS),
+                        columnCount = columnCount.coerceIn(1, ShelfEntity.MAX_COLUMNS)
+                    )
+                )
             }
+        }
+    }
+
+    /**
+     * Marca que o livro fica nesta célula da estante, criando a posição se ela ainda não existir e
+     * ampliando a grade quando a célula está fora dela. O texto gravado é o mesmo que o mapa 3D lê.
+     */
+    fun placeBookOnCell(book: BookEntity, shelf: ShelfEntity, level: Int, column: Int) {
+        viewModelScope.launch {
+            val grown = shelf.expandedToFit(level, column)
+            if (grown != shelf && grown.hasValidLayout()) repository.updateShelf(grown)
+            val coordinate = com.example.map.formatCellCoordinate(level, column, grown.columnCount)
+            val existing = repository.getAllPositions().firstOrNull { position ->
+                position.shelfId == shelf.id && com.example.map.cellOf(position) == com.example.map.ShelfCell(level, column)
+            }
+            val positionId = existing?.id ?: repository.insertPosition(
+                ShelfPositionEntity(
+                    shelfId = shelf.id,
+                    coordinate = coordinate,
+                    accessibilityLevel = com.example.map.accessibilityForLevel(grown, level)
+                )
+            ).toInt()
+            repository.updateBook(book.copy(posicaoEstanteId = positionId))
         }
     }
 

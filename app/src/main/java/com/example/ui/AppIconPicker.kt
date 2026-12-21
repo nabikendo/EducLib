@@ -41,8 +41,8 @@ import com.example.ui.theme.ThemeSecondaryText
 object AppIconChoices {
     enum class Opcao(val alias: String, val titulo: String, val descricao: String) {
         PADRAO(".LauncherPadrao", "Verde", "Ícone original do EducLib"),
-        AZUL(".LauncherAzul", "Azul claro", "Fundo azul-claro"),
-        GRAFITE(".LauncherGrafite", "Grafite", "Fundo escuro")
+        AZUL(".LauncherAzul", "Azul vidro", "Vidro em degradê azul"),
+        GRAFITE(".LauncherGrafite", "Escuro vidro", "Vidro sobre verde-escuro")
     }
 
     private fun componentOf(context: Context, opcao: Opcao) =

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Livro aberto em vidro: camada de fundo translúcida, páginas com degradê, reflexo e linha da lombada.
+     Tudo dentro da área segura central (66 dp) do ícone adaptativo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Camada de trás: dá profundidade -->
+    <path
+        android:fillColor="#40FFFFFF"
+        android:pathData="M54,44 C46,39 33,39 26,43 L26,72 C34,69 46,69 54,74 C62,69 74,69 82,72 L82,43 C75,39 62,39 54,44 Z" />
+    <!-- Página esquerda -->
+    <path android:pathData="M54,40 C46,35 36,35 29,38 L29,68 C36,65 46,65 54,70 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="29"
+                android:startY="35"
+                android:endX="54"
+                android:endY="70">
+                <item android:offset="0" android:color="#F2FFFFFF" />
+                <item android:offset="1" android:color="#80FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Página direita -->
+    <path android:pathData="M54,40 C62,35 72,35 79,38 L79,68 C72,65 62,65 54,70 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="79"
+                android:startY="35"
+                android:endX="54"
+                android:endY="70">
+                <item android:offset="0" android:color="#E6FFFFFF" />
+                <item android:offset="1" android:color="#66FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Reflexo de vidro na página esquerda -->
+    <path
+        android:fillColor="#59FFFFFF"
+        android:pathData="M31,39 C36,37.5 41,37.5 46,39.5 L46,46 C41,44 36,44 31,46 Z" />
+    <!-- Lombada -->
+    <path
+        android:pathData="M54,40 L54,70"
+        android:strokeColor="#B3FFFFFF"
+        android:strokeWidth="1" />
+</vector>

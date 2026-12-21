@@ -53,15 +53,17 @@ val SchoolLibraryTypography = Typography(
     headlineLarge = appleStyle(28, 34, FontWeight.Bold, 0.36),    // Title 1
     headlineMedium = appleStyle(22, 28, FontWeight.Bold, 0.35),   // Title 2
     headlineSmall = appleStyle(20, 25, FontWeight.SemiBold, 0.38), // Title 3
-    titleLarge = appleStyle(17, 22, FontWeight.SemiBold, -0.41),  // Headline
-    titleMedium = appleStyle(15, 20, FontWeight.SemiBold, -0.24), // Subhead
-    titleSmall = appleStyle(13, 18, FontWeight.SemiBold, -0.08),  // Footnote
-    bodyLarge = appleStyle(17, 22, FontWeight.Normal, -0.41),     // Body
-    bodyMedium = appleStyle(15, 20, FontWeight.Normal, -0.24),    // Subhead
-    bodySmall = appleStyle(13, 18, FontWeight.Normal, -0.08),     // Footnote
-    labelLarge = appleStyle(17, 22, FontWeight.SemiBold, -0.41),  // Botões principais
-    labelMedium = appleStyle(13, 18, FontWeight.SemiBold, -0.08), // Botões menores
-    labelSmall = appleStyle(12, 16, FontWeight.Medium, 0.0)       // Caption 1 (mínimo 11 pt)
+    // Corpo e rótulos ficam nos tamanhos originais do app (16, 14, 12, 11). O app tem telas densas,
+    // com mais de 110 textos fixos em 11 sp, então a escala padrão do iPhone (17/15/13) estourava os cartões.
+    titleLarge = appleStyle(18, 24, FontWeight.SemiBold, -0.2),   // Headline
+    titleMedium = appleStyle(16, 22, FontWeight.SemiBold, -0.2),  // Subhead
+    titleSmall = appleStyle(14, 20, FontWeight.SemiBold, -0.1),   // Footnote
+    bodyLarge = appleStyle(16, 22, FontWeight.Normal, -0.2),      // Body
+    bodyMedium = appleStyle(14, 20, FontWeight.Normal, -0.1),     // Subhead
+    bodySmall = appleStyle(12, 17, FontWeight.Normal, 0.0),       // Footnote
+    labelLarge = appleStyle(14, 20, FontWeight.SemiBold, -0.1),   // Botões
+    labelMedium = appleStyle(12, 16, FontWeight.Medium, 0.0),     // Botões menores
+    labelSmall = appleStyle(11, 16, FontWeight.Medium, 0.0)       // Caption 2 (mínimo do iOS: 11 pt)
 )
 
 // Cantos arredondados contínuos, como nos cartões e folhas do iOS.

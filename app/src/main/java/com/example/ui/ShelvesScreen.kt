@@ -104,8 +104,18 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val split = maxWidth >= 840.dp
+        val compact = maxWidth < 600.dp
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-            ScreenHeader(
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowBackIos,
+                        contentDescription = "Voltar ao acervo",
+                        tint = LibraryForest,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                ScreenHeader(
                 title = "Estantes",
                 subtitle = when {
                     shelves.isEmpty() -> "Nenhuma estante"
@@ -116,20 +126,29 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                     IconButton(onClick = { showMap = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.ViewInAr, contentDescription = "Ver o mapa 3D", tint = LibraryMuted)
                     }
-                    Button(
-                        onClick = { showNewShelf = true },
-                        shape = EducShapes.control,
-                        colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("add_shelf_button")
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Nova estante")
+                    if (compact) {
+                        // No celular o botão vira só o ícone, para o título não ficar cortado.
+                        IconButton(
+                            onClick = { showNewShelf = true },
+                            modifier = Modifier.size(48.dp).testTag("add_shelf_button")
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "Nova estante", tint = LibraryForest)
+                        }
+                    } else {
+                        Button(
+                            onClick = { showNewShelf = true },
+                            shape = EducShapes.control,
+                            colors = ButtonDefaults.buttonColors(containerColor = LibraryForest),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("add_shelf_button")
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Nova estante")
+                        }
                     }
-                }
+                },
+                modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, contentDescription = "Voltar ao acervo", tint = LibraryMuted, modifier = Modifier.size(18.dp))
             }
 
             if (shelves.isEmpty()) {

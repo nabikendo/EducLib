@@ -21,6 +21,7 @@ data class VolumeInfo(
     val description: String?,
     val imageLinks: ImageLinks?,
     val publishedDate: String?,
+    val pageCount: Int? = null,
     val categories: List<String>?,
     val publisher: String?
 )

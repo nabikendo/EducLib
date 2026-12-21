@@ -76,4 +76,62 @@ class CatalogFiltersTest {
     fun pageSizeMustBePositive() {
         assertThrows(IllegalArgumentException::class.java) { paginate(listOf(1), page = 0, pageSize = 0) }
     }
+
+    private fun shelfBook(
+        id: Int, title: String, author: String = "Autor", genre: String = "Aventura",
+        audience: String = "Geral", type: String = "Literário", pages: Int? = null
+    ) = BookEntity(
+        id = id, title = title, author = author, genre = genre, year = 2024, location = "", photoPath = null,
+        totalQuantity = 1, availableQuantity = 1, publicoAlvo = audience, tipoObra = type, pageCount = pages
+    )
+
+    private val shelf = listOf(
+        shelfBook(1, "Cabra", audience = "Infantil", pages = 48),
+        shelfBook(2, "Abismo", author = "Zélia", audience = "Adulto", pages = 300, genre = "Suspense"),
+        shelfBook(3, "Barco", author = "Ana", pages = null, type = "Didático"),
+        shelfBook(4, "Dente", audience = "Infanto-Juvenil", pages = 180)
+    )
+
+    @Test
+    fun bookLengthUsesPageLimits() {
+        assertEquals(null, BookLength.of(null))
+        assertEquals(null, BookLength.of(0))
+        assertEquals(BookLength.SHORT, BookLength.of(120))
+        assertEquals(BookLength.MEDIUM, BookLength.of(121))
+        assertEquals(BookLength.MEDIUM, BookLength.of(250))
+        assertEquals(BookLength.LONG, BookLength.of(251))
+    }
+
+    @Test
+    fun emptyFilterKeepsAllSortedByTitle() {
+        assertEquals(listOf(2, 3, 1, 4), applyCatalogFilter(shelf, CatalogFilter()).map { it.id })
+        assertEquals(0, CatalogFilter().activeCount)
+    }
+
+    @Test
+    fun audienceFilterKeepsGeneralBooks() {
+        val result = applyCatalogFilter(shelf, CatalogFilter(audiences = setOf("Infantil")))
+        assertEquals(listOf(3, 1), result.map { it.id })
+    }
+
+    @Test
+    fun lengthFilterKeepsBooksWithoutPages() {
+        val result = applyCatalogFilter(shelf, CatalogFilter(lengths = setOf(BookLength.SHORT)))
+        assertEquals(listOf(3, 1), result.map { it.id })
+    }
+
+    @Test
+    fun criteriaCombineWithAnd() {
+        val filter = CatalogFilter(genres = setOf("Aventura"), workTypes = setOf("Literário"))
+        assertEquals(listOf(1, 4), applyCatalogFilter(shelf, filter).map { it.id })
+        assertEquals(2, filter.activeCount)
+    }
+
+    @Test
+    fun sortsByAuthorLoansAndNewest() {
+        assertEquals(listOf(3, 1, 4, 2), applyCatalogFilter(shelf, CatalogFilter(sort = BookSort.AUTHOR)).map { it.id })
+        val loans = mapOf(4 to 5, 2 to 1)
+        assertEquals(listOf(4, 2, 3, 1), applyCatalogFilter(shelf, CatalogFilter(sort = BookSort.MOST_LOANED), loans).map { it.id })
+        assertEquals(listOf(4, 3, 2, 1), applyCatalogFilter(shelf, CatalogFilter(sort = BookSort.NEWEST)).map { it.id })
+    }
 }

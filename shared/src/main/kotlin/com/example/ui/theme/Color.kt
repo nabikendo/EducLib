@@ -21,8 +21,8 @@ val LibraryInk = Color(0xFF000000)           // texto principal (label)
 val LibraryMuted = Color(0xFF6C6C70)         // texto secundário (4,7:1 sobre o fundo)
 val LibraryOutline = Color(0xFFC6C6C8)       // separadores (systemGray3)
 val LibraryControlOutline = Color(0xFF8E8E93) // contorno de controles (3,3:1 sobre branco)
-val LibraryTerracotta = Color(0xFF5856D6)    // índigo do sistema, destaque secundário
-val LibraryApricot = Color(0xFFEDEDF9)
+val LibraryTerracotta = Color(0xFF1F7A36)    // verde do sistema (escurecido), destaque secundário
+val LibraryApricot = Color(0xFFE4F4E8)       // verde muito claro
 
 // Existing screen references are retained as aliases while features migrate to semantic tokens.
 val ThemePurplePrimary = LibraryForest

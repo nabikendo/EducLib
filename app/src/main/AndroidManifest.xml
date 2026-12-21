@@ -11,6 +11,8 @@
 
     <!-- RA é opcional: a varredura 3D aparece só onde o ARCore estiver disponível. -->
     <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
+    <!-- Câmera é opcional: a leitura de código de barras só aparece onde houver câmera (Chromebooks, por exemplo). -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:allowBackup="false"

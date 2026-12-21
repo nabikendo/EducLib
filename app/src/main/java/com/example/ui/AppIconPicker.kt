@@ -42,8 +42,6 @@ object AppIconChoices {
     enum class Opcao(val alias: String, val titulo: String, val descricao: String) {
         PADRAO(".LauncherPadrao", "Verde", "Ícone original do EducLib"),
         AZUL(".LauncherAzul", "Azul", "Livro aberto com marcador laranja"),
-        LARANJA(".LauncherLaranja", "Laranja", "Livro preto com páginas de vidro"),
-        CLARO(".LauncherClaro", "Claro", "Arcos azuis sobre cinza claro"),
         GRAFITE(".LauncherGrafite", "Grafite", "Livro aberto sobre fundo escuro")
     }
 

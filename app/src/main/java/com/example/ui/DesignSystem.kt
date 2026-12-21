@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -459,5 +460,183 @@ fun SettingsRow(
                 )
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Formulários
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Campo de formulário com o rótulo fixo acima (e não flutuando dentro da borda): o rótulo continua
+ * visível enquanto a pessoa digita, e o texto de exemplo some ao preencher.
+ */
+@Composable
+fun EducField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    enabled: Boolean = true,
+    container: Color = LibrarySurface,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = LibraryMuted,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = if (placeholder != null) {
+                { Text(placeholder, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            } else null,
+            trailingIcon = trailing,
+            singleLine = singleLine,
+            minLines = minLines,
+            enabled = enabled,
+            isError = isError,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
+            textStyle = MaterialTheme.typography.bodyLarge,
+            shape = RoundedCornerShape(14.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = container,
+                unfocusedContainerColor = container,
+                disabledContainerColor = LibrarySurfaceAlt.copy(alpha = 0.5f),
+                errorContainerColor = container,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                errorIndicatorColor = com.example.ui.theme.StatusOverdueRedText,
+                unfocusedPlaceholderColor = LibraryMuted.copy(alpha = 0.8f),
+                focusedPlaceholderColor = LibraryMuted.copy(alpha = 0.8f),
+                cursorColor = LibraryForest
+            ),
+            modifier = modifier.fillMaxWidth().heightIn(min = 52.dp)
+        )
+        if (supportingText != null) {
+            Text(
+                text = supportingText,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) com.example.ui.theme.StatusOverdueRedText else LibraryMuted,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+        }
+    }
+}
+
+/** Título de seção de formulário, acima de um grupo de campos. */
+@Composable
+fun FormSectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = LibraryMuted,
+        modifier = modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Diálogos
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Casca dos diálogos do app: título em tinta, uma linha de apoio, conteúdo que rola e uma fileira de
+ * ações no rodapé (a ação principal por último, à direita). O fundo é opaco: diálogo é camada de
+ * texto, e o vidro fica só nas barras (liquid-glass.md › The two layers).
+ */
+@Composable
+fun EducDialog(
+    onDismiss: () -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    maxWidth: Dp = 560.dp,
+    headerTrailing: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = LibrarySurface,
+            shadowElevation = 6.dp,
+            modifier = modifier
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = maxWidth)
+                .fillMaxWidth()
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.88f).dp)
+        ) {
+            Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = LibraryInk,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        if (subtitle != null) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = LibraryMuted,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                    if (headerTrailing != null) headerTrailing()
+                }
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    content = content
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions
+                )
+            }
+        }
+    }
+}
+
+/** Aviso em linha dentro de formulários e diálogos: ícone, texto, cor de situação. */
+@Composable
+fun EducNotice(
+    text: String,
+    modifier: Modifier = Modifier,
+    danger: Boolean = false,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
+    val fg = if (danger) com.example.ui.theme.StatusOverdueRedText else LibraryForestDeep
+    val bg = if (danger) com.example.ui.theme.StatusOverdueRedBg else LibrarySage
+    Row(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg).padding(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = fg)
     }
 }

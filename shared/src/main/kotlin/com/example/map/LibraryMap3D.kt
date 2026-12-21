@@ -100,8 +100,8 @@ private val EstimatedSide = Color(0xFFAFC2B6)
 private val EstimatedTop = Color(0xFFDCE6DF)
 private val BookFill = Color(0xFF6E4F3A)
 private val HighlightFill = Color(0xFFE0703A)
-private val FloorFill = Color(0xFFEFEDE6)
-private val GridLine = Color(0xFFD9D5CA)
+private val FloorFill: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color(0xFF26251F) else Color(0xFFEFEDE6)
+private val GridLine: Color get() = com.example.ui.theme.LibraryOutline
 
 /** Onde um livro está: estante + célula, ou nulo se não há posição cadastrada. */
 data class BookLocation(val shelfId: Int, val cell: CellCoordinate, val position: ShelfPositionEntity)
@@ -270,7 +270,7 @@ fun LibraryMap3DDialog(
                         .padding(horizontal = 12.dp)
                         // Sem o recorte, o piso e as estantes eram desenhados por cima do painel de informações.
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White)
+                        .background(com.example.ui.theme.LibrarySurface)
                 ) {
                     if (boxes.isEmpty()) {
                         Text(
@@ -381,7 +381,7 @@ private fun MapInfoPanel(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 220.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.LibrarySurface),
         border = BorderStroke(1.dp, LibraryOutline.copy(alpha = 0.5f))
     ) {
         Column(modifier = Modifier.padding(14.dp).verticalScroll(rememberScrollState())) {
@@ -399,7 +399,7 @@ private fun MapInfoPanel(
                         }
                         Text("Posição cadastrada: “${selectedLocation.position.coordinate}”", fontSize = 11.sp, color = LibraryMuted)
                     } else {
-                        Text("Este livro ainda não foi vinculado a uma posição de estante (aba ROOF).", fontSize = 12.sp, color = LibraryMuted)
+                        Text("Este livro ainda não tem uma posição de estante marcada no mapa.", fontSize = 12.sp, color = LibraryMuted)
                     }
                     Text(
                         "${selectedBook.availableQuantity} de ${selectedBook.totalQuantity} exemplares disponíveis",
@@ -540,7 +540,7 @@ private fun DrawScope.drawLibraryScene(
         )
         val topLeft = Offset(anchor.x - label.size.width / 2f, anchor.y - label.size.height)
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.85f),
+            color = com.example.ui.theme.LibrarySurface.copy(alpha = 0.85f),
             topLeft = topLeft - Offset(4f, 2f),
             size = Size(label.size.width + 8f, label.size.height + 4f),
             cornerRadius = CornerRadius(6f, 6f)

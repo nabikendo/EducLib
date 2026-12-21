@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -8,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val EducLibColorScheme = lightColorScheme(
@@ -32,94 +35,42 @@ private val EducLibColorScheme = lightColorScheme(
     onErrorContainer = StatusOverdueRedText
 )
 
+// Escala tipográfica do iOS (tamanhos padrão em pontos, de typography.md › Large (default)).
+// Sem fontes com serifa: o Apple usa sans-serif em toda a interface.
+// No Android a fonte do sistema é a Roboto, porque a SF não pode ser embutida no app.
+private fun appleStyle(size: Int, leading: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = leading.sp,
+    letterSpacing = tracking.sp
+)
+
 val SchoolLibraryTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 48.sp,
-        lineHeight = 56.sp,
-        letterSpacing = (-0.8).sp
-    ),
-    displayMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 40.sp,
-        lineHeight = 48.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.4).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 18.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp
-    )
+    displayLarge = appleStyle(34, 41, FontWeight.Bold, 0.37),     // Large Title
+    displayMedium = appleStyle(28, 34, FontWeight.Bold, 0.36),    // Title 1
+    displaySmall = appleStyle(22, 28, FontWeight.Bold, 0.35),     // Title 2
+    headlineLarge = appleStyle(28, 34, FontWeight.Bold, 0.36),    // Title 1
+    headlineMedium = appleStyle(22, 28, FontWeight.Bold, 0.35),   // Title 2
+    headlineSmall = appleStyle(20, 25, FontWeight.SemiBold, 0.38), // Title 3
+    titleLarge = appleStyle(17, 22, FontWeight.SemiBold, -0.41),  // Headline
+    titleMedium = appleStyle(15, 20, FontWeight.SemiBold, -0.24), // Subhead
+    titleSmall = appleStyle(13, 18, FontWeight.SemiBold, -0.08),  // Footnote
+    bodyLarge = appleStyle(17, 22, FontWeight.Normal, -0.41),     // Body
+    bodyMedium = appleStyle(15, 20, FontWeight.Normal, -0.24),    // Subhead
+    bodySmall = appleStyle(13, 18, FontWeight.Normal, -0.08),     // Footnote
+    labelLarge = appleStyle(17, 22, FontWeight.SemiBold, -0.41),  // Botões principais
+    labelMedium = appleStyle(13, 18, FontWeight.SemiBold, -0.08), // Botões menores
+    labelSmall = appleStyle(12, 16, FontWeight.Medium, 0.0)       // Caption 1 (mínimo 11 pt)
+)
+
+// Cantos arredondados contínuos, como nos cartões e folhas do iOS.
+private val AppleShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
 
 @Composable
@@ -129,6 +80,7 @@ fun MyApplicationTheme(
     MaterialTheme(
         colorScheme = EducLibColorScheme,
         typography = SchoolLibraryTypography,
+        shapes = AppleShapes,
         content = content
     )
 }

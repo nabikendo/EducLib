@@ -325,6 +325,8 @@ object PdfPrintHelper {
                 putExtra(android.content.Intent.EXTRA_STREAM, uri)
                 putExtra(android.content.Intent.EXTRA_SUBJECT, "Comprovante de Empréstimo - EducLib")
                 putExtra(android.content.Intent.EXTRA_TEXT, "Segue em anexo o comprovante de empréstimo do livro \"${loan.bookTitle}\" em formato PDF.")
+                // Android 18 removeu a permissão implícita: o ClipData concede a leitura do PDF ao app de destino.
+                clipData = android.content.ClipData.newRawUri("Comprovante PDF", uri)
                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         } catch (e: Exception) {

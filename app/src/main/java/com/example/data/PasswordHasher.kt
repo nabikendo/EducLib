@@ -30,6 +30,8 @@ object PasswordHasher {
     /** Retorna true somente se [password] corresponder ao hash armazenado. Texto puro retorna false. */
     fun verify(password: String, stored: String?): Boolean {
         if (!isHashed(stored)) return false
+        // Senha vazia nunca confere. Sem esta checagem, a chave HMAC vazia lança exceção e derruba o login.
+        if (password.isEmpty()) return false
         val parts = stored!!.split('$')
         if (parts.size != 4) return false
         val iterations = parts[1].toIntOrNull() ?: return false

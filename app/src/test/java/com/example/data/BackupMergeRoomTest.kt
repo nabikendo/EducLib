@@ -103,6 +103,15 @@ class BackupMergeRoomTest {
         dir.deleteRecursively()
     }
 
+    @Test fun cancellingAnImportNeverDeletesThePersonsFile() {
+        val theirs = File(context.filesDir, "minha.edulib.zip").apply { writeText("x") }
+        val disguised = File(File(context.cacheDir, "outra").apply { mkdirs() }, "restore_1.zip").apply { writeText("x") }
+        val temporary = File.createTempFile("restore_", ".zip", context.cacheDir)
+        listOf(theirs, disguised, temporary).forEach { BackupManager.forgetTemporary(context, it) }
+        assertEquals(listOf(true, true, false), listOf(theirs, disguised, temporary).map { it.exists() })
+        theirs.delete(); disguised.delete()
+    }
+
     @Test fun migration13To15KeepsRecordsAndOpensWithRoom() = runBlocking {
         val name = "migra_${System.nanoTime()}.db"
         val old = FrameworkSQLiteOpenHelperFactory().create(

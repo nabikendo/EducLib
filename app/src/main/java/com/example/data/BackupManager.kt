@@ -20,6 +20,11 @@ object BackupManager {
 
     fun validate(payload: BackupPayload): String? = BackupFormat.validate(payload)
 
+    /** Apaga [file] só se for um temporário criado pelo app; qualquer outro arquivo é da pessoa. */
+    fun forgetTemporary(context: Context, file: File) {
+        if (file.canonicalFile.parentFile == context.cacheDir.canonicalFile && file.name.startsWith("restore_")) file.delete()
+    }
+
     fun readText(context: Context, uri: Uri): String? =
         context.contentResolver.openInputStream(uri)?.use { input ->
             val output = ByteArrayOutputStream()

@@ -262,6 +262,13 @@ private class Merger(private val local: BackupSnapshot, private val payload: Bac
         // turma, é a matrícula que foi corrigida.
         fun mayBeSame(mine: BorrowerEntity, item: BorrowerEntity) = mine.type != "Aluno" ||
             number(mine) == null || number(item) == null || number(mine) == number(item) || (item.uid.isBlank() && room(mine) == room(item))
+        // Turma diferente e sem matrícula que confirme: pode ter mudado de turma ou ser outra pessoa. Só vale
+        // como a mesma se os dois lados têm um empréstimo em comum, ou se a cópia é de versão antiga
+        // (sem identificadores), que costuma ser desta mesma biblioteca.
+        fun lent(id: Int, loans: List<LoanEntity>) = loans.filter { it.borrowerId == id }.map { key(it.bookTitle) to it.loanDate }.toSet()
+        val theirLoans by lazy { linkLoans(payload.loans.orEmpty(), theirs) }
+        fun changedRoom(mine: BorrowerEntity, item: BorrowerEntity) =
+            item.uid.isBlank() || lent(mine.id, local.loans).any { it in lent(item.id, theirLoans) }
         val taken = pairs.values.map { it.id }.toMutableSet()
         for (sameRoom in listOf(true, false)) {
             fun group(b: BorrowerEntity) = who(b) to if (sameRoom) room(b) else null
@@ -270,7 +277,7 @@ private class Merger(private val local: BackupSnapshot, private val payload: Bac
                 // Só quando não há outro candidato de nenhum dos lados.
                 val item = items.singleOrNull() ?: continue
                 val mine = myGroups[group]?.singleOrNull() ?: continue
-                if (item.id in pairs || mine.id in taken || !mayBeSame(mine, item)) continue
+                if (item.id in pairs || mine.id in taken || !mayBeSame(mine, item) || (!sameRoom && !changedRoom(mine, item))) continue
                 pairs[item.id] = mine
                 taken += mine.id
             }

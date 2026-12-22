@@ -170,9 +170,10 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     var sealedBackup by remember { mutableStateOf<Uri?>(null) }
     var unsealProblem by remember { mutableStateOf<String?>(null) }
     var workingOnBackup by remember { mutableStateOf(false) }
-    // Apaga a versão aberta de uma cópia protegida assim que ela deixa de ser necessária.
+    // Apaga a versão aberta de uma cópia protegida assim que ela deixa de ser necessária. Só o temporário
+    // do app: alguns gerenciadores de arquivos entregam a cópia da pessoa também como file://.
     fun forgetImport(source: ImportSource) {
-        (source as? ImportSource.Zip)?.uri?.takeIf { it.scheme == "file" }?.path?.let { java.io.File(it).delete() }
+        (source as? ImportSource.Zip)?.uri?.takeIf { it.scheme == "file" }?.path?.let { com.example.data.BackupManager.forgetTemporary(context, java.io.File(it)) }
         pendingImport = null
     }
     fun openImport(source: ImportSource) {

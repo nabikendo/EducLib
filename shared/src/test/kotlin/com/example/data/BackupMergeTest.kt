@@ -220,6 +220,20 @@ class BackupMergeTest {
         assertEquals(3, merge(snap(readers = listOf(reader(1, "Ana", "r1", room = "7A"))), two).snapshot.borrowers.size)
     }
 
+    @Test fun sameNameWithoutNumberInAnotherClassStaysSeparateUnlessALoanProvesIt() {
+        fun side(id: Int, uid: String, room: String, loanAt: Long) = snap(
+            listOf(book(1, "L", "a", total = 3, available = 2)), listOf(loan(1, 1, "Ana", "l$uid", date = loanAt).copy(borrowerId = id)),
+            listOf(reader(id, "Ana", uid, room = room))
+        )
+        val apart = merge(side(1, "r1", "7A", 100), copyOf(side(4, "r2", "6B", 200))).snapshot
+        assertEquals(2, apart.borrowers.size)
+        assertEquals(2, apart.loans.map { it.borrowerId }.toSet().size)
+        // O mesmo empréstimo nos dois aparelhos: é a mesma aluna, que mudou de turma.
+        val same = merge(side(1, "r1", "7A", 100), copyOf(side(4, "r2", "8A", 100))).snapshot
+        assertEquals(1, same.borrowers.size)
+        assertEquals(1, same.loans.size)
+    }
+
     @Test fun copyWithoutReaderLinkIsLinkedByName() {
         val old = copyOf(snap(listOf(book(1, "L", available = 1)), listOf(loan(1, 1, "Ana")), listOf(reader(4, "Ana"))))
         val out = merge(snap(readers = listOf(reader(7, "Bia", "b"))), old).snapshot

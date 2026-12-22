@@ -26,7 +26,7 @@ Todos os registros das sete coleções têm dois campos opcionais, acrescentados
 
 Regras da junção (implementação de referência: `BackupMerge` em `shared/`):
 
-- Reconhecer pelo `uid`; sem correspondência, por ISBN ou título e autor (livros), nome, tipo, matrícula e turma (leitores; nomes iguais com matrícula diferente são pessoas diferentes), nome (estantes), estante e texto (posições), livro, leitor e data (empréstimos e reservas). Os `id` são locais e precisam ser traduzidos, inclusive o `borrowerId` de empréstimos e reservas.
+- Reconhecer pelo `uid`; sem correspondência, por ISBN ou título e autor (livros), nome, tipo, matrícula e turma (leitores; nomes iguais com matrícula diferente são pessoas diferentes; sem matrícula e em turmas diferentes, só um empréstimo em comum prova que é a mesma), nome (estantes), estante e texto (posições), livro, leitor e data (empréstimos e reservas). Os `id` são locais e precisam ser traduzidos, inclusive o `borrowerId` de empréstimos e reservas.
 - Vale o maior `updatedAt`. Sem como decidir, é conflito e a pessoa escolhe.
 - Uma devolução registrada nunca é desfeita. `availableQuantity` é recalculada a partir dos empréstimos ativos.
 - Nada é apagado. Exclusões não fazem parte do formato: um registro excluído em um só aparelho volta.

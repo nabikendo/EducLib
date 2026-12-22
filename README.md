@@ -1,109 +1,189 @@
 # EducLib — Biblioteca Escolar
 
-O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
+O **EducLib** cuida do acervo, dos leitores e dos empréstimos de uma biblioteca escolar e mostra em que prateleira cada livro está. Funciona em **Android**, **Windows** e **Linux**, sem conta, sem mensalidade e sem precisar de internet no dia a dia. Os dados ficam no próprio aparelho.
 
-Versões atuais: **Android 17.1.0** (`versionCode` 35) e **computador 1.6.0**.
+É software livre ([GPL-3.0](LICENSE)), em português do Brasil.
 
-## Estrutura do repositório
+**Versões atuais:** Android **17.1.0** e computador **1.6.0**. [Baixar](https://github.com/nabikendo/EducLib/releases/latest) · [O que mudou em cada versão](https://github.com/nabikendo/EducLib/releases)
+
+## Baixar e instalar
+
+Os arquivos ficam na [release mais recente](https://github.com/nabikendo/EducLib/releases/latest), em **Assets**.
+
+| Sistema | Arquivo | Como instalar |
+| --- | --- | --- |
+| Android 7 ou superior | `EducLib-<versão>.apk` | Abra o arquivo e confirme. O Android pode pedir para autorizar a instalação por esta origem. |
+| Windows (64 bits) | `EducLib-Desktop-<versão>-Windows.msi` ou `-Windows-instalador.exe` | Execute um dos dois. Instala só para o usuário atual, sem senha de administrador. |
+| Zorin OS, Ubuntu, Debian (64 bits) | `EducLib-Desktop-<versão>-Linux-amd64.deb` | Abra com o instalador de programas. O EducLib aparece no menu, em *Educação*. |
+| Outras distribuições Linux (64 bits) | `EducLib-Desktop-<versão>-Linux-x86_64.AppImage` | Marque o arquivo como executável e abra. Não precisa instalar. |
+
+- Se a release mais recente não tiver os instaladores de computador, procure a anterior: algumas versões saem só para Android.
+- Os instaladores do Windows não têm assinatura digital. Se aparecer “O Windows protegeu o computador”, clique em *Mais informações → Executar assim mesmo*.
+- Os instaladores de computador já trazem o Java. O `SHA256SUMS.txt` serve para conferir se o download chegou inteiro.
+- **Antes de atualizar, salve uma cópia de segurança** em Ajustes.
+
+## Primeiros passos
+
+1. **Cadastre os livros.** Digite o ISBN, o título ou o autor em *Buscar e preencher*, ou, no Android, leia o código de barras. Se você já tem uma lista em planilha, use *Ajustes → Importar planilha* (Android).
+2. **Cadastre os leitores**, com turma e matrícula.
+3. **Crie as estantes** e marque em que prateleira cada livro fica.
+4. **Imprima** as carteirinhas e as etiquetas.
+5. **Empreste e devolva** na área *Empréstimos*.
+6. **Ligue a cópia de segurança** em Ajustes: semanal com senha no Android, diária no computador.
+
+## O que o EducLib faz
+
+**Acervo**
+- Busca por título, autor ou ISBN. No Android, também filtros por público, tamanho, gênero e tipo de obra, e ordenação.
+- Preenche o cadastro e oferece capas a partir de Open Library, Apple Books, BrasilAPI e Google Books.
+- Estantes em livro pop-up e mapa 3D: procure um livro e veja a prateleira em destaque.
+- Etiquetas de lombada com código de barras, 24 por folha A4.
+
+**Leitores**
+- Alunos e professores, agrupados por turma no Android, com histórico de empréstimos.
+- Carteirinhas com QR code, 6 por folha A4 ou como imagem.
+- Dois alunos com o mesmo nome continuam separados: o empréstimo aponta para o cadastro, não para o nome.
+
+**Empréstimos**
+- Vários livros de uma vez. No Android, a câmera lê a carteirinha e os livros.
+- Prazos diferentes para alunos e professores, renovação de 7 dias, devolução parcial e limite opcional de livros por aluno.
+- Quem devolve com atraso fica bloqueado pelo mesmo número de dias. O bloqueio pode ser retirado à mão.
+- Fila de reservas para livros esgotados, aviso pelo WhatsApp e comprovante em PDF (Android).
+- *Desfazer* para exclusões e devoluções.
+
+**Gestão**
+- Relatórios por turma, livros mais lidos e quem mais leu, com exportação em CSV.
+- Inventário por estante ou do acervo inteiro: mostra o que falta e o que está fora do lugar.
+- Virada de ano: passa as turmas e apaga os dados de quem saiu. Não pode ser desfeita.
+
+**Aparência**
+- Estilos *Liquid Glass* e *Material 3 Expressive*, claro ou escuro, em cinco cores. No Android há também as cores do sistema e oito ícones.
+- Teclado opcional em estilo de máquina de escrever, só dentro do app. As senhas usam sempre o teclado do aparelho.
+
+### Android e computador
+
+Os dois usam as mesmas regras de empréstimo e o mesmo formato de cópia. Algumas funções existem só em um deles:
+
+| Função | Android | Computador |
+| --- | :---: | :---: |
+| Acervo, leitores, empréstimos, estantes e mapa 3D | ✓ | ✓ |
+| Busca de livros e capas na internet | ✓ | ✓ |
+| Carteirinhas, etiquetas, relatórios, inventário e virada de ano | ✓ | ✓ |
+| Cópia protegida com senha e junção de cópias | ✓ | ✓ |
+| Leitura de códigos | Câmera | Leitor USB, no inventário |
+| Filtros e ordenação do acervo | ✓ | — |
+| Fila de reservas | ✓ | — |
+| Aviso pelo WhatsApp e comprovante em PDF | ✓ | — |
+| Importar livros de uma planilha CSV | ✓ | — |
+| Medir estantes com realidade aumentada | ✓ | — |
+| Bloqueio com digital, rosto ou PIN | ✓ | — |
+| Aviso de atrasos | Notificação por volta das 9h e widget | Ao abrir o programa |
+| Cópia automática | Semanal, com senha | Diária, sem senha |
+| Exportar o acervo (CSV) | ✓ | — |
+| Exportar os atrasos (CSV) | — | ✓ |
+
+As reservas feitas no Android são preservadas quando a cópia passa pelo computador.
+
+## Cópias e troca de dados entre aparelhos
+
+Não há sincronização automática. Para levar os dados de um aparelho a outro, salve uma cópia protegida em *Ajustes*, passe o arquivo e use *Importar* no destino, com a mesma senha.
+
+A importação mostra antes o que entra, o que muda e o que está diferente nos dois lados, e **junta** os dados sem apagar nada. *Substituir tudo* é uma escolha à parte. Uma devolução registrada nunca é desfeita, e um cadastro apagado em só um dos aparelhos volta na junção.
+
+| Arquivo | Leva | Protegido por senha |
+| --- | --- | :---: |
+| Cópia protegida (`.educlib`) — recomendada | Dados e fotos | ✓ |
+| Cópia com fotos (`.edulib.zip`), criada no Android | Dados e fotos | — |
+| Só os dados (`.json`) | Dados, sem fotos | — |
+
+- **Sem a senha, a cópia protegida não abre e não há como recuperá-la.** Ela usa AES-256-GCM, com chave derivada por PBKDF2-HMAC-SHA256 (210.000 iterações).
+- Os arquivos sem senha trazem nomes, turmas e telefones de leitores. Guarde-os em local privado.
+- A cópia semanal do Android vai para a pasta que você escolher e mantém as 4 mais recentes. A diária do computador mantém as 7 mais recentes na pasta `copias`, junto dos dados.
+- Se uma foto não puder ser lida, o app avisa e permite salvar uma cópia parcial, com a lista do que faltou.
+
+No computador, a biblioteca fica em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. A versão anterior fica em `biblioteca.json.bak`.
+
+## Mapa 3D e realidade aumentada
+
+No Android, *Estantes* fica no topo do Acervo e o mapa abre pelo ícone de cubo dentro dela, ou pelo menu do livro, em *Ver no mapa 3D*. No computador, use o botão *Mapa 3D* em *Estantes* ou o ícone de cubo ao lado do livro.
+
+Arraste para girar, aproxime com os dedos ou a roda do mouse e alterne entre *Vista 3D* e *Planta*. As medidas de cada estante podem ser digitadas em *Medidas*.
+
+Em celulares com ARCore, o Android também mede as estantes com a câmera:
+
+1. No mapa 3D, toque no ícone de realidade aumentada. Instale o “Google Play Services para RA” se o app pedir.
+2. Marque **dois pontos fixos no piso**, como os dois lados da porta. Eles definem a origem do mapa. Use sempre os mesmos, para que estantes medidas em dias diferentes caibam no mesmo mapa.
+3. Escolha ou crie uma estante. De frente para ela, marque o canto inferior **esquerdo** e o **direito**, rentes ao piso, e depois a borda superior.
+4. Confira profundidade, altura, prateleiras e colunas e salve.
+5. Em *Estantes*, toque em uma prateleira para dizer quais livros ficam nela.
+
+A profundidade vem do movimento da câmera, então a precisão costuma ficar em alguns centímetros, com boa iluminação. Nenhuma imagem é gravada ou enviada. Em aparelhos sem ARCore, o mapa funciona com medidas digitadas ou estimadas.
+
+## Privacidade
+
+O EducLib não exige conta, não guarda dados na nuvem e não usa serviços de IA. O backup automático do Android está desativado. O app usa a internet só para:
+
+| Quando | Com quem fala | O que envia |
+| --- | --- | --- |
+| Procurar versão nova: no Android, sozinho, no máximo a cada 12 horas; no computador, ao abrir, se você ligar | GitHub | Nada da biblioteca |
+| Buscar um livro ou uma capa | Open Library, Apple Books, BrasilAPI, Google Books e Amazon (só capas) | O texto digitado, ou ISBN, título e autor |
+
+Nomes, turmas, telefones e empréstimos não são enviados nessas consultas. O *Avisar no WhatsApp* abre o WhatsApp com o telefone e a mensagem prontos, e só envia se você confirmar lá.
+
+- No Android, o bloqueio opcional pede digital, rosto ou PIN ao abrir e depois de 1 minuto fora do app, e esconde os dados na lista de apps recentes.
+- Fotos novas são gravadas sem metadados, como a localização. As capas escolhidas ficam no aparelho.
+- O banco de dados do aparelho não é cifrado pelo EducLib. Proteja o aparelho com senha, principalmente computadores compartilhados.
+
+## Desenvolvimento
+
+Kotlin, Jetpack Compose e Room no Android; Compose for Desktop no computador. O código comum fica em `shared/` e é compilado pelos dois.
 
 | Pasta | Conteúdo |
 | --- | --- |
-| [`app/`](app) | App Android (Jetpack Compose, Room, widget, lembretes, varredura com RA). |
-| [`desktop/`](desktop) | App para Windows e Linux (Compose for Desktop, JVM), com instaladores `.msi`, `.exe`, `.deb` e AppImage. |
-| [`shared/`](shared) | Código comum aos dois apps, sem dependência de Android: entidades, formato de backup, regras de empréstimo, busca e mapa 3D. |
-| [`.github/workflows/`](.github/workflows) | CI, release do APK Android e release dos instaladores de computador. |
+| [`app/`](app) | App Android: telas, banco Room, widget, lembretes, bloqueio e varredura com RA. |
+| [`desktop/`](desktop) | App para Windows e Linux, com instaladores `.msi`, `.exe`, `.deb` e AppImage. |
+| [`shared/`](shared) | Entidades, regras de empréstimo e reserva, cópias e junção, busca de livros, relatórios, inventário, impressão, estantes, mapa 3D e temas. |
+| [`.github/workflows/`](.github/workflows) | CI e publicação do APK e dos instaladores. |
 | [`tasks/`](tasks) | Notas de planejamento e lições de desenvolvimento. |
 
-Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contrato de dados para uma futura versão iOS) e [`DESIGN_DIRECTION.md`](DESIGN_DIRECTION.md) (direção visual).
+Leia também [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md), com o formato das cópias e as regras de junção, e [`DESIGN_DIRECTION.md`](DESIGN_DIRECTION.md), com a direção visual.
 
-## O que oferece
+**Requisitos:** JDK 17, Gradle 9.3.1 ou superior e, para o Android, o SDK 37. O repositório ainda não traz o Gradle Wrapper.
 
-- Cadastro e consulta local de livros, leitores e empréstimos.
-- Busca e filtros rápidos para encontrar livros e acompanhar devoluções.
-- Backup JSON com leitura de backups legados v1. Ao importar, o app mostra o que será incluído, atualizado ou está diferente nos dois lados e **junta** a cópia aos dados do aparelho; substituir tudo é uma escolha à parte.
-- Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores. Se uma foto não puder mais ser lida, o app avisa e permite salvar uma cópia parcial, que leva a lista do que faltou.
-- Cópia protegida (`.educlib`): o mesmo conteúdo do ZIP, trancado com senha (AES-256-GCM, chave por PBKDF2-HMAC-SHA256 com 210.000 iterações).
-- Bloqueio opcional do app com a digital, o rosto ou o PIN do Android.
-- Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
-- No Android, o app abre direto no acervo; lembretes e bloqueio são ligados em Ajustes, e a câmera só é pedida na hora de ler um código. No computador, a primeira abertura apresenta aviso de atrasos, cópia diária e busca de versões novas.
-- Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas).
-- Estantes em livro pop-up, com busca que mostra em que prateleira o livro está.
-- Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros com a câmera.
-- Teclado opcional em estilo de máquina de escrever, só dentro do app; as senhas usam sempre o do aparelho.
-- Relatórios por turma, livros mais lidos e quem mais leu; inventário por estante com leitor de código; virada de ano, que passa as turmas e apaga os dados de quem saiu.
-- Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.
-- Cópia semanal com senha numa pasta escolhida (Android). O computador também grava e abre a cópia `.educlib`.
-- No computador, os mesmos temas, modo escuro e busca de livros com capa do Android.
-- Lembretes locais de devolução, opcionais e configuráveis pela pessoa usuária.
-- Widget de tela inicial com contagens de devoluções atrasadas e próximas.
-- Interface em português brasileiro, com navegação lateral para tablets, Split View no acervo e transição compartilhada de capas; respeita o tamanho de fonte do sistema.
-- Verificação de novas releases públicas do GitHub; a instalação sempre depende da confirmação do Android.
-- **Mapa 3D da biblioteca:** mostra as estantes na planta, as prateleiras ocupadas e, ao buscar um livro, destaca a estante e a prateleira onde ele está (aba ROOF → *Mapa 3D*, ou o ícone de RA nos detalhes do livro). Arraste para girar, use pinça para aproximar e alterne entre vista 3D e planta.
-- **Varredura com realidade aumentada (opcional):** em aparelhos com ARCore, como o Galaxy S24 FE, *Escanear (RA)* mede cada estante com a câmera e grava posição, largura, altura e orientação no mapa.
-
-### Como escanear a biblioteca
-
-1. Instale o “Google Play Services para RA” se o app pedir. Celulares sem ARCore continuam usando o mapa, com estantes em posição estimada ou medidas digitadas em *Medidas*.
-2. Marque **dois pontos de referência fixos no piso** (por exemplo, os dois lados da porta). Eles definem a origem do mapa. Use sempre os mesmos pontos para que estantes medidas em dias diferentes fiquem no mesmo mapa.
-3. Para cada estante: escolha-a (ou crie uma), fique de frente para ela e marque o **canto inferior esquerdo** e o **canto inferior direito**, rentes ao piso. Depois mire a **borda superior** para medir a altura, ou pule e digite. Confira profundidade, número de prateleiras e colunas e salve.
-4. Para o livro aparecer na prateleira certa, cadastre as posições com *Prateleira nº* e *Coluna nº* (ou textos como “Fileira 2, Prateleira 3”) e vincule o livro à posição.
-
-O S24 FE não tem sensor LiDAR/ToF. A profundidade vem do movimento da câmera, então a precisão costuma ficar em alguns centímetros com boa iluminação. Por isso o app mede estantes em vez de gerar uma malha 3D bruta da sala. A câmera é usada apenas no aparelho: nenhuma imagem é gravada ou enviada.
-
-Lembretes e widget são opcionais. O EducLib continua útil sem rede, sem notificações e sem criar conta.
-
-## Versão para computador (Windows e Linux)
-
-A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, leitores, empréstimos e devoluções (com as mesmas regras de prazo, devolução parcial e bloqueio por atraso do Android), estantes e o mesmo mapa 3D. A medição com realidade aumentada continua só no Android; no computador, as medidas das estantes são digitadas em *Mapa 3D → Medidas*.
-
-**Instalação:** baixe os instaladores na release **EducLib Desktop** da página [Releases](https://github.com/nabikendo/EducLib/releases). Essa release é criada pelo workflow *Release Desktop* a partir de uma tag `desktop-vX.Y.Z`; se ainda não aparecer na página, o instalador não foi publicado e pode ser gerado conforme as instruções de desenvolvimento abaixo.
-
-- **Windows:** execute o `.msi` (ou o `.exe`). A instalação é só para o usuário atual e não pede senha de administrador.
-- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.6.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
-
-Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
-
-**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido, e a versão anterior fica em `biblioteca.json.bak`. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
-
-**Desenvolvimento:** com JDK 17+ e Gradle 9, dentro de `desktop/`:
+Na raiz, para o Android:
 
 ```bash
-gradle run
-```
-
-```bash
-gradle test
-```
-
-`gradle packageDeb` gera o `.deb` no Linux; `gradle packageMsi packageExe` gera os instaladores no Windows. Para publicar, atualize `version` em `desktop/build.gradle.kts` e envie para a `main` uma tag `desktop-vX.Y.Z` igual à versão: o workflow *Release Desktop* gera os instaladores no Windows e no Ubuntu 22.04 e cria a release, sem marcá-la como a mais recente, para não interferir na atualização do app Android. O código sem dependência de Android (entidades, formato de backup, regras de empréstimo, busca e mapa 3D) fica em [`shared/`](shared) e é compilado pelos dois apps.
-
-## Privacidade e backup
-
-Os registros do acervo ficam no armazenamento local do aplicativo. O projeto não exige conta, não sincroniza o acervo em nuvem e não envia dados pessoais da biblioteca a serviços de IA. Há duas funções opcionais que usam internet: o verificador consulta a API pública do GitHub para procurar releases e, quando a pessoa inicia a busca de capa, o app consulta provedores de livros usando o ISBN informado. Nomes de leitores, turmas, telefones e histórico de empréstimos não são enviados por essas consultas.
-
-A exportação de backup é uma ação explícita; o backup automático do Android está desativado. O JSON pode conter dados pessoais, como nomes, turmas e telefones, e não inclui fotos locais; sua tela de restauração mostra uma prévia das contagens. O ZIP portátil inclui as fotografias locais de livros e leitores, além dos registros; ambos os formatos devem ser guardados/compartilhados somente em local privado. Antes da restauração ZIP, o app pede confirmação e informa que o arquivo pode conter dados pessoais e fotos, sem criptografia. Para guardar ou enviar uma cópia, prefira a **protegida** (`.educlib`): sem a senha ela não abre, e a senha não pode ser recuperada. A busca de livros envia às bases só o texto digitado, ou o ISBN, o título e o autor do livro; nunca dados de leitores. As capas escolhidas ficam gravadas no aparelho. Fotos novas são regravadas sem metadados, como a localização. O ZIP valida manifesto, índice de mídia, caminhos e limites de tamanho; se uma foto local cadastrada estiver inacessível, a exportação só continua com a confirmação da pessoa, e o arquivo fica marcado como parcial. Consulte [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) para o contrato versionado de dados e os cuidados de interoperabilidade futura.
-
-## Requisitos de desenvolvimento
-
-- Android Studio com suporte a JDK 17.
-- Android SDK 36.1 para compilar a configuração atual.
-- Android 7.0 (API 24) ou superior para instalar o app.
-
-Abra a pasta do repositório no Android Studio, aguarde a sincronização do Gradle e execute em um emulador ou dispositivo. Pela linha de comando, com Gradle instalado, use `gradle assembleDebug`.
-
-Para rodar os testes de unidade (backup, integridade das estantes, geometria do mapa 3D e lembretes):
-
-```bash
+gradle assembleDebug
 gradle testDebugUnitTest
 ```
 
-A varredura com RA só pode ser testada em um aparelho físico compatível com ARCore; emuladores não reproduzem a câmera e a profundidade reais.
+Dentro de `desktop/`, para o computador:
 
-## Releases e atualização pelo app
+```bash
+gradle run
+gradle test
+gradle packageDeb                # Linux
+gradle packageMsi packageExe     # Windows
+```
 
-A versão preparada para publicação é **17.1.0** (`versionCode` 35). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A varredura com RA só pode ser testada em um aparelho físico compatível com ARCore.
 
-Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
+## Publicar uma versão
+
+**Android**
+
+1. Em `app/build.gradle.kts`, aumente o `versionCode` e mude o `versionName`. Integre à `main`.
+2. Crie uma release com uma tag igual à versão, com `v` minúsculo (exemplo: `v17.1.0`). Com `V` maiúsculo o workflow não roda.
+3. O workflow *Release Android APK* roda os testes, assina o APK e só o anexa se o pacote, a versão e o certificado baterem com os da última release.
+
+**Computador**
+
+1. Mude `version` em `desktop/build.gradle.kts` e integre à `main`.
+2. Em *Actions → Release Desktop → Run workflow*, informe a tag da release do Android (exemplo: `v17.1.0`). Os instaladores são anexados a ela, e tudo fica na mesma página.
+
+Também é possível enviar uma tag `desktop-vX.Y.Z`, que cria uma release só do computador, sem marcá-la como a mais recente.
+
+**Como os apps se atualizam:** o Android procura um APK na release mais recente e confere pacote, versão e certificado antes de abrir o instalador; a pessoa sempre confirma. O computador procura o instalador mais novo entre as releases e confere o SHA-256. Uma release sem APK marcada como a mais recente deixa o Android sem aviso de atualização.
 
 ### Assinatura de releases
 
@@ -116,15 +196,6 @@ Para publicar pelo GitHub Actions, configure em **Settings → Secrets and varia
 - `ANDROID_KEY_PASSWORD`: senha da chave `upload`.
 
 Nunca grave esses valores no código, em issues ou em arquivos versionados.
-
-### Publicar uma nova versão
-
-1. Incremente `versionCode` e atualize `versionName` em `app/build.gradle.kts`.
-2. Envie as alterações verificadas para `main`.
-3. Crie e envie uma tag igual à versão, com prefixo `v` (exemplo: `v16.6.1`).
-4. O workflow `Release Android APK` exige que o commit da tag esteja em `main`, executa os testes, compila e assina o APK e compara package, `versionName`, `versionCode` crescente e SHA-256 do certificado com a última release publicada antes de criar/anexar o artefato. A tag precisa corresponder a `versionName`; o workflow falha se os segredos de assinatura não estiverem configurados ou se qualquer verificação falhar.
-
-O verificador de atualização procura um APK anexado à release mais recente. Releases sem arquivo `.apk` não geram aviso de atualização.
 
 > **Migração da chave:** instalações de APKs de debug ou builds assinados com outra keystore podem não aceitar uma primeira versão assinada com uma chave diferente. Talvez seja necessário fazer backup dos dados e reinstalar o app. Depois da primeira release assinada, mantenha a mesma keystore.
 
@@ -140,6 +211,6 @@ Em resumo, e sem substituir o texto da licença:
 
 Versões publicadas até a 16.5.0 foram distribuídas sob a licença MIT, e quem as recebeu continua podendo usá-las nos termos da MIT. A GPL vale para o código a partir desta mudança.
 
-As bibliotecas de terceiros mantêm as próprias licenças. AndroidX, Jetpack Compose, Room, ZXing Android Embedded, Retrofit, OkHttp, Moshi e Coil usam Apache 2.0. O SDK do ARCore e o “Google Play Services para RA” são distribuídos pelo Google sob os próprios termos.
+As bibliotecas de terceiros mantêm as próprias licenças. AndroidX, Jetpack Compose, Room, ZXing, ZXing Android Embedded, OkHttp, Moshi e Coil usam Apache 2.0. O SDK do ARCore e o “Google Play Services para RA” são distribuídos pelo Google sob os próprios termos.
 
 Criado por [@nabikendo](https://github.com/nabikendo).

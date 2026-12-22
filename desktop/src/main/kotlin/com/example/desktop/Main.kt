@@ -86,7 +86,15 @@ import com.example.desktop.update.InstallerPlatform
 import com.example.desktop.update.JdkUpdateHttp
 import com.example.desktop.update.SemVer
 import com.example.desktop.update.UpdateCheck
+import com.example.map.ShelfCell
+import com.example.map.accessibilityForLevel
+import com.example.map.describeShelfCell
+import com.example.map.findPositionForCell
 import com.example.map.locateBook
+import com.example.map.shelfContents
+import com.example.popup.ShelfBook
+import com.example.popup.ShelfSearchResults
+import com.example.popup.findOnShelves
 import com.example.ui.DeckCard
 import com.example.ui.WelcomeDeck
 import com.example.ui.isFuzzyMatch
@@ -692,9 +700,27 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, startO
 private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOpenMap: () -> Unit) {
     var newShelf by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<ShelfEntity?>(null) }
+    var query by remember { mutableStateOf("") }
+    var foundId by remember { mutableStateOf<Int?>(null) }
+    var openShelfId by remember { mutableStateOf<Int?>(null) }
+    var openCell by remember { mutableStateOf<Pair<ShelfEntity, ShelfCell>?>(null) }
+    val sorted = remember(data.shelves) { data.shelves.sortedBy { it.name.lowercase() } }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         ScreenHeader("Estantes", "${data.shelves.size} estantes · ${data.positions.size} posições") {
             Button(onClick = onOpenMap, enabled = data.shelves.isNotEmpty()) { Icon(Icons.Outlined.ViewInAr, null); Spacer(Modifier.width(6.dp)); Text("Mapa 3D") }
+        }
+        if (sorted.isNotEmpty()) {
+            SearchField(query, { query = it; foundId = null }, "Onde está o livro?")
+            if (query.trim().length >= 2 && foundId == null) {
+                val results = remember(query, data) { findOnShelves(query, sorted, data.positions, data.books) }
+                if (results.isEmpty()) Text("Nenhum livro com esse título ou autor.", color = LibraryMuted, modifier = Modifier.padding(12.dp))
+                else RowCard { ShelfSearchResults(results, onPick = { foundId = it.book.id; openShelfId = it.shelf.id }) }
+            }
+            ShelfBook(
+                shelves = sorted, positions = data.positions, books = data.books, shelfId = openShelfId ?: sorted.first().id, foundId = foundId,
+                onShelfChange = { openShelfId = it }, onCellClick = { shelf, cell -> openShelfId = shelf.id; openCell = shelf to cell },
+                modifier = Modifier.padding(vertical = 16.dp)
+            )
         }
         Text("A medição com realidade aumentada é feita no app Android. Aqui você pode digitar as medidas no mapa 3D (toque na estante → Medidas).", fontSize = 12.sp, color = LibraryMuted)
         Spacer(Modifier.height(12.dp))
@@ -704,7 +730,7 @@ private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOp
             Button(enabled = newShelf.isNotBlank(), onClick = { act("Estante criada.") { store.saveShelf(ShelfEntity(name = newShelf)); newShelf = "" } }) { Text("Criar") }
         }
         Spacer(Modifier.height(12.dp))
-        data.shelves.sortedBy { it.name.lowercase() }.forEach { shelf ->
+        sorted.forEach { shelf ->
             val positions = data.positions.filter { it.shelfId == shelf.id }.sortedBy { it.coordinate }
             var level by remember(shelf.id) { mutableStateOf("") }
             var column by remember(shelf.id) { mutableStateOf("") }
@@ -745,10 +771,50 @@ private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOp
             }
         }
     }
+    openCell?.let { (shelf, cell) -> CellDialog(shelf, cell, data, store, act) { openCell = null } }
     deleting?.let { s ->
         ConfirmDialog("Excluir “${s.name}”?", "As posições desta estante serão removidas e os livros ficarão sem posição (o cadastro dos livros é mantido).", "Excluir",
             onConfirm = { act("Estante excluída.") { store.deleteShelf(s.id) }; deleting = null }, onDismiss = { deleting = null })
     }
+}
+
+/** O que está guardado numa prateleira, com como colocar e tirar livros dali. */
+@Composable
+private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, store: LibraryStore, act: Act, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val here = shelfContents(shelf, data.positions, data.books).byCell[cell].orEmpty()
+    val found = if (query.trim().length < 2) emptyList() else data.books.filter { b -> here.none { it.id == b.id } && (isFuzzyMatch(query, b.title) || isFuzzyMatch(query, b.author)) }.take(5)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("${shelf.name} · ${describeShelfCell(cell, shelf.columnCount)}") },
+        text = {
+            Column(Modifier.widthIn(min = 420.dp).verticalScroll(rememberScrollState())) {
+                if (here.isEmpty()) Text("Nenhum livro aqui ainda.", color = LibraryMuted)
+                here.forEach { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(b.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { act("“${b.title}” ficou sem lugar marcado.") { store.placeBook(b.id, null) } }) { Text("Tirar") }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                SearchField(query, { query = it }, "Colocar um livro aqui")
+                found.forEach { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(b.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = {
+                            act("“${b.title}” guardado aqui.") {
+                                val position = findPositionForCell(data.positions, shelf, cell)?.id
+                                    ?: store.addPosition(shelf.id, formatCellCoordinate(cell.level, cell.column, shelf.columnCount), accessibilityForLevel(shelf, cell.level))
+                                store.placeBook(b.id, position)
+                            }
+                            query = ""
+                        }) { Text("Colocar") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Fechar") } }
+    )
 }
 
 // ==================================================================== Backup e configurações

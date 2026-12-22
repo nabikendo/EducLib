@@ -98,6 +98,9 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
     var shelfPendingDelete by remember { mutableStateOf<ShelfEntity?>(null) }
     var openCell by remember { mutableStateOf<ShelfCell?>(null) }
     var showMap by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var foundId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     val shelf = shelves.firstOrNull { it.id == selectedShelfId } ?: shelves.firstOrNull()
     BackHandler(enabled = true) { onBack() }
@@ -161,6 +164,31 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                 )
             } else if (shelf != null) {
                 val contents = remember(shelf, positions, books) { shelfContents(shelf, positions, books) }
+                val results = remember(query, shelves, positions, books) { com.example.popup.findOnShelves(query, shelves, positions, books) }
+                val book: @Composable () -> Unit = {
+                    Column(Modifier.fillMaxWidth()) {
+                        EducSearchField(
+                            value = query, onValueChange = { query = it; foundId = null }, placeholder = "Onde está o livro?",
+                            modifier = Modifier.testTag("shelf_search")
+                        )
+                        if (query.trim().length >= 2 && foundId == null) {
+                            if (results.isEmpty()) Text("Nenhum livro com esse título ou autor.", style = MaterialTheme.typography.bodyMedium, color = LibraryMuted, modifier = Modifier.padding(12.dp))
+                            else Surface(shape = EducShapes.card, color = LibraryCardSurface, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                com.example.popup.ShelfSearchResults(results, onPick = { place ->
+                                    keyboard?.hide()
+                                    foundId = place.book.id
+                                    selectedShelfId = place.shelf.id
+                                })
+                            }
+                        }
+                        com.example.popup.ShelfBook(
+                            shelves = shelves, positions = positions, books = books, shelfId = shelf.id, foundId = foundId,
+                            onShelfChange = { selectedShelfId = it },
+                            onCellClick = { opened, cell -> selectedShelfId = opened.id; openCell = cell },
+                            modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                        )
+                    }
+                }
                 if (split) {
                     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         ShelfList(
@@ -174,6 +202,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                         ShelfDetail(
                             shelf = shelf,
                             contents = contents,
+                            header = book,
                             onCellClick = { openCell = it },
                             onResize = { viewModel.updateShelfLayout(it) },
                             onDelete = { shelfPendingDelete = shelf },
@@ -191,6 +220,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                         ShelfDetail(
                             shelf = shelf,
                             contents = contents,
+                            header = book,
                             onCellClick = { openCell = it },
                             onResize = { viewModel.updateShelfLayout(it) },
                             onDelete = { shelfPendingDelete = shelf },
@@ -327,6 +357,7 @@ private fun ShelfChips(shelves: List<ShelfEntity>, selectedId: Int, onSelect: (I
 private fun ShelfDetail(
     shelf: ShelfEntity,
     contents: ShelfContents,
+    header: @Composable () -> Unit,
     onCellClick: (ShelfCell) -> Unit,
     onResize: (ShelfEntity) -> Unit,
     onDelete: () -> Unit,
@@ -336,7 +367,8 @@ private fun ShelfDetail(
     val suggestions = remember(shelf, contents) { eyeLevelSuggestions(shelf, contents) }
     val base = if (scrollable) modifier.verticalScroll(rememberScrollState()) else modifier
     Column(modifier = base, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(shelf.name, style = MaterialTheme.typography.headlineSmall, color = LibraryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        header()
+        FormSectionTitle("Prateleiras de ${shelf.name}")
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (level in shelf.levelCount downTo 1) {

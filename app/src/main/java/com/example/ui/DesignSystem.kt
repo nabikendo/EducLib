@@ -516,10 +516,12 @@ fun EducDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val frosted = rememberDialogBlur()
         AppKeyboardHost(dialog = true) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = LibrarySurface,
+            color = if (frosted) LibrarySurface.copy(alpha = 0.90f) else LibrarySurface,
+            border = if (frosted) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = if (com.example.ui.theme.EducColors.current.isDark) 0.16f else 0.7f)) else null,
             shadowElevation = 6.dp,
             // O diálogo encolhe e sobe com o teclado: os botões do rodapé nunca ficam atrás dele.
             modifier = modifier
@@ -568,6 +570,24 @@ fun EducDialog(
         }
         }
     }
+}
+
+/**
+ * No estilo de vidro, desfoca a tela atrás do diálogo quando o Android permite. O fundo do diálogo continua
+ * quase cheio, porque há texto comprido em cima dele.
+ */
+@Composable
+private fun rememberDialogBlur(): Boolean {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val opaque = rememberOpaqueGlass() || isExpressive
+    val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+    val able = !opaque && window != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && window.windowManager.isCrossWindowBlurEnabled
+    if (able) androidx.compose.runtime.LaunchedEffect(window) {
+        window!!.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) window.attributes = window.attributes.apply { blurBehindRadius = 60 }
+        window.setDimAmount(0.28f)
+    }
+    return able
 }
 
 /** Aviso em linha dentro de formulários e diálogos: ícone, texto, cor de situação. */

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,9 @@ import androidx.compose.material.icons.outlined.AppShortcut
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Notifications
@@ -101,7 +105,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { PRAZOS, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, IMPORTAR, ATUALIZACAO }
+private enum class SettingsPage { RELATORIOS, INVENTARIO, ANO, PRAZOS, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, IMPORTAR, ATUALIZACAO }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -270,6 +274,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     }
 
     // --- valores mostrados na lista ---
+    val studentLimit by viewModel.studentLimit.collectAsStateWithLifecycle()
     val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
     val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
     var iconChoice by remember { mutableStateOf(AppIconChoices.atual(context)) }
@@ -290,10 +295,17 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            SettingsGroup(title = "Biblioteca") {
+                SettingsRow(icon = Icons.Outlined.BarChart, title = "Relatórios", selected = current == SettingsPage.RELATORIOS, onClick = { open(SettingsPage.RELATORIOS) })
+                SettingsDivider()
+                SettingsRow(icon = Icons.Outlined.Checklist, title = "Inventário", selected = current == SettingsPage.INVENTARIO, onClick = { open(SettingsPage.INVENTARIO) })
+                SettingsDivider()
+                SettingsRow(icon = Icons.Outlined.School, title = "Virada de ano", selected = current == SettingsPage.ANO, onClick = { open(SettingsPage.ANO) })
+            }
             SettingsGroup(title = "Empréstimos") {
                 SettingsRow(
                     icon = Icons.Outlined.Timer,
-                    title = "Prazos",
+                    title = "Prazos e limite",
                     value = "$studentDays e $teacherDays dias",
                     selected = current == SettingsPage.PRAZOS,
                     onClick = { open(SettingsPage.PRAZOS) }
@@ -418,11 +430,16 @@ fun SettingsTab(viewModel: LibraryViewModel) {
 
     val detail: @Composable (SettingsPage) -> Unit = { current ->
         when (current) {
+            SettingsPage.RELATORIOS -> ReportsPage(viewModel)
+            SettingsPage.INVENTARIO -> InventoryPage(viewModel)
+            SettingsPage.ANO -> SchoolYearPage(viewModel)
             SettingsPage.PRAZOS -> LoanTermsPage(
                 studentDays = studentDays,
                 teacherDays = teacherDays,
                 onStudentDays = { viewModel.setStudentLoanDays(it) },
-                onTeacherDays = { viewModel.setTeacherLoanDays(it) }
+                onTeacherDays = { viewModel.setTeacherLoanDays(it) },
+                limit = studentLimit,
+                onLimit = { viewModel.setStudentLimit(it) }
             )
             SettingsPage.ICONE -> AppIconGallery(selected = iconChoice) { choice ->
                 AppIconChoices.escolher(context, choice)
@@ -630,7 +647,10 @@ fun SettingsTab(viewModel: LibraryViewModel) {
 }
 
 private fun pageTitle(page: SettingsPage): String = when (page) {
-    SettingsPage.PRAZOS -> "Prazos"
+    SettingsPage.RELATORIOS -> "Relatórios"
+    SettingsPage.INVENTARIO -> "Inventário"
+    SettingsPage.ANO -> "Virada de ano"
+    SettingsPage.PRAZOS -> "Prazos e limite"
     SettingsPage.ICONE -> "Ícone do app"
     SettingsPage.ORIENTACAO -> "Orientação"
     SettingsPage.BACKUP -> "Cópia de segurança"
@@ -772,17 +792,31 @@ private fun LoanTermsPage(
     studentDays: Long,
     teacherDays: Long,
     onStudentDays: (Long) -> Unit,
-    onTeacherDays: (Long) -> Unit
+    onTeacherDays: (Long) -> Unit,
+    limit: Int,
+    onLimit: (Int) -> Unit
 ) {
+    Column {
     SettingsGroup(footer = "Usado como data de devolução sugerida em cada novo empréstimo.") {
         StepperRow(label = "Alunos", days = studentDays, onChange = onStudentDays)
         GroupDivider()
         StepperRow(label = "Professores", days = teacherDays, onChange = onTeacherDays)
     }
+    Spacer(Modifier.height(20.dp))
+    SettingsGroup(footer = "Conta os livros que o aluno já tem em casa. Professores não têm limite.") {
+        StepperRow(
+            label = "Limite por aluno", days = limit.toLong(), min = 0, max = 20, onChange = { onLimit(it.toInt()) },
+            value = when (limit) { 0 -> "Sem limite"; 1 -> "1 livro"; else -> "$limit livros" }
+        )
+    }
+    }
 }
 
 @Composable
-private fun StepperRow(label: String, days: Long, onChange: (Long) -> Unit) {
+private fun StepperRow(
+    label: String, days: Long, onChange: (Long) -> Unit, min: Long = 1, max: Long = 90,
+    value: String = if (days == 1L) "1 dia" else "$days dias"
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -793,24 +827,24 @@ private fun StepperRow(label: String, days: Long, onChange: (Long) -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
             Text(
-                if (days == 1L) "1 dia" else "$days dias",
+                value,
                 style = MaterialTheme.typography.bodyMedium,
                 color = LibraryMuted
             )
         }
         IconButton(
-            onClick = { if (days > 1) onChange(days - 1) },
-            enabled = days > 1,
+            onClick = { if (days > min) onChange(days - 1) },
+            enabled = days > min,
             colors = IconButtonDefaults.iconButtonColors(containerColor = LibrarySurfaceAlt, contentColor = LibraryInk),
             modifier = Modifier.size(44.dp)
-        ) { Icon(Icons.Outlined.Remove, contentDescription = "Diminuir prazo de $label") }
+        ) { Icon(Icons.Outlined.Remove, contentDescription = "Diminuir: $label") }
         Spacer(Modifier.width(8.dp))
         IconButton(
-            onClick = { if (days < 90) onChange(days + 1) },
-            enabled = days < 90,
+            onClick = { if (days < max) onChange(days + 1) },
+            enabled = days < max,
             colors = IconButtonDefaults.iconButtonColors(containerColor = LibrarySurfaceAlt, contentColor = LibraryInk),
             modifier = Modifier.size(44.dp)
-        ) { Icon(Icons.Outlined.Add, contentDescription = "Aumentar prazo de $label") }
+        ) { Icon(Icons.Outlined.Add, contentDescription = "Aumentar: $label") }
     }
 }
 
@@ -845,6 +879,51 @@ private fun OrientationPage(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
+private fun AutoCopyGroup() {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(com.example.security.AutoCopy.isEnabled(context)) }
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    // Só na memória, entre digitar a senha e escolher a pasta.
+    var password by remember { mutableStateOf<String?>(null) }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val secret = password
+        password = null
+        if (uri != null && secret != null) {
+            busy = true
+            scope.launch {
+                val problem = com.example.security.AutoCopy.enable(context.applicationContext, uri, secret)
+                busy = false
+                enabled = problem == null
+                Toast.makeText(context, problem ?: "Pronto. A primeira cópia já foi salva.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    if (asking) NewPasswordDialog(onDismiss = { asking = false }, onConfirm = { asking = false; password = it; folder.launch(null) })
+    val last = com.example.security.AutoCopy.lastSuccess(context)
+    val problem = com.example.security.AutoCopy.lastProblem(context)
+    SettingsGroup(
+        title = "Toda semana",
+        footer = "Salva sozinho uma cópia com senha na pasta que você escolher e guarda as ${com.example.security.AutoCopy.KEEP} mais recentes. Uma pasta sincronizada com a nuvem protege também contra a perda do aparelho."
+    ) {
+        SettingsRow(
+            icon = Icons.Outlined.Lock,
+            title = if (enabled) "Desligar a cópia semanal" else "Ligar a cópia semanal",
+            subtitle = when {
+                !enabled -> null
+                problem != null -> "A última não foi salva: $problem"
+                last != null -> "Última: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ROOT).format(java.util.Date(last))
+                else -> null
+            },
+            showChevron = false,
+            trailing = if (busy) ({ EducLoading() }) else null,
+            onClick = if (busy) null else ({ if (enabled) { com.example.security.AutoCopy.disable(context); enabled = false } else asking = true })
+        )
+    }
+}
+
+@Composable
 private fun BackupPage(
     onSaveProtected: () -> Unit,
     onSave: () -> Unit,
@@ -871,6 +950,7 @@ private fun BackupPage(
                 modifier = Modifier.testTag("restore_backup_button")
             )
         }
+        AutoCopyGroup()
         SettingsGroup(
             title = "Sem senha",
             footer = "Quem tiver um destes arquivos lê nomes, turmas e telefones dos leitores. O EducLib do computador abre só o arquivo .json."

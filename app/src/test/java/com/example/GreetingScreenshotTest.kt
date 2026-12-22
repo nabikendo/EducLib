@@ -8,7 +8,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -89,6 +92,14 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
     @Test fun phone() {
         openApp()
         shot("acervo")
+        // Ao rolar, o título reaparece flutuando; tocar nele volta ao começo.
+        rule.onNodeWithTag("titulo_ao_rolar").assertDoesNotExist()
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(7)
+        rule.waitForIdle()
+        shot("rolado")
+        rule.onNodeWithTag("titulo_ao_rolar").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("titulo_ao_rolar").assertDoesNotExist()
         rule.onAllNodesWithText("Ajustes").onFirst().performClick()
         shot("ajustes")
         rule.onNodeWithText("Tema").performClick()

@@ -2,7 +2,7 @@
 
 O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
 
-Versões atuais: **Android 16.11.0** (`versionCode` 33) e **computador 1.4.0**.
+Versões atuais: **Android 17.0.0** (`versionCode` 34) e **computador 1.5.0**.
 
 ## Estrutura do repositório
 
@@ -30,6 +30,10 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Estantes em livro pop-up, com busca que mostra em que prateleira o livro está.
 - Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros com a câmera.
 - Teclado opcional em estilo de máquina de escrever, só dentro do app; as senhas usam sempre o do aparelho.
+- Relatórios por turma, livros mais lidos e quem mais leu; inventário por estante com leitor de código; virada de ano, que passa as turmas e apaga os dados de quem saiu.
+- Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.
+- Cópia semanal com senha numa pasta escolhida (Android). O computador também grava e abre a cópia `.educlib`.
+- No computador, os mesmos temas, modo escuro e busca de livros com capa do Android.
 - Lembretes locais de devolução, opcionais e configuráveis pela pessoa usuária.
 - Widget de tela inicial com contagens de devoluções atrasadas e próximas.
 - Interface em português brasileiro, com navegação lateral para tablets, Split View no acervo e transição compartilhada de capas; respeita o tamanho de fonte do sistema.
@@ -55,7 +59,7 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 **Instalação:** baixe os instaladores na release **EducLib Desktop** da página [Releases](https://github.com/nabikendo/EducLib/releases). Essa release é criada pelo workflow *Release Desktop* a partir de uma tag `desktop-vX.Y.Z`; se ainda não aparecer na página, o instalador não foi publicado e pode ser gerado conforme as instruções de desenvolvimento abaixo.
 
 - **Windows:** execute o `.msi` (ou o `.exe`). A instalação é só para o usuário atual e não pede senha de administrador.
-- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.4.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
+- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.5.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 
@@ -97,7 +101,7 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **16.11.0** (`versionCode` 33). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **17.0.0** (`versionCode` 34). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
 

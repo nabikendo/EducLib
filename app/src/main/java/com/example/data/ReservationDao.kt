@@ -34,4 +34,7 @@ interface ReservationDao {
 
     @Query("DELETE FROM reservations WHERE bookId = :bookId")
     suspend fun deleteReservationsForBook(bookId: Int)
+
+    @Query("UPDATE reservations SET borrowerName = :name WHERE borrowerId = :borrowerId")
+    suspend fun renameBorrower(borrowerId: Int, name: String)
 }

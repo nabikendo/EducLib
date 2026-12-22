@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.keyboard.KeyboardTheme
+import com.example.ui.theme.AppMode
+import com.example.ui.theme.AppStyle
+import com.example.ui.theme.EducAccent
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -26,6 +29,17 @@ class DesktopPreferences(private val dataDir: Path) {
     var keyboard: KeyboardTheme
         get() = keyboardState
         set(value) { store("teclado", value.name); keyboardState = value }
+
+    var reduceTransparency by flag("sem_transparencia")
+    var style by choice("estilo", AppStyle.VIDRO) { AppStyle.valueOf(it) }
+    var mode by choice("modo", AppMode.SISTEMA) { AppMode.valueOf(it) }
+    var accent by choice("cor", EducAccent.VERDE) { EducAccent.valueOf(it) }
+
+    private fun <T : Enum<T>> choice(key: String, default: T, parse: (String) -> T) = object : kotlin.properties.ReadWriteProperty<Any?, T> {
+        private var state by mutableStateOf(runCatching { parse(values.getProperty(key)) }.getOrDefault(default))
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: T) { store(key, value.name); state = value }
+    }
 
     private fun store(key: String, value: String) {
         values.setProperty(key, value)

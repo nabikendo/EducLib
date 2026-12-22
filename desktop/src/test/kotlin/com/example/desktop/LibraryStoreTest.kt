@@ -89,10 +89,28 @@ class LibraryStoreTest {
     }
 
     @Test
-    fun duplicateReaderNamesAreRejectedBecauseLoansLinkByName() {
+    fun sameNameIsAllowed_andNothingIsMixed() {
         val s = store()
-        s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1"))
-        assertFailsWith<StoreException> { s.saveBorrower(BorrowerEntity(name = "ana", type = "Aluno", identifier = "2")) }
+        val bookId = s.saveBook(book())
+        val first = s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", classRoom = "7º A"))
+        assertFailsWith<StoreException> { s.saveBorrower(BorrowerEntity(name = " ana ", type = "Aluno", identifier = "1", classRoom = "7º A")) }
+        val second = s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "2", classRoom = "7º A"))
+        s.lend(bookId, first)
+        now += 10 * DAY_MS
+        s.lend(bookId, second)
+        s.returnLoan(s.data.value.loans.first { it.borrowerId == first }.id)
+        assertNotNull(s.data.value.borrowers.first { it.id == first }.blockedUntil)
+        assertNull(s.data.value.borrowers.first { it.id == second }.blockedUntil)
+
+        // Renomear leva os empréstimos; excluir não entrega o histórico a quem vier depois.
+        s.saveBorrower(s.data.value.borrowers.first { it.id == second }.copy(name = "Ana Lima"))
+        assertEquals("Ana Lima", s.data.value.loans.first { it.borrowerId == second }.borrowerName)
+        assertFailsWith<StoreException> { s.deleteBorrower(second) }
+        s.returnLoan(s.data.value.loans.first { it.borrowerId == second }.id)
+        s.deleteBorrower(second)
+        val third = s.saveBorrower(BorrowerEntity(name = "Caio", type = "Aluno", identifier = "3"))
+        assertTrue(third > second)
+        assertEquals(s.data.value, store().data.value)
     }
 
     @Test
@@ -169,5 +187,36 @@ class LibraryStoreTest {
         s.returnAll(mine)
         assertEquals(1, s.data.value.loans.count { it.returnDate == null })
         assertEquals(s.data.value, store().data.value)
+    }
+
+    @Test
+    fun undoRestoresEverything_butNotOverNewerChanges() {
+        val s = store()
+        val a = s.saveBook(book()); val b = s.saveBook(book().copy(title = "Iracema"))
+        val ana = s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", classRoom = "8º A"))
+        s.lend(a, ana)
+        now += 20 * DAY_MS
+        val before = s.data.value
+        val step = s.undoable("devolvido") { s.returnLoan(before.loans.single().id) }!!
+        assertNotNull(s.data.value.borrowers.single().blockedUntil)
+        assertTrue(s.undo(step))
+        assertEquals(before, s.data.value)
+
+        val gone = s.undoable("excluído") { s.deleteBook(b) }!!
+        s.saveBook(book().copy(title = "Outro"))
+        assertEquals(false, s.undo(gone))
+        assertNull(s.undoable("nada") {})
+    }
+
+    @Test
+    fun limitSurvivesRestart_andStopsTheExtraBook() {
+        val s = store()
+        val a = s.saveBook(book()); val b = s.saveBook(book().copy(title = "Iracema"))
+        val ana = s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1"))
+        s.setLoanDays(7, 15, 1)
+        val again = store()
+        assertEquals(1, again.studentLimit)
+        again.lend(a, ana)
+        assertFailsWith<StoreException> { again.lend(b, ana) }
     }
 }

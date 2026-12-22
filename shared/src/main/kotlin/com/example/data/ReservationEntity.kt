@@ -13,7 +13,8 @@ data class ReservationEntity(
     val borrowerClass: String,
     val requestDate: Long = System.currentTimeMillis(),
     // Adicionado na versão 12 do banco. Backups antigos não têm o campo e voltam como WAITING.
-    @ColumnInfo(defaultValue = STATUS_WAITING) val status: String = STATUS_WAITING
+    @ColumnInfo(defaultValue = STATUS_WAITING) val status: String = STATUS_WAITING,
+    val borrowerId: Int? = null
 ) {
     companion object {
         const val STATUS_WAITING = "WAITING"

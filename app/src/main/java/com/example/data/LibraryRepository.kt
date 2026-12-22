@@ -28,12 +28,18 @@ class LibraryRepository(
         return borrowerDao.insertBorrower(borrower)
     }
 
-    suspend fun updateBorrower(borrower: BorrowerEntity) {
+    /** Mudar o nome no cadastro muda também nos empréstimos e reservas dele. */
+    suspend fun updateBorrower(borrower: BorrowerEntity) = database.withTransaction {
         borrowerDao.updateBorrower(borrower)
+        loanDao.renameBorrower(borrower.id, borrower.name)
+        reservationDao.renameBorrower(borrower.id, borrower.name)
     }
 
-    suspend fun deleteBorrower(borrower: BorrowerEntity) {
+    /** Devolve o motivo da recusa, ou null se excluiu. */
+    suspend fun deleteBorrower(borrower: BorrowerEntity): String? = database.withTransaction {
+        borrowerDeletionRefusal(borrower, loanDao.getActiveLoansSnapshot())?.let { return@withTransaction it }
         borrowerDao.deleteBorrower(borrower)
+        null
     }
 
     // --- Book Operations ---
@@ -83,8 +89,9 @@ class LibraryRepository(
         borrowerName: String,
         borrowerClass: String,
         quantity: Int = 1,
-        loanDate: Long = clock()
-    ): Boolean = createLoanOutcome(bookId, borrowerName, borrowerClass, quantity, loanDate) is LoanOutcome.Created
+        loanDate: Long = clock(),
+        borrowerId: Int? = null
+    ): Boolean = createLoanOutcome(bookId, borrowerName, borrowerClass, quantity, loanDate, borrowerId) is LoanOutcome.Created
 
     /**
      * Same as [createLoan], but tells the caller why a loan was refused so the UI can show a precise message.
@@ -94,13 +101,16 @@ class LibraryRepository(
         borrowerName: String,
         borrowerClass: String,
         quantity: Int = 1,
-        loanDate: Long = clock()
+        loanDate: Long = clock(),
+        borrowerId: Int? = null
     ): LoanOutcome = database.withTransaction {
         if (quantity <= 0) return@withTransaction LoanOutcome.Invalid
         val book = bookDao.getBookById(bookId) ?: return@withTransaction LoanOutcome.Invalid
         // Leitor com bloqueio ativo por atraso não pode pegar livro (mesma regra do desktop).
         val now = clock()
-        borrowerDao.getBorrowerByName(borrowerName)?.let { borrower ->
+        val everyone = borrowerDao.getAllBorrowersSnapshot()
+        val borrower = if (borrowerId != null) everyone.firstOrNull { it.id == borrowerId } else findBorrower(borrowerName, borrowerClass, everyone)
+        if (borrower != null) {
             if (borrower.isBlocked(now)) {
                 return@withTransaction LoanOutcome.BlockedByPenalty(borrower.blockedUntil ?: now)
             }
@@ -120,7 +130,8 @@ class LibraryRepository(
             borrowerClass = borrowerClass,
             loanDate = loanDate,
             dueDate = dueDate,
-            quantity = quantity
+            quantity = quantity,
+            borrowerId = borrower?.id
         )
 
         loanDao.insertLoan(loan)
@@ -139,7 +150,7 @@ class LibraryRepository(
         val now = clock()
         val borrower = borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.id == borrowerId }
         val books = items.mapNotNull { bookDao.getBookById(it.bookId) }
-        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now)?.let { return@withTransaction it }
+        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now, getStudentLimit())?.let { return@withTransaction it }
         borrower!!
         val borrowerClass = borrower.loanClassLabel()
         val dueDate = loanDueDate(borrowerClass, now, getStudentLoanDays(), getTeacherLoanDays())
@@ -148,7 +159,7 @@ class LibraryRepository(
             loanDao.insertLoan(
                 LoanEntity(
                     bookId = book.id, bookTitle = book.title, bookAuthor = book.author, borrowerName = borrower.name,
-                    borrowerClass = borrowerClass, loanDate = now, dueDate = dueDate, quantity = item.quantity
+                    borrowerClass = borrowerClass, loanDate = now, dueDate = dueDate, quantity = item.quantity, borrowerId = borrower.id
                 )
             )
             bookDao.updateBook(book.afterLoan(item.quantity, now))
@@ -182,7 +193,7 @@ class LibraryRepository(
         bookDao.getBookById(loan.bookId)?.let { bookDao.updateBook(it.afterReturn(outcome.returnedQuantity)) }
 
         // Apply block logic if late
-        val borrower = borrowerDao.getBorrowerByName(loan.borrowerName)
+        val borrower = loan.borrowerIn(borrowerDao.getAllBorrowersSnapshot())
         if (borrower != null) {
             penaltyBlockedUntil(loan, returnDate, borrower.blockedUntil, clock())?.let {
                 borrowerDao.updateBorrower(borrower.copy(blockedUntil = it))
@@ -220,79 +231,40 @@ class LibraryRepository(
         return true
     }
 
-    // --- Master Password / Login Operations ---
-    suspend fun getMasterPassword(): String? {
-        return configDao.getConfig("master_password")?.value
-    }
-
-    suspend fun setMasterPassword(password: String) {
-        configDao.insertConfig(ConfigEntity("master_password", PasswordHasher.hash(password)))
-    }
-
-    suspend fun hasMasterPassword(): Boolean = !getMasterPassword().isNullOrBlank()
-
-    suspend fun verifyMasterPassword(password: String): Boolean =
-        PasswordHasher.verify(password, getMasterPassword())
-
-    suspend fun getUserEmail(): String? {
-        return configDao.getConfig("user_email")?.value
-    }
-
-    suspend fun setUserEmail(email: String) {
-        configDao.insertConfig(ConfigEntity("user_email", email))
-    }
-
-    suspend fun getUserPassword(): String? {
-        return configDao.getConfig("user_password")?.value
-    }
-
-    suspend fun setUserPassword(password: String) {
-        configDao.insertConfig(ConfigEntity("user_password", PasswordHasher.hash(password)))
-    }
-
-    suspend fun hasUserPassword(): Boolean = !getUserPassword().isNullOrBlank()
-
-    suspend fun verifyUserPassword(password: String): Boolean =
-        PasswordHasher.verify(password, getUserPassword())
-
-    suspend fun getUserName(): String? {
-        return configDao.getConfig("user_name")?.value
-    }
-
-    suspend fun setUserName(name: String) {
-        configDao.insertConfig(ConfigEntity("user_name", name))
-    }
-
-    suspend fun getUserPhotoUrl(): String? {
-        return configDao.getConfig("user_photo_url")?.value
-    }
-
-    suspend fun setUserPhotoUrl(url: String) {
-        configDao.insertConfig(ConfigEntity("user_photo_url", url))
-    }
-
-    suspend fun getLoginMethod(): String? {
-        return configDao.getConfig("login_method")?.value
-    }
-
-    suspend fun setLoginMethod(method: String) {
-        configDao.insertConfig(ConfigEntity("login_method", method))
-    }
-
-    suspend fun getGoogleEmail(): String? {
-        return configDao.getConfig("google_email")?.value
-    }
-
-    suspend fun setGoogleEmail(email: String) {
-        configDao.insertConfig(ConfigEntity("google_email", email))
-    }
-
     suspend fun getStudentLoanDays(): Long {
         return configDao.getConfig("student_loan_days")?.value?.toLongOrNull() ?: 7L
     }
 
     suspend fun setStudentLoanDays(days: Long) {
         configDao.insertConfig(ConfigEntity("student_loan_days", days.toString()))
+    }
+
+    /** Quantos livros um aluno pode ter ao mesmo tempo. 0 é sem limite. */
+    suspend fun getStudentLimit(): Int = configDao.getConfig("student_loan_limit")?.value?.toIntOrNull() ?: 0
+
+    suspend fun setStudentLimit(limit: Int) = configDao.insertConfig(ConfigEntity("student_loan_limit", limit.toString()))
+
+    /** Volta a biblioteca ao estado anterior à ação. false se algo mudou depois; nesse caso não mexe em nada. */
+    suspend fun undo(step: com.example.tools.UndoStep): Boolean = database.withTransaction {
+        if (!step.stillApplies(createBackupSnapshot())) return@withTransaction false
+        step.books.run { remove.forEach { bookDao.deleteBook(it) }; put.forEach { bookDao.insertBook(it) } }
+        step.borrowers.run { remove.forEach { borrowerDao.deleteBorrower(it) }; put.forEach { borrowerDao.insertBorrower(it) } }
+        step.loans.run { remove.forEach { loanDao.deleteLoan(it) }; put.forEach { loanDao.insertLoan(it) } }
+        step.reservations.run { remove.forEach { reservationDao.deleteReservation(it) }; put.forEach { reservationDao.insertReservation(it) } }
+        true
+    }
+
+    /** Passa as turmas de ano e apaga quem saiu. Devolve o resultado, para as fotos deles também serem apagadas. */
+    suspend fun turnYear(moves: List<com.example.tools.ClassMove>): com.example.tools.NewYear = database.withTransaction {
+        val borrowers = borrowerDao.getAllBorrowersSnapshot()
+        val loans = loanDao.getAllLoansSnapshot()
+        val reservations = reservationDao.getAllReservationsSnapshot()
+        val year = com.example.tools.turnYear(moves, borrowers, loans, reservations)
+        year.left.forEach { borrowerDao.deleteBorrower(it) }
+        year.borrowers.filter { b -> borrowers.none { it == b } }.forEach { borrowerDao.updateBorrower(it) }
+        year.loans.filter { l -> loans.none { it == l } }.forEach { loanDao.updateLoan(it) }
+        reservations.filter { it !in year.reservations }.forEach { reservationDao.deleteReservation(it) }
+        year
     }
 
     suspend fun getTeacherLoanDays(): Long {
@@ -310,13 +282,14 @@ class LibraryRepository(
         return reservationDao.getReservationsForBook(bookId)
     }
 
-    suspend fun createReservation(bookId: Int, borrowerName: String, borrowerClass: String): Boolean {
+    suspend fun createReservation(bookId: Int, borrowerName: String, borrowerClass: String, borrowerId: Int? = null): Boolean {
         val book = bookDao.getBookById(bookId) ?: return false
         val reservation = ReservationEntity(
             bookId = bookId,
             bookTitle = book.title,
             borrowerName = borrowerName,
-            borrowerClass = borrowerClass
+            borrowerClass = borrowerClass,
+            borrowerId = borrowerId ?: findBorrower(borrowerName, borrowerClass, borrowerDao.getAllBorrowersSnapshot())?.id
         )
         reservationDao.insertReservation(reservation)
         return true
@@ -423,9 +396,10 @@ class LibraryRepository(
                     )
                 }
                 books.forEach { bookDao.insertBook(it.withKnownPosition(positionIds)) }
-                loans.forEach { loanDao.insertLoan(it) }
+                val readers = payload.borrowers.orEmpty()
+                linkLoans(loans, readers).forEach { loanDao.insertLoan(it) }
                 val bookIds = books.map { it.id }.toSet()
-                payload.reservations.orEmpty().filter { it.bookId in bookIds }.forEach { reservationDao.insertReservation(it) }
+                linkReservations(payload.reservations.orEmpty(), readers).filter { it.bookId in bookIds }.forEach { reservationDao.insertReservation(it) }
                 payload.weeklySuggestions.orEmpty().forEach { weeklySuggestionDao.insertSuggestion(it) }
             } else {
                 // Backups v1 só continham livros/empréstimos: preserva leitores,
@@ -434,7 +408,7 @@ class LibraryRepository(
                 bookDao.deleteAllBooks()
                 val positionIds = shelfDao.getAllPositions().map { it.id }.toSet()
                 books.forEach { bookDao.insertBook(it.withKnownPosition(positionIds)) }
-                loans.forEach { loanDao.insertLoan(it) }
+                linkLoans(loans, borrowerDao.getAllBorrowersSnapshot()).forEach { loanDao.insertLoan(it) }
             }
         }
     }

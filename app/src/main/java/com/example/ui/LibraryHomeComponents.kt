@@ -45,10 +45,11 @@ fun LibraryWelcomeHeader(
     }
     ScreenHeader(
         title = "Acervo",
-        subtitle = countLabel,
+        subtitle = if (isExpressive && !hasSearch) null else countLabel,
         modifier = modifier,
-        trailing = if (onAddBook != null || onOpenShelves != null) {
+        trailing = if (onAddBook != null || onOpenShelves != null || isExpressive) {
             {
+                if (isExpressive && !hasSearch) CollectionBadge(bookCount)
                 if (onOpenShelves != null) {
                     androidx.compose.material3.IconButton(
                         onClick = onOpenShelves,

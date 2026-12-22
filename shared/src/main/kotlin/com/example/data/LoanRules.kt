@@ -39,7 +39,7 @@ fun loanRefusal(book: BookEntity?, quantity: Int, borrower: BorrowerEntity?, act
     quantity <= 0 -> "A quantidade deve ser maior que zero."
     book.availableQuantity < quantity -> "Só há ${book.availableQuantity} exemplar(es) disponível(is) de “${book.title}”."
     borrower != null && borrower.isBlocked(now) -> "${borrower.name} está bloqueado(a) por atraso."
-    borrower != null && activeLoans.any { it.borrowerName == borrower.name && it.returnDate == null && now > it.dueDate } ->
+    borrower != null && activeLoans.any { it.isOf(borrower) && it.returnDate == null && now > it.dueDate } ->
         "${borrower.name} tem empréstimo atrasado. Registre a devolução antes de um novo empréstimo."
     else -> null
 }

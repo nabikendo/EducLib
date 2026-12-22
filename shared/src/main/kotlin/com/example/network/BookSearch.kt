@@ -321,3 +321,6 @@ fun genreFromSubjects(subjects: String): String? {
     val best = ranked.maxOf { it.second }
     return if (best == 0) null else ranked.first { it.second == best }.first
 }
+
+/** Pixel transparente, faixa de "imagem indisponível" e miniaturas não servem de capa. */
+fun looksLikeCover(width: Int, height: Int): Boolean = width >= 120 && height >= 160 && height.toFloat() / width in 1.05f..2.2f

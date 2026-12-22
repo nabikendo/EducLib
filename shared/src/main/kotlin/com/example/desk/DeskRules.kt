@@ -4,6 +4,7 @@ import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.Isbn
 import com.example.data.LoanEntity
+import com.example.data.isOf
 import com.example.data.loanRefusal
 import com.example.print.bookCode
 import com.example.print.borrowerCode
@@ -17,10 +18,15 @@ data class DeskItem(val bookId: Int, val quantity: Int = 1)
  * Por que este empréstimo não pode ser feito, ou null se pode. Confere todos os livros antes de gravar
  * qualquer um: ou saem todos, ou não sai nenhum.
  */
-fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<BookEntity>, loans: List<LoanEntity>, now: Long): String? {
+fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<BookEntity>, loans: List<LoanEntity>, now: Long, studentLimit: Int = 0): String? {
     if (borrower == null) return "Leitor não encontrado."
     if (items.isEmpty()) return "Escolha pelo menos um livro."
     if (items.distinctBy { it.bookId }.size != items.size) return "O mesmo livro aparece duas vezes."
+    if (studentLimit > 0 && borrower.type == "Aluno") {
+        val has = loans.filter { it.returnDate == null && it.isOf(borrower) }.sumOf { it.quantity }
+        if (has + items.sumOf { it.quantity } > studentLimit)
+            return "O limite é de $studentLimit ${if (studentLimit == 1) "livro" else "livros"} por aluno, e ${borrower.name} " + (if (has == 0) "ainda não tem nenhum." else "já está com $has.")
+    }
     return items.firstNotNullOfOrNull { item -> loanRefusal(books.firstOrNull { it.id == item.bookId }, item.quantity, borrower, loans, now) }
 }
 
@@ -93,11 +99,11 @@ internal fun matchRange(query: String, title: String): IntRange? {
 }
 
 fun readerOptions(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, now: Long): List<TokenOption> {
-    val late = loans.filter { it.returnDate == null && now > it.dueDate }.map { it.borrowerName }.toSet()
+    val late = loans.filter { it.returnDate == null && now > it.dueDate }
     return borrowers.sortedBy { it.name.normalizeForSearch() }.map { b ->
         TokenOption(
             b.id, b.name, "${b.type} · ${b.classRoom.ifBlank { b.identifier }.ifBlank { "sem turma" }}",
-            alert = when { b.blockedUntil != null && b.blockedUntil > now -> "Bloqueado"; b.name in late -> "Com atraso"; else -> null },
+            alert = when { b.blockedUntil != null && b.blockedUntil > now -> "Bloqueado"; late.any { it.isOf(b) } -> "Com atraso"; else -> null },
             keywords = b.identifier
         )
     }

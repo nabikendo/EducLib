@@ -14,7 +14,9 @@ data class LoanEntity(
     val loanDate: Long, // Start timestamp
     val dueDate: Long,  // Expected return timestamp (1 week/7 days after loanDate by default)
     val returnDate: Long? = null, // Actual return timestamp (null if still borrowed)
-    val quantity: Int = 1 // Borrowed book quantity
+    val quantity: Int = 1, // Borrowed book quantity
+    /** Cadastro de quem pegou. Nulo só em registros antigos que não deu para ligar com certeza. */
+    val borrowerId: Int? = null
 ) {
     fun calculatedIsOverdue(): Boolean {
         return returnDate == null && System.currentTimeMillis() > dueDate

@@ -10,18 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Os dois estilos do app: vidro (inspirado no Liquid Glass da Apple) e Material 3 Expressive. */
-enum class AppStyle(val label: String, val description: String) {
-    VIDRO("Liquid Glass", "Barras de vidro que curvam a luz e o que passa por baixo"),
-    EXPRESSIVE("Material 3 Expressive", "Cor em toda a tela, formas marcadas e movimento com mola")
-}
-
-enum class AppMode(val label: String) {
-    SISTEMA("Automático"),
-    CLARO("Claro"),
-    ESCURO("Escuro")
-}
-
 /**
  * Preferências de aparência, guardadas no aparelho. Mudar qualquer uma reaplica a paleta na hora.
  * O modo automático segue o Android: a tela é recriada quando o sistema muda entre claro e escuro.

@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 13, exportSchema = false)
+@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 14, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun loanDao(): LoanDao
@@ -167,6 +167,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Empréstimos e reservas passam a apontar para o cadastro do leitor, e não só para o nome. Liga pelo
+         * nome quando ele é único; com nomes repetidos, só se a turma desempatar. Na dúvida fica nulo.
+         */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val label = "CASE WHEN b.`type` = 'Aluno' THEN 'Aluno - ' || CASE WHEN TRIM(b.`classRoom`) = '' THEN b.`identifier` ELSE b.`classRoom` END " +
+                    "ELSE 'Prof - ' || CASE WHEN TRIM(b.`classRoom`) = '' THEN 'Sem Turma' ELSE b.`classRoom` END END"
+                for (table in listOf("loans", "reservations")) {
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `borrowerId` INTEGER DEFAULT NULL")
+                    val byName = "FROM `borrowers` b WHERE TRIM(b.`name`) = TRIM(`$table`.`borrowerName`) COLLATE NOCASE"
+                    for (from in listOf(byName, "$byName AND $label = `$table`.`borrowerClass`")) {
+                        db.execSQL("UPDATE `$table` SET `borrowerId` = (SELECT b.`id` $from) WHERE `borrowerId` IS NULL AND (SELECT COUNT(*) $from) = 1")
+                    }
+                }
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             val tempInstance = INSTANCE
             if (tempInstance != null) {
@@ -182,7 +200,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "school_library_db"
                     )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .build()
 
                     try {

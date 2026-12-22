@@ -19,9 +19,49 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     /** Filtros do Acervo. Ficam aqui para não se perderem ao editar um livro ou trocar de aba. */
     var catalogFilter by androidx.compose.runtime.mutableStateOf(com.example.data.CatalogFilter())
 
-
     private val _studentLoanDays = MutableStateFlow(7L)
     val studentLoanDays: StateFlow<Long> = _studentLoanDays.asStateFlow()
+    private val _studentLimit = MutableStateFlow(0)
+    val studentLimit: StateFlow<Int> = _studentLimit.asStateFlow()
+
+    /** A última ação que ainda pode ser desfeita, enquanto o aviso está na tela. */
+    private val _undo = MutableStateFlow<com.example.tools.UndoStep?>(null)
+    val undo: StateFlow<com.example.tools.UndoStep?> = _undo.asStateFlow()
+
+    fun dismissUndo(step: com.example.tools.UndoStep) { _undo.compareAndSet(step, null) }
+
+    fun undoLast(context: Context, onResult: (Boolean) -> Unit) {
+        val step = _undo.value ?: return
+        _undo.value = null
+        viewModelScope.launch {
+            val done = runCatching { repository.undo(step) }.getOrDefault(false)
+            onResult(done)
+            if (done) triggerAutoBackup(context)
+        }
+    }
+
+    /** Executa [action] e, se ela deu certo, oferece desfazer. */
+    private suspend fun <T> undoable(message: String, worked: (T) -> Boolean, action: suspend () -> T): T {
+        val before = repository.createBackupSnapshot()
+        val result = action()
+        if (worked(result)) _undo.value = com.example.tools.UndoStep(message, before, repository.createBackupSnapshot())
+        return result
+    }
+
+    fun setStudentLimit(limit: Int) {
+        viewModelScope.launch { repository.setStudentLimit(limit); _studentLimit.value = limit }
+    }
+
+    fun turnYear(context: Context, moves: List<com.example.tools.ClassMove>, onResult: (com.example.tools.NewYear?) -> Unit) {
+        viewModelScope.launch {
+            val year = runCatching { repository.turnYear(moves) }.getOrNull()
+            _undo.value = null
+            // A foto de quem saiu só existe na pasta do app; nada fora dela é apagado.
+            year?.left?.mapNotNull { it.photoUri }?.map { java.io.File(it) }?.filter { it.absolutePath.startsWith(context.filesDir.absolutePath) }?.forEach { it.delete() }
+            onResult(year)
+            if (year != null) triggerAutoBackup(context)
+        }
+    }
 
     private val _teacherLoanDays = MutableStateFlow(15L)
     val teacherLoanDays: StateFlow<Long> = _teacherLoanDays.asStateFlow()
@@ -119,6 +159,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     init {
         viewModelScope.launch {
             _studentLoanDays.value = repository.getStudentLoanDays()
+            _studentLimit.value = repository.getStudentLimit()
             _teacherLoanDays.value = repository.getTeacherLoanDays()
         }
         // Save automatic backup whenever books or loans change
@@ -194,52 +235,21 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun deleteBorrower(context: Context, borrower: BorrowerEntity) {
+    fun deleteBorrower(context: Context, borrower: BorrowerEntity, onResult: (String?) -> Unit = {}) {
         viewModelScope.launch {
-            repository.deleteBorrower(borrower)
-            triggerAutoBackup(context)
+            val refusal = undoable("Cadastro de ${borrower.name} excluído.", { r: String? -> r == null }) { repository.deleteBorrower(borrower) }
+            onResult(refusal)
+            if (refusal == null) triggerAutoBackup(context)
         }
     }
 
-    fun updateBorrowerPhone(context: Context, borrowerName: String, phoneStr: String) {
+    fun updateBorrowerPhone(context: Context, borrower: BorrowerEntity?, phoneStr: String) {
         viewModelScope.launch {
-            val borrower = allBorrowers.value.find { it.name.trim().equals(borrowerName.trim(), ignoreCase = true) }
             if (borrower != null) {
                 val updated = borrower.copy(phone = phoneStr)
                 repository.updateBorrower(updated)
                 triggerAutoBackup(context)
             }
-        }
-    }
-
-    // --- Weekly Suggestions Operations ---
-    fun addSuggestion(
-        context: Context,
-        bookId: Int,
-        bookTitle: String,
-        bookAuthor: String,
-        professorName: String,
-        classRoom: String,
-        recommendation: String
-    ) {
-        viewModelScope.launch {
-            val suggestion = WeeklySuggestionEntity(
-                bookId = bookId,
-                bookTitle = bookTitle,
-                bookAuthor = bookAuthor,
-                professorName = professorName,
-                classRoom = classRoom,
-                recommendation = recommendation
-            )
-            repository.insertSuggestion(suggestion)
-            triggerAutoBackup(context)
-        }
-    }
-
-    fun removeSuggestion(context: Context, suggestion: WeeklySuggestionEntity) {
-        viewModelScope.launch {
-            repository.deleteSuggestion(suggestion)
-            triggerAutoBackup(context)
         }
     }
 
@@ -333,7 +343,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun deleteBook(context: Context, book: BookEntity, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
-            val refusal = repository.deleteBook(book)
+            val refusal = undoable("“${book.title}” excluído.", { r: String? -> r == null }) { repository.deleteBook(book) }
             if (refusal != null) {
                 android.widget.Toast.makeText(context, refusal, android.widget.Toast.LENGTH_LONG).show()
             } else {
@@ -355,7 +365,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun returnAll(context: Context, loanIds: List<Int>, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val done = runCatching { repository.returnAll(loanIds) }.getOrDefault(false)
+            val done = runCatching { undoable(if (loanIds.size == 1) "Livro devolvido." else "${loanIds.size} livros devolvidos.", { r: Boolean -> r }) { repository.returnAll(loanIds) } }.getOrDefault(false)
             onResult(done)
             if (done) triggerAutoBackup(context)
         }
@@ -373,7 +383,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun returnBook(context: Context, loanId: Int, returnedQuantity: Int = -1, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val success = repository.returnLoan(loanId, returnedQuantity)
+            val success = undoable("Devolução registrada.", { r: Boolean -> r }) { repository.returnLoan(loanId, returnedQuantity) }
             onResult(success)
             if (success) {
                 triggerAutoBackup(context)
@@ -385,12 +395,11 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     fun createReservation(
         context: Context,
         bookId: Int,
-        borrowerName: String,
-        borrowerClass: String,
+        borrower: BorrowerEntity,
         onResult: (Boolean) -> Unit
     ) {
         viewModelScope.launch {
-            val success = repository.createReservation(bookId, borrowerName, borrowerClass)
+            val success = repository.createReservation(bookId, borrower.name, borrower.loanClassLabel(), borrower.id)
             onResult(success)
             if (success) {
                 triggerAutoBackup(context)
@@ -400,7 +409,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun deleteReservation(context: Context, reservationId: Int) {
         viewModelScope.launch {
-            repository.deleteReservationById(reservationId)
+            undoable("Reserva cancelada.", { _: Unit -> true }) { repository.deleteReservationById(reservationId) }
             triggerAutoBackup(context)
         }
     }
@@ -413,29 +422,23 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (Boolean) -> Unit) {
-        if (reservation.status == ReservationEntity.STATUS_REJECTED) {
-            onResult(false)
-            return
-        }
+    /** Transforma a reserva em empréstimo, com as mesmas regras do balcão. [onResult] recebe o motivo da recusa, ou null. */
+    fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            val success = repository.createLoan(
-                bookId = reservation.bookId,
-                borrowerName = reservation.borrowerName,
-                borrowerClass = reservation.borrowerClass,
-                quantity = 1
-            )
-            if (success) {
-                repository.deleteReservationById(reservation.id)
-                triggerAutoBackup(context)
+            val reader = reservation.borrowerIn(allBorrowers.value)
+            val refusal = when {
+                reservation.status == ReservationEntity.STATUS_REJECTED -> "Esta reserva foi rejeitada."
+                reader == null -> "Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor."
+                else -> runCatching { repository.lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
             }
-            onResult(success)
+            if (refusal == null) { repository.deleteReservationById(reservation.id); triggerAutoBackup(context) }
+            onResult(refusal)
         }
     }
 
     fun deleteLoan(context: Context, loan: LoanEntity) {
         viewModelScope.launch {
-            repository.deleteLoan(loan)
+            undoable("Registro apagado.", { _: Unit -> true }) { repository.deleteLoan(loan) }
             triggerAutoBackup(context)
         }
     }
@@ -668,24 +671,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     // --- JTA & ROOF Custom Integrations & Algorithms ---
 
-    fun updateBookJtaMetadata(book: BookEntity, category: String, tipoObra: String, publicoAlvo: String) {
-        viewModelScope.launch {
-            val updated = book.copy(
-                category = category,
-                tipoObra = tipoObra,
-                publicoAlvo = publicoAlvo
-            )
-            repository.updateBook(updated)
-        }
-    }
-
-    fun updateBookCustomJustification(book: BookEntity, text: String) {
-        viewModelScope.launch {
-            val updated = book.copy(textoJustificativa = text)
-            repository.updateBook(updated)
-        }
-    }
-
     fun associateBookToPosition(book: BookEntity, positionId: Int?) {
         viewModelScope.launch {
             val updated = book.copy(posicaoEstanteId = positionId)
@@ -745,20 +730,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun addPosition(shelfId: Int, coordinate: String, accessibilityLevel: Int) {
-        viewModelScope.launch {
-            if (coordinate.isNotBlank()) {
-                repository.insertPosition(
-                    ShelfPositionEntity(
-                        shelfId = shelfId,
-                        coordinate = coordinate,
-                        accessibilityLevel = accessibilityLevel
-                    )
-                )
-            }
-        }
-    }
-
     fun deletePosition(position: ShelfPositionEntity) {
         viewModelScope.launch {
             repository.deletePosition(position)
@@ -774,86 +745,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         val level: String // "Crítica", "Média", "Baixa" or "Normal"
     )
 
-    fun runJtaAnalysisForBooks(allBooksList: List<BookEntity>): List<JtaAnalysis> {
-        return allBooksList.map { book ->
-            val totalLoans = book.totalLoans
-            val lastLoan = book.lastLoanDate
-            
-            val daysSinceLastLoan = if (lastLoan != null) {
-                (System.currentTimeMillis() - lastLoan) / (1000L * 60 * 60 * 24)
-            } else {
-                365L // if never loaned, treat as 1 year
-            }
-            
-            // Criteria: Low circulation is defined as less than 3 loans or over 120 days since last borrow
-            val isLowCirculation = totalLoans < 3 || daysSinceLastLoan > 120
-            
-            if (!isLowCirculation) {
-                JtaAnalysis(
-                    book = book,
-                    classification = "Normal",
-                    justification = "O livro mantém fluxo saudável de circulação institucional. Mantém frequência de empréstimo satisfatória no acervo da biblioteca.",
-                    recommendation = "Manter monitoramento rotineiro regular.",
-                    level = "Normal"
-                )
-            } else {
-                val resolvedCategory = book.category.ifBlank { book.genre }
-                when {
-                    book.tipoObra.equals("Referência", ignoreCase = true) || 
-                    book.tipoObra.equals("Técnico", ignoreCase = true) || 
-                    book.genre.contains("Referência", ignoreCase = true) || 
-                    book.genre.contains("Bíblia", ignoreCase = true) || 
-                    book.genre.contains("Dicionário", ignoreCase = true) ||
-                    resolvedCategory.contains("Enciclopédia", ignoreCase = true) -> {
-                        JtaAnalysis(
-                            book = book,
-                            classification = "Baixa circulação estrutural",
-                            justification = "Obra técnica ou de consulta rápida direta no recinto da biblioteca. O perfil curricular determina baixa frequência de empréstimo externo (para domicílio), mas exibe alta relevância pedagógica estrutural interna na instituição de ensino ou acervo público. Justifica-se integralmente sua permanência física.",
-                            recommendation = "Manter no acervo permanente institucional. Estimular uso na própria sala de estudos através de dinâmicas didáticas coordenadas.",
-                            level = "Baixa"
-                        )
-                    }
-                    book.tipoObra.equals("Didático", ignoreCase = true) || 
-                    book.publicoAlvo.contains("Infantil", ignoreCase = true) ||
-                    book.publicoAlvo.contains("Juvenil", ignoreCase = true) -> {
-                        JtaAnalysis(
-                            book = book,
-                            classification = "Baixa circulação situacional",
-                            justification = "Material com perfil sazonal atrelado diretamente às dinâmicas letivas anuais. A circulação é altamente vinculada a bimestres escolares específicos, cronogramas de projetos escolares de leitura ou ementas específicas, registrando ociosidade temporária em certas épocas.",
-                            recommendation = "Manter no acervo como suporte estratégico de prontidão de conteúdo. Promover destaque focal no balcão de exibição no período letivo correspondente.",
-                            level = "Média"
-                        )
-                    }
-                    else -> {
-                        JtaAnalysis(
-                            book = book,
-                            classification = "Baixa circulação crítica",
-                            justification = "Tópico de ficção ou conteúdo geral ausente de saídas recentes por mais de $daysSinceLastLoan dias, acumulando pouca aderência de busca na estante física atual.",
-                            recommendation = "Reavaliar seu posicionamento físico utilizando a otimização ROOF, realizar exposições com curadoria de destaque temático quinzenal, ou em último caso encaminhar para triagem de descarte orientado.",
-                            level = "Alta"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // Index of Defensibility (IDA)
-    fun calculateAssetDefensibilityIndex(allBooksList: List<BookEntity>): Int {
-        val analysis = runJtaAnalysisForBooks(allBooksList)
-        val lowCirculationBooks = analysis.filter { it.classification != "Normal" }
-        if (lowCirculationBooks.isEmpty()) return 100
-        
-        // Defended means either 'estrutural' or 'situacional' (since they are justified inherently)
-        // or has a custom text justification entered by the librarian.
-        val defendedBooks = lowCirculationBooks.count { 
-            it.classification == "Baixa circulação estrutural" || 
-            it.classification == "Baixa circulação situacional" || 
-            it.book.textoJustificativa?.isNotBlank() == true 
-        }
-        return (defendedBooks * 100) / lowCirculationBooks.size
-    }
-
     // ROOF Optimization Suggestions Engine
     data class RoofSuggestion(
         val book: BookEntity,
@@ -861,141 +752,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         val recommendedPosition: ShelfPositionEntity,
         val reason: String
     )
-
-    fun optimizeShelvesROOF(
-        shelfBooks: List<BookEntity>,
-        shelfPositions: List<ShelfPositionEntity>
-    ): List<RoofSuggestion> {
-        if (shelfBooks.isEmpty() || shelfPositions.isEmpty()) return emptyList()
-
-        // 1. Sort books by frequency of use descending
-        val sortedBooks = shelfBooks.sortedByDescending { it.useFrequency }
-
-        // 2. Sort available positions by accessibility descending (Level 3 = High, 2 = Medium, 1 = Low)
-        val sortedPositions = shelfPositions.sortedByDescending { it.accessibilityLevel }
-
-        // 3. Map ideal pairings
-        val suggestions = mutableListOf<RoofSuggestion>()
-        sortedBooks.forEachIndexed { index, book ->
-            val idealPos = sortedPositions.getOrNull(index % sortedPositions.size) ?: return@forEachIndexed
-            val currentPos = shelfPositions.find { it.id == book.posicaoEstanteId }
-
-            if (currentPos == null || currentPos.id != idealPos.id) {
-                // There is room for improvement!
-                val reason = when {
-                    book.useFrequency > 3 && idealPos.accessibilityLevel == 3 -> {
-                        "Livro '${book.title}' altamente demandado (freq: ${book.useFrequency}). Recomendamos mover para a posição '${idealPos.coordinate}' (Zona dos Olhos - Alta Acessibilidade) para agilizar as retiradas diárias."
-                    }
-                    book.useFrequency == 0 && idealPos.accessibilityLevel == 1 -> {
-                        "Livro '${book.title}' sem saídas registradas. Deve ser remanejado para a posição '${idealPos.coordinate}' (Zona Térrea/Superior - Baixa Acessibilidade), liberando espaço estratégico central."
-                    }
-                    else -> {
-                        "Ajustar livro '${book.title}' para a posição ideal '${idealPos.coordinate}' alinhando sua circulação física real à acessibilidade da prateleira correspondente."
-                    }
-                }
-
-                suggestions.add(
-                    RoofSuggestion(
-                        book = book,
-                        currentPosition = currentPos,
-                        recommendedPosition = idealPos,
-                        reason = reason
-                    )
-                )
-            }
-        }
-
-        return suggestions
-    }
-
-    // Calculate shelf efficiency index
-    fun calculateShelfEfficiencyIndex(
-        shelfBooks: List<BookEntity>,
-        shelfPositions: List<ShelfPositionEntity>
-    ): Int {
-        val assignedBooks = shelfBooks.filter { it.posicaoEstanteId != null }
-        if (assignedBooks.isEmpty()) return 100
-
-        // Sort all possible shelf books by frequency to establish quartiles/tiers
-        val sortedByFreq = shelfBooks.sortedBy { it.useFrequency }
-        val totalCount = sortedByFreq.size
-
-        var totalScore = 0
-        var evaluatedCount = 0
-
-        assignedBooks.forEach { book ->
-            val position = shelfPositions.find { it.id == book.posicaoEstanteId } ?: return@forEach
-            val rankPos = sortedByFreq.indexOfFirst { it.id == book.id }
-            val percentile = if (totalCount > 1) rankPos.toFloat() / (totalCount - 1) else 1f
-
-            val expectedAcess = when {
-                percentile >= 0.7f -> 3 // Very busy -> high access
-                percentile >= 0.3f -> 2 // Mid busy -> medium access
-                else -> 1 // Low busy -> low access
-            }
-
-            // Delta difference
-            val delta = kotlin.math.abs(expectedAcess - position.accessibilityLevel)
-            val score = when (delta) {
-                0 -> 100
-                1 -> 70
-                else -> 30
-            }
-            totalScore += score
-            evaluatedCount++
-        }
-
-        if (evaluatedCount == 0) return 100
-        return totalScore / evaluatedCount
-    }
-
-    // Generate formal audit text
-    fun generateJtaAuditReport(analysisList: List<JtaAnalysis>): String {
-        val sb = java.lang.StringBuilder()
-        val format = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
-        val dateString = format.format(java.util.Date())
-
-        sb.append("========================================================================\n")
-        sb.append("       RELATÓRIO DE JUSTIFICATIVA TÉCNICA E AUDITORIA DO ACERVO JTA\n")
-        sb.append("   SISTEMA DE GESTÃO DE BIBLIOTECAS PÚBLICAS E ESCOLARES (OFFLINE)\n")
-        sb.append("   Gerado em: $dateString\n")
-        sb.append("========================================================================\n\n")
-
-        val lowCirc = analysisList.filter { it.classification != "Normal" }
-        sb.append("1. COMPOSIÇÃO DE DEFENSORIA DO ACERVO\n")
-        val defValue = if (lowCirc.isEmpty()) 100 else {
-            val defs = lowCirc.count { it.classification == "Baixa circulação estrutural" || it.classification == "Baixa circulação situacional" || it.book.textoJustificativa?.isNotBlank() == true }
-            (defs * 100) / lowCirc.size
-        }
-        sb.append("   - Índice de Defensabilidade do Acervo (IDA): $defValue%\n")
-        sb.append("   - Quantidade de livros mapeados com baixa circulação: ${lowCirc.size} de ${analysisList.size} livros totais\n\n")
-
-        sb.append("2. DETALHAMENTO DE OBRAS REGISTRADAS COMO BAIXA CIRCULAÇÃO:\n")
-        sb.append("------------------------------------------------------------------------\n")
-
-        lowCirc.forEachIndexed { i, entry ->
-            val book = entry.book
-            sb.append("${i + 1}. TÍTULO: ${book.title}\n")
-            sb.append("   AUTOR: ${book.author} | GÊNERO: ${book.genre}\n")
-            sb.append("   TIPO DE OBRA: ${book.tipoObra.uppercase()} | CATEGORIA: ${book.category.ifBlank { "Não Atribuída" }}\n")
-            sb.append("   PÚBLICO-ALVO: ${book.publicoAlvo}\n")
-            sb.append("   EMPRÉSTIMOS TOTAIS: ${book.totalLoans} | CLASSIFICAÇÃO: ${entry.classification.uppercase()}\n")
-            sb.append("   TID/GRAU CRITICIDADE: ${entry.level.uppercase()}\n")
-            sb.append("   JUSTIFICATIVA TÉCNICA AUTOMÁTICA OFICIAL JTA:\n")
-            sb.append("   \"${entry.justification}\"\n")
-            if (book.textoJustificativa?.isNotBlank() == true) {
-                sb.append("   ANOTAÇÕES COMPLEMENTARES DO BIBLIOTECÁRIO:\n")
-                sb.append("   \"${book.textoJustificativa}\"\n")
-            }
-            sb.append("   RECOMENDAÇÃO TÉCNICA DE MANUTENÇÃO:\n")
-            sb.append("   ${entry.recommendation}\n")
-            sb.append("------------------------------------------------------------------------\n\n")
-        }
-
-        sb.append("FIM DE RELATÓRIO OFICIAL DE AUDITORIA EXTERNA E LEI DO ACERVO\n")
-        sb.append("Assinatura do Bibliotecário Responsável: _______________________________\n")
-        return sb.toString()
-    }
 
     // Provider Factory for ViewModel
     class Factory(private val repository: LibraryRepository) : ViewModelProvider.Factory {

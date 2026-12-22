@@ -25,7 +25,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Cópia protegida (`.educlib`): o mesmo conteúdo do ZIP, trancado com senha (AES-256-GCM, chave por PBKDF2-HMAC-SHA256 com 210.000 iterações).
 - Bloqueio opcional do app com a digital, o rosto ou o PIN do Android.
 - Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
-- Apresentação em cartões na primeira abertura, para ligar lembretes, bloqueio, câmera ou, no computador, aviso de atrasos, cópia diária e busca de versões novas.
+- No Android, o app abre direto no acervo; lembretes e bloqueio são ligados em Ajustes, e a câmera só é pedida na hora de ler um código. No computador, a primeira abertura apresenta aviso de atrasos, cópia diária e busca de versões novas.
 - Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas).
 - Estantes em livro pop-up, com busca que mostra em que prateleira o livro está.
 - Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros com a câmera.

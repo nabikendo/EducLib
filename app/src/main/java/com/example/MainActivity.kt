@@ -48,7 +48,6 @@ class MainActivity : FragmentActivity() {
       com.example.ui.KeyboardSettings.load(this)
       com.example.security.AppLock.load(this)
       com.example.security.AppLock.protectWindow(this)
-      com.example.ui.Welcome.load(this)
       Thread { runCatching { com.example.data.SharedFiles.cleanUp(applicationContext) } }.start()
       setContent {
         LibraryApp(viewModel = viewModel)

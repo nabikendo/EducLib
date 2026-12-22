@@ -183,8 +183,8 @@ internal object AppUpdateChecker {
             "A atualização deve vir do GitHub por HTTPS."
         }
         val request = Request.Builder().url(release.apkDownloadUrl).get().build()
-        val destination = File(context.cacheDir, "educLib-update.apk")
-        val staging = File(context.cacheDir, "educLib-update.tmp")
+        val destination = com.example.data.SharedFiles.update(context)
+        val staging = File(destination.parentFile, "EducLib.tmp")
         try {
             client.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "Falha no download: HTTP ${response.code}" }

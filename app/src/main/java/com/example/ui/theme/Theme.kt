@@ -1,7 +1,6 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
@@ -25,25 +24,27 @@ import androidx.compose.ui.unit.sp
 private fun educColorScheme(p: EducPalette) = if (p.isDark) darkColorScheme(
     primary = p.accent, onPrimary = p.onAccent,
     primaryContainer = p.accentSoft, onPrimaryContainer = p.accentDeep,
-    secondary = p.terracotta, onSecondary = p.onAccent,
+    secondary = p.accent, onSecondary = p.onAccent,
+    tertiary = p.terracotta, onTertiary = p.paper, tertiaryContainer = p.apricot, onTertiaryContainer = p.ink,
     secondaryContainer = p.accentSoftStrong, onSecondaryContainer = p.accentDeep,
     background = p.paper, onBackground = p.ink,
     surface = p.surface, onSurface = p.ink,
     surfaceVariant = p.surfaceAlt, onSurfaceVariant = p.muted,
     surfaceContainerLowest = p.paper, surfaceContainerLow = p.surface, surfaceContainer = p.surface,
-    surfaceContainerHigh = p.surfaceAlt, surfaceContainerHighest = p.surfaceAlt,
+    surfaceContainerHigh = p.surface, surfaceContainerHighest = p.surfaceAlt,
     outline = p.controlOutline, outlineVariant = p.outline,
     error = p.dangerText, onError = p.paper, errorContainer = p.dangerBg, onErrorContainer = p.dangerText
 ) else lightColorScheme(
     primary = p.accent, onPrimary = p.onAccent,
     primaryContainer = p.accentSoft, onPrimaryContainer = p.accentDeep,
-    secondary = p.terracotta, onSecondary = Color.White,
+    secondary = p.accent, onSecondary = p.onAccent,
+    tertiary = p.terracotta, onTertiary = Color.White, tertiaryContainer = p.apricot, onTertiaryContainer = p.ink,
     secondaryContainer = p.accentSoftStrong, onSecondaryContainer = p.accentDeep,
     background = p.paper, onBackground = p.ink,
     surface = p.surface, onSurface = p.ink,
     surfaceVariant = p.surfaceAlt, onSurfaceVariant = p.muted,
     surfaceContainerLowest = p.surface, surfaceContainerLow = p.surface, surfaceContainer = p.paper,
-    surfaceContainerHigh = p.surfaceAlt, surfaceContainerHighest = p.surfaceAlt,
+    surfaceContainerHigh = p.surface, surfaceContainerHighest = p.surfaceAlt,
     outline = p.controlOutline, outlineVariant = p.outline,
     error = p.dangerText, onError = Color.White, errorContainer = p.dangerBg, onErrorContainer = p.dangerText
 )
@@ -90,8 +91,8 @@ private val AppleShapes = Shapes(
 
 // Material 3 Expressive: títulos mais pesados e cantos maiores.
 private val ExpressiveTypography = SchoolLibraryTypography.copy(
-    headlineLarge = appleStyle(32, 38, FontWeight.ExtraBold, 0.0),
-    headlineMedium = appleStyle(26, 32, FontWeight.ExtraBold, 0.0),
+    headlineLarge = appleStyle(36, 42, FontWeight.ExtraBold, -0.4),
+    headlineMedium = appleStyle(28, 34, FontWeight.ExtraBold, -0.2),
     headlineSmall = appleStyle(22, 28, FontWeight.Bold, 0.0),
     titleLarge = appleStyle(20, 26, FontWeight.Bold, 0.0),
     titleMedium = appleStyle(17, 23, FontWeight.Bold, 0.0),
@@ -126,20 +127,14 @@ fun MyApplicationTheme(
         }
     }
 
-    if (Appearance.style == AppStyle.EXPRESSIVE) {
-        MaterialExpressiveTheme(
-            colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
-            shapes = ExpressiveShapes,
-            typography = ExpressiveTypography,
-            content = content
-        )
-    } else {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = SchoolLibraryTypography,
-            shapes = AppleShapes,
-            content = content
-        )
-    }
+    // Uma chamada só para os dois estilos: com um if em volta, trocar de estilo recriaria o app inteiro
+    // e a pessoa perderia a tela em que estava.
+    val expressive = Appearance.style == AppStyle.EXPRESSIVE
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        motionScheme = if (expressive) MotionScheme.expressive() else MotionScheme.standard(),
+        shapes = if (expressive) ExpressiveShapes else AppleShapes,
+        typography = if (expressive) ExpressiveTypography else SchoolLibraryTypography,
+        content = content
+    )
 }

@@ -89,71 +89,6 @@ import com.example.ui.theme.LibrarySage
 import com.example.ui.theme.LibrarySurface
 import com.example.ui.theme.LibrarySurfaceAlt
 
-// ---------------------------------------------------------------------------------------------
-// Liquid Glass
-//
-// O HIG separa duas camadas: o conteúdo (listas, capas, texto) e a camada funcional que flutua
-// sobre ele (barra de abas, barra lateral, ações). O vidro só existe na camada funcional
-// (liquid-glass.md › The two layers). Aqui o conteúdo é marcado com glassSource() e cada peça
-// flutuante usa glass(), que desenha uma cópia desfocada do conteúdo que passa por baixo dela.
-//
-// O desfoque de fundo usa RenderEffect, disponível a partir do Android 12 (API 31). Antes disso,
-// e quando o aparelho está no modo de economia de bateria, o vidro vira uma superfície quase
-// opaca: a mesma hierarquia, sem transparência.
-// ---------------------------------------------------------------------------------------------
-
-@Stable
-class GlassState internal constructor(internal val sourceLayer: GraphicsLayer) {
-    internal var sourceOrigin by mutableStateOf(Offset.Zero)
-}
-
-@Composable
-fun rememberGlassState(): GlassState {
-    val layer = rememberGraphicsLayer()
-    return remember(layer) { GlassState(layer) }
-}
-
-/** Marca a camada de conteúdo que aparece (desfocada) por baixo do vidro. */
-fun Modifier.glassSource(state: GlassState): Modifier = this
-    .onGloballyPositioned { state.sourceOrigin = it.positionInWindow() }
-    .drawWithContent {
-        state.sourceLayer.record { this@drawWithContent.drawContent() }
-        drawLayer(state.sourceLayer)
-    }
-
-object GlassDefaults {
-    /** Preenchimento do vidro "regular": deixa o conteúdo aparecer sem perder o contraste do texto. */
-    val Fill: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color(0xFF26251F).copy(alpha = 0.55f)
-        else Color(0xFFFFFFFF).copy(alpha = 0.52f)
-    val FillOpaque: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color(0xFF22211D).copy(alpha = 0.97f)
-        else Color(0xFFFBFAF7).copy(alpha = 0.96f)
-    val Highlight: Color get() = if (com.example.ui.theme.EducColors.current.isDark) Color.White.copy(alpha = 0.22f)
-        else Color.White.copy(alpha = 0.95f)
-    val Blur = 30.dp
-}
-
-/**
- * Fundo do estilo vidro: papel com duas ou três luzes suaves e dessaturadas, na cor de destaque.
- * É o que dá ao vidro algo para desfocar: sobre um fundo liso, o vidro some.
- */
-fun Modifier.glassAmbience(): Modifier = this.drawBehind {
-    val p = com.example.ui.theme.EducColors.current
-    drawRect(p.paper)
-    val w = size.width; val h = size.height; val r = maxOf(w, h)
-    drawCircle(
-        Brush.radialGradient(listOf(p.glowA.copy(alpha = 0.85f), Color.Transparent), center = Offset(w * 0.08f, h * 0.05f), radius = r * 0.55f),
-        radius = r * 0.55f, center = Offset(w * 0.08f, h * 0.05f)
-    )
-    drawCircle(
-        Brush.radialGradient(listOf(p.glowB.copy(alpha = 0.75f), Color.Transparent), center = Offset(w * 0.95f, h * 0.92f), radius = r * 0.5f),
-        radius = r * 0.5f, center = Offset(w * 0.95f, h * 0.92f)
-    )
-    drawCircle(
-        Brush.radialGradient(listOf(p.accentSoft.copy(alpha = 0.6f), Color.Transparent), center = Offset(w * 0.72f, h * 0.18f), radius = r * 0.3f),
-        radius = r * 0.3f, center = Offset(w * 0.72f, h * 0.18f)
-    )
-}
-
 /** Formas que mudam com o estilo: no Expressive, botões em pílula e cartões mais arredondados. */
 object EducShapes {
     private val expressive get() = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
@@ -162,60 +97,17 @@ object EducShapes {
     val group: androidx.compose.ui.graphics.Shape get() = if (expressive) RoundedCornerShape(24.dp) else RoundedCornerShape(16.dp)
 }
 
-/** Cor dos cartões: no estilo vidro, levemente translúcida sobre o fundo de luz; no Expressive, opaca. */
-val LibraryCardSurface: Color get() {
-    val p = com.example.ui.theme.EducColors.current
-    return if (com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.VIDRO)
-        p.surface.copy(alpha = if (p.isDark) 0.72f else 0.78f)
-    else p.surface
-}
+/** Cartões são conteúdo, e conteúdo é opaco nos dois estilos: o vidro fica só nas barras. */
+val LibraryCardSurface: Color get() = LibrarySurface
 
-/**
- * Vidro regular para uma peça da camada funcional. Texto e ícones sobre ele ficam em tinta
- * (monocromáticos), e a cor de destaque só aparece no item selecionado.
- */
+internal val isExpressive: Boolean get() = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
+
+/** Espera curta: no Expressive, a forma que se transforma; no Liquid Glass, o anel fino. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Modifier.glass(
-    state: GlassState,
-    shape: Shape,
-    blur: Dp = GlassDefaults.Blur
-): Modifier {
-    val blurLayer = rememberGraphicsLayer()
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val blurPx = with(LocalDensity.current) { blur.toPx() }
-    val hairline = with(LocalDensity.current) { 1.dp.toPx() }
-    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    return this
-        .onGloballyPositioned { origin = it.positionInWindow() }
-        .drawWithContent {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val path = Path().apply {
-                when (outline) {
-                    is Outline.Rectangle -> addRect(outline.rect)
-                    is Outline.Rounded -> addRoundRect(outline.roundRect)
-                    is Outline.Generic -> addPath(outline.path)
-                }
-            }
-            if (canBlur) {
-                blurLayer.renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
-                // Satura um pouco o que passa por baixo, como o material da Apple faz.
-                blurLayer.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) })
-                blurLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
-                    val shift = origin - state.sourceOrigin
-                    translate(-shift.x, -shift.y) { drawLayer(state.sourceLayer) }
-                }
-                clipPath(path) { drawLayer(blurLayer) }
-            }
-            drawPath(path, if (canBlur) GlassDefaults.Fill else GlassDefaults.FillOpaque)
-            // Borda de luz: mais clara no alto, quase some embaixo.
-            drawPath(
-                path,
-                Brush.verticalGradient(listOf(GlassDefaults.Highlight, GlassDefaults.Highlight.copy(alpha = 0.15f))),
-                style = Stroke(width = hairline)
-            )
-            drawPath(path, Color(0x1A1B1B19), style = Stroke(width = hairline * 0.5f))
-            drawContent()
-        }
+fun EducLoading(modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    if (isExpressive) androidx.compose.material3.LoadingIndicator(modifier = modifier.size(size * 1.4f))
+    else androidx.compose.material3.CircularProgressIndicator(modifier = modifier.size(size), strokeWidth = 2.dp)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -286,8 +178,8 @@ fun EducSearchField(
         textStyle = MaterialTheme.typography.bodyLarge,
         shape = EducShapes.control,
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = LibrarySurface,
-            unfocusedContainerColor = LibrarySurfaceAlt.copy(alpha = 0.65f),
+            focusedContainerColor = LibrarySurfaceAlt,
+            unfocusedContainerColor = LibrarySurfaceAlt,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             disabledIndicatorColor = Color.Transparent,
@@ -309,11 +201,13 @@ fun EducFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // No Expressive a pílula selecionada muda de forma e ganha a cor cheia; no outro estilo, só o fundo.
+    val corner by androidx.compose.animation.core.animateIntAsState(if (isExpressive && !selected) 28 else 50, label = "forma do filtro")
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) LibrarySage else LibrarySurfaceAlt.copy(alpha = 0.65f),
-        contentColor = if (selected) LibraryForestDeep else LibraryMuted,
+        shape = RoundedCornerShape(percent = corner),
+        color = if (!selected) LibrarySurfaceAlt else if (isExpressive) LibraryForest else LibrarySage,
+        contentColor = if (!selected) LibraryMuted else if (isExpressive) com.example.ui.theme.LibraryOnAccent else LibraryForestDeep,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .semantics { role = Role.Tab; this.selected = selected }
@@ -436,13 +330,16 @@ fun SettingsGroup(
     }
 }
 
+/** No Expressive as linhas são peças separadas por um vão na cor do fundo; no outro, um fio recuado. */
+@Composable
+fun GroupDivider(inset: Dp = 16.dp) {
+    if (isExpressive) HorizontalDivider(thickness = 3.dp, color = com.example.ui.theme.LibraryPaper)
+    else HorizontalDivider(modifier = Modifier.padding(start = inset), thickness = 0.5.dp, color = LibraryOutline)
+}
+
 @Composable
 fun SettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 60.dp),
-        thickness = 0.5.dp,
-        color = LibraryOutline
-    )
+    GroupDivider(inset = 60.dp)
 }
 
 /**
@@ -470,10 +367,16 @@ fun SettingsRow(
         .padding(horizontal = 16.dp, vertical = 10.dp)
     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(LibrarySage),
+            modifier = Modifier.size(if (isExpressive) 40.dp else 30.dp)
+                .clip(if (isExpressive) CircleShape else RoundedCornerShape(8.dp))
+                .background(if (isExpressive) com.example.ui.theme.LibrarySageStrong else LibraryForest),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = LibraryForest, modifier = Modifier.size(19.dp))
+            Icon(
+                icon, contentDescription = null,
+                tint = if (isExpressive) LibraryForestDeep else com.example.ui.theme.LibraryOnAccent,
+                modifier = Modifier.size(if (isExpressive) 21.dp else 18.dp)
+            )
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {

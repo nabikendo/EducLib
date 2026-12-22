@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ficha de catálogo, com a linha vermelha e o furo da haste. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFDF7" android:pathData="M29,33h50a4,4 0 0 1 4,4v34a4,4 0 0 1 -4,4h-50a4,4 0 0 1 -4,-4v-34a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="#FFC8452D" android:pathData="M25,43.5h58v1.8h-58z" />
+    <path android:fillColor="#FFC8452D" android:pathData="M37,33h1.6v42h-1.6z" />
+    <path android:fillColor="#FF6B6455" android:pathData="M43,49h30v3h-30z" />
+    <path android:fillColor="#FFB3AB98" android:pathData="M43,56h21v3h-21z" />
+    <path android:fillColor="#FFD6C090" android:pathData="M54,64a3.6,3.6 0 1 0 0.01,0z" />
+</vector>

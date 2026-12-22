@@ -289,7 +289,7 @@ object PdfPrintHelper {
 
         pdfDocument.finishPage(page)
         
-        val file = File(context.cacheDir, "comprovante_emprestimo_${loan.id}.pdf")
+        val file = com.example.data.SharedFiles.file(context, "comprovante_emprestimo_${loan.id}.pdf")
         return try {
             val out = FileOutputStream(file)
             pdfDocument.writeTo(out)

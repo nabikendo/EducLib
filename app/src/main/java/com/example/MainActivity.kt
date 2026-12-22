@@ -45,6 +45,9 @@ class MainActivity : FragmentActivity() {
         )
       )
       com.example.ui.theme.Appearance.load(this)
+      com.example.security.AppLock.load(this)
+      com.example.security.AppLock.protectWindow(this)
+      Thread { runCatching { com.example.data.SharedFiles.cleanUp(applicationContext) } }.start()
       setContent {
         LibraryApp(viewModel = viewModel)
       }
@@ -114,5 +117,18 @@ class MainActivity : FragmentActivity() {
         }
       }
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    com.example.security.AppLock.onForeground()
+  }
+
+  override fun onStop() {
+    if (!isChangingConfigurations) {
+      com.example.security.AppLock.onBackground()
+      com.example.ui.AppIconChoices.aplicarPendente(this)
+    }
+    super.onStop()
   }
 }

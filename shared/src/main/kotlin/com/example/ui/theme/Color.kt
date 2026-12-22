@@ -7,21 +7,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
- * Paleta "papel e tinta" do EducLib, agora com modo claro e escuro e cinco cores de destaque.
+ * Paleta do EducLib: dois estilos, cinco cores de destaque, claro e escuro.
  *
- * As telas continuam usando os mesmos nomes (LibraryForest, LibrarySurface…), mas cada nome lê a
- * paleta atual em [EducColors.current]. Como é um estado do Compose, trocar a cor ou o modo
- * redesenha o app na hora, sem reiniciar.
+ * As telas usam sempre os mesmos nomes (LibraryForest, LibrarySurface…), e cada nome lê a paleta
+ * atual em [EducColors.current]. Como é um estado do Compose, trocar a cor ou o modo redesenha o
+ * app na hora, sem reiniciar.
  *
- * Contrastes medidos (texto sobre o fundo de cada modo): todos os destaques passam de 5:1 no claro
- * e de 8:1 no escuro; texto secundário 5,3:1 (claro) e 7,6:1 (escuro).
+ * - Vidro: cinzas neutros. A cor vem das capas e do destaque, e o vidro das barras reflete isso.
+ * - Expressive: tudo deriva do matiz do destaque, inclusive o fundo, como no Material 3.
+ *
+ * O contraste de todas as combinações é medido em PaletteContrastTest.
  */
-enum class EducAccent(val label: String) {
-    VERDE("Verde"),
-    AZUL("Azul"),
-    TERRACOTA("Terracota"),
-    AMEIXA("Ameixa"),
-    GRAFITE("Grafite")
+enum class EducAccent(val label: String, internal val hue: Double, internal val chroma: Double) {
+    VERDE("Verde", 160.0, 1.0),
+    AZUL("Azul", 256.0, 1.0),
+    TERRACOTA("Terracota", 38.0, 1.0),
+    AMEIXA("Ameixa", 318.0, 1.0),
+    GRAFITE("Grafite", 260.0, 0.15)
 }
 
 @Immutable
@@ -46,10 +48,7 @@ data class EducPalette(
     val warnText: Color,
     val warnBg: Color,
     val dangerText: Color,
-    val dangerBg: Color,
-    /** Luzes suaves do fundo no estilo vidro: é o que aparece desfocado atrás das barras. */
-    val glowA: Color,
-    val glowB: Color
+    val dangerBg: Color
 )
 
 object EducColors {
@@ -57,64 +56,82 @@ object EducColors {
 
     private data class Tones(
         val light: Color, val lightDeep: Color, val lightSoft: Color, val lightSoftStrong: Color,
-        val dark: Color, val darkOn: Color, val darkDeep: Color, val darkSoft: Color, val darkSoftStrong: Color,
-        val glowLight: Color, val glowDark: Color
+        val dark: Color, val darkOn: Color, val darkDeep: Color, val darkSoft: Color, val darkSoftStrong: Color
     )
 
     private fun tones(accent: EducAccent): Tones = when (accent) {
         EducAccent.VERDE -> Tones(
             Color(0xFF1F6B4C), Color(0xFF14472F), Color(0xFFE2EDE6), Color(0xFFCADFD2),
-            Color(0xFF7CCBA3), Color(0xFF0B2A1D), Color(0xFFBFE8D2), Color(0xFF1E3329), Color(0xFF27443A),
-            Color(0xFFB9D9C4), Color(0xFF1F4A37)
+            Color(0xFF7CCBA3), Color(0xFF0B2A1D), Color(0xFFBFE8D2), Color(0xFF1E3329), Color(0xFF27443A)
         )
         EducAccent.AZUL -> Tones(
             Color(0xFF1D5FA8), Color(0xFF103D70), Color(0xFFE1EAF6), Color(0xFFC9DAF0),
-            Color(0xFF8DB8F0), Color(0xFF0B2344), Color(0xFFCFE0F7), Color(0xFF1B2738), Color(0xFF24344B),
-            Color(0xFFBCD2EE), Color(0xFF1E3A5E)
+            Color(0xFF8DB8F0), Color(0xFF0B2344), Color(0xFFCFE0F7), Color(0xFF1B2738), Color(0xFF24344B)
         )
         EducAccent.TERRACOTA -> Tones(
             Color(0xFFA8462A), Color(0xFF6E2A16), Color(0xFFF6E4DC), Color(0xFFEDCDBF),
-            Color(0xFFF0A285), Color(0xFF3D1608), Color(0xFFF8D3C4), Color(0xFF3A2520), Color(0xFF4A2E26),
-            Color(0xFFF1CDBE), Color(0xFF5A2E20)
+            Color(0xFFF0A285), Color(0xFF3D1608), Color(0xFFF8D3C4), Color(0xFF3A2520), Color(0xFF4A2E26)
         )
         EducAccent.AMEIXA -> Tones(
             Color(0xFF6A3F86), Color(0xFF452657), Color(0xFFECE3F2), Color(0xFFDCCBE7),
-            Color(0xFFC9A6E3), Color(0xFF2B1438), Color(0xFFE8D8F3), Color(0xFF2E2436), Color(0xFF3C2F47),
-            Color(0xFFDCC8EA), Color(0xFF3F2A52)
+            Color(0xFFC9A6E3), Color(0xFF2B1438), Color(0xFFE8D8F3), Color(0xFF2E2436), Color(0xFF3C2F47)
         )
         EducAccent.GRAFITE -> Tones(
             Color(0xFF3D4450), Color(0xFF23272E), Color(0xFFE6E7EA), Color(0xFFD3D5DA),
-            Color(0xFFB8C0CC), Color(0xFF1A1D22), Color(0xFFDDE2EA), Color(0xFF2A2D33), Color(0xFF363A41),
-            Color(0xFFD5D8DE), Color(0xFF30343C)
+            Color(0xFFB8C0CC), Color(0xFF1A1D22), Color(0xFFDDE2EA), Color(0xFF2A2D33), Color(0xFF363A41)
         )
     }
 
-    fun palette(accent: EducAccent, dark: Boolean): EducPalette {
+    fun palette(accent: EducAccent, dark: Boolean, expressive: Boolean = false): EducPalette =
+        if (expressive) expressivePalette(accent, dark) else glassPalette(accent, dark)
+
+    private fun glassPalette(accent: EducAccent, dark: Boolean): EducPalette {
         val t = tones(accent)
         return if (!dark) EducPalette(
             isDark = false,
             accent = t.light, onAccent = Color.White, accentDeep = t.lightDeep,
             accentSoft = t.lightSoft, accentSoftStrong = t.lightSoftStrong,
-            paper = Color(0xFFF4F2EC), surface = Color(0xFFFFFFFF), surfaceAlt = Color(0xFFE8E5DD),
-            ink = Color(0xFF1B1B19), muted = Color(0xFF66645E),
-            outline = Color(0xFFDAD7CD), controlOutline = Color(0xFF8A877E),
+            paper = Color(0xFFF1F2F4), surface = Color(0xFFFFFFFF), surfaceAlt = Color(0xFFE4E6E9),
+            ink = Color(0xFF17191C), muted = Color(0xFF565B62),
+            outline = Color(0xFFD5D8DC), controlOutline = Color(0xFF7F858D),
             terracotta = Color(0xFFB4532A), apricot = Color(0xFFF6E6DC),
-            okText = Color(0xFF1F7A36), okBg = Color(0xFFE4F4E8),
-            warnText = Color(0xFF8A4B00), warnBg = Color(0xFFFFF4DB),
-            dangerText = Color(0xFFB00020), dangerBg = Color(0xFFFBE9EC),
-            glowA = t.glowLight, glowB = Color(0xFFF1DFCB)
+            okText = Color(0xFF1B7032), okBg = Color(0xFFE0F3E5),
+            warnText = Color(0xFF8A4B00), warnBg = Color(0xFFFFF1D2),
+            dangerText = Color(0xFFB00020), dangerBg = Color(0xFFFBE7EA)
         ) else EducPalette(
             isDark = true,
             accent = t.dark, onAccent = t.darkOn, accentDeep = t.darkDeep,
             accentSoft = t.darkSoft, accentSoftStrong = t.darkSoftStrong,
-            paper = Color(0xFF141412), surface = Color(0xFF1F1F1C), surfaceAlt = Color(0xFF2B2A26),
-            ink = Color(0xFFECEAE4), muted = Color(0xFFA9A69E),
-            outline = Color(0xFF3A3934), controlOutline = Color(0xFF7D7A72),
+            paper = Color(0xFF0E0F11), surface = Color(0xFF1B1D20), surfaceAlt = Color(0xFF292C30),
+            ink = Color(0xFFECEDEF), muted = Color(0xFFA6ABB2),
+            outline = Color(0xFF34373C), controlOutline = Color(0xFF7C8189),
             terracotta = Color(0xFFF0A285), apricot = Color(0xFF3A2520),
             okText = Color(0xFF86D69A), okBg = Color(0xFF1A3322),
             warnText = Color(0xFFF2C27A), warnBg = Color(0xFF3A2C14),
-            dangerText = Color(0xFFFF8F8F), dangerBg = Color(0xFF3D1C1F),
-            glowA = t.glowDark, glowB = Color(0xFF3A2A1E)
+            dangerText = Color(0xFFFF9C9C), dangerBg = Color(0xFF3D1C1F)
+        )
+    }
+
+    private fun expressivePalette(accent: EducAccent, dark: Boolean): EducPalette {
+        val base = glassPalette(accent, dark)
+        val h = accent.hue
+        fun tone(l: Double, c: Double, hue: Double = h) = oklch(l, c * accent.chroma, hue)
+        // A terceira cor fica a 70 graus do destaque: aparentada, mas claramente outra.
+        val third = (h + 70) % 360
+        return if (!dark) base.copy(
+            accent = tone(0.47, 0.15), onAccent = Color.White, accentDeep = tone(0.30, 0.10),
+            accentSoft = tone(0.915, 0.055), accentSoftStrong = tone(0.87, 0.11),
+            paper = tone(0.950, 0.020), surface = tone(0.992, 0.006), surfaceAlt = tone(0.905, 0.030),
+            ink = tone(0.22, 0.025), muted = tone(0.42, 0.030),
+            outline = tone(0.85, 0.030), controlOutline = tone(0.56, 0.035),
+            terracotta = tone(0.47, 0.13, third), apricot = tone(0.91, 0.06, third)
+        ) else base.copy(
+            accent = tone(0.83, 0.13), onAccent = tone(0.25, 0.07), accentDeep = tone(0.93, 0.06),
+            accentSoft = tone(0.33, 0.050), accentSoftStrong = tone(0.40, 0.095),
+            paper = tone(0.175, 0.014), surface = tone(0.235, 0.020), surfaceAlt = tone(0.300, 0.026),
+            ink = tone(0.93, 0.012), muted = tone(0.79, 0.025),
+            outline = tone(0.38, 0.030), controlOutline = tone(0.63, 0.030),
+            terracotta = tone(0.83, 0.11, third), apricot = tone(0.36, 0.07, third)
         )
     }
 }

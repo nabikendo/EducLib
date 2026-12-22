@@ -12,8 +12,8 @@ import androidx.compose.runtime.setValue
 
 /** Os dois estilos do app: vidro (inspirado no Liquid Glass da Apple) e Material 3 Expressive. */
 enum class AppStyle(val label: String, val description: String) {
-    VIDRO("Vidro", "Barras de vidro sobre um fundo de luz suave"),
-    EXPRESSIVE("Material Expressive", "Material 3 Expressive, do Android: formas e movimento mais marcados")
+    VIDRO("Liquid Glass", "Barras de vidro que curvam a luz e o que passa por baixo"),
+    EXPRESSIVE("Material 3 Expressive", "Cor em toda a tela, formas marcadas e movimento com mola")
 }
 
 enum class AppMode(val label: String) {
@@ -39,6 +39,10 @@ object Appearance {
     var systemColors by mutableStateOf(false)
         private set
 
+    /** Troca o vidro por superfícies opacas. O app faz isso sozinho na economia de bateria. */
+    var reduceTransparency by mutableStateOf(false)
+        private set
+
     val systemColorsAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     fun load(context: Context) {
@@ -47,9 +51,11 @@ object Appearance {
         mode = runCatching { AppMode.valueOf(prefs.getString("modo", null)!!) }.getOrDefault(AppMode.SISTEMA)
         accent = runCatching { EducAccent.valueOf(prefs.getString("cor", null)!!) }.getOrDefault(EducAccent.VERDE)
         systemColors = prefs.getBoolean("cores_sistema", false) && systemColorsAvailable
+        reduceTransparency = prefs.getBoolean("sem_transparencia", false)
         apply(context)
     }
 
+    fun setReduceTransparency(context: Context, value: Boolean) { reduceTransparency = value; save(context) }
     fun setStyle(context: Context, value: AppStyle) { style = value; save(context) }
     fun setMode(context: Context, value: AppMode) { mode = value; save(context) }
     fun setAccent(context: Context, value: EducAccent) { accent = value; systemColors = false; save(context) }
@@ -61,6 +67,7 @@ object Appearance {
             .putString("modo", mode.name)
             .putString("cor", accent.name)
             .putBoolean("cores_sistema", systemColors)
+            .putBoolean("sem_transparencia", reduceTransparency)
             .apply()
         apply(context)
     }
@@ -74,7 +81,7 @@ object Appearance {
 
     fun apply(context: Context) {
         val dark = isDark(context)
-        val base = EducColors.palette(accent, dark)
+        val base = EducColors.palette(accent, dark, expressive = style == AppStyle.EXPRESSIVE)
         EducColors.current = if (systemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             fromScheme(base, if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
         } else base
@@ -87,14 +94,14 @@ object Appearance {
         accentDeep = s.onSecondaryContainer,
         accentSoft = s.secondaryContainer,
         accentSoftStrong = s.primaryContainer,
-        paper = s.surface,
-        surface = s.surfaceContainerLowest,
+        paper = s.surfaceContainer,
+        surface = if (base.isDark) s.surfaceContainerHigh else s.surfaceContainerLowest,
         surfaceAlt = s.surfaceContainerHighest,
         ink = s.onSurface,
         muted = s.onSurfaceVariant,
         outline = s.outlineVariant,
         controlOutline = s.outline,
-        glowA = s.primaryContainer,
-        glowB = s.tertiaryContainer
+        terracotta = s.tertiary,
+        apricot = s.tertiaryContainer
     )
 }

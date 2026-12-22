@@ -37,8 +37,8 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AppShortcut
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SaveAlt
@@ -46,15 +46,12 @@ import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableView
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Backup
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,7 +99,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { PRAZOS, ESTILO, MODO, COR, ICONE, ORIENTACAO, BACKUP, IMPORTAR, ATUALIZACAO }
+private enum class SettingsPage { PRAZOS, APARENCIA, ICONE, ORIENTACAO, SEGURANCA, BACKUP, IMPORTAR, ATUALIZACAO }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -160,6 +157,27 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     var pendingRestorePreview by remember { mutableStateOf<com.example.data.BackupPreview?>(null) }
     var isRestoringBackup by remember { mutableStateOf(false) }
     var pendingPortableBackup by remember { mutableStateOf<Uri?>(null) }
+    var askingNewPassword by remember { mutableStateOf(false) }
+    // A senha fica só na memória, e só até o arquivo ser gravado.
+    var newBackupPassword by remember { mutableStateOf<String?>(null) }
+    var sealedBackup by remember { mutableStateOf<Uri?>(null) }
+    var unsealProblem by remember { mutableStateOf<String?>(null) }
+    var workingOnBackup by remember { mutableStateOf(false) }
+    val exportProtectedLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val password = newBackupPassword
+        newBackupPassword = null
+        if (uri != null && password == null) {
+            Toast.makeText(context, "A cópia não foi gravada. Crie a senha de novo.", Toast.LENGTH_LONG).show()
+        } else if (uri != null && password != null) {
+            workingOnBackup = true
+            viewModel.exportProtectedBackup(context, uri, password) { success, reason ->
+                workingOnBackup = false
+                Toast.makeText(context, if (success) "Cópia protegida salva." else "A cópia não foi salva. ${reason.orEmpty()}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     val exportPortableLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
@@ -170,16 +188,25 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
-    val importPortableLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri -> pendingPortableBackup = uri }
-
     val selectBackupFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
+            // Um botão só para restaurar: o começo do arquivo diz que tipo de cópia é.
+            val start = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input -> ByteArray(4).also { input.read(it) } }
+            }.getOrNull()
+            if (start != null && com.example.data.BackupCrypto.isEncrypted(start)) {
+                unsealProblem = null
+                sealedBackup = uri
+                return@rememberLauncherForActivityResult
+            }
+            if (start != null && start[0] == 'P'.code.toByte() && start[1] == 'K'.code.toByte()) {
+                pendingPortableBackup = uri
+                return@rememberLauncherForActivityResult
+            }
             try {
-                val inputAsString = com.example.data.BackupManager.readBackupText(context, uri)
+                val inputAsString = com.example.data.BackupManager.readText(context, uri)
                 if (inputAsString.isNullOrBlank()) {
                     Toast.makeText(context, "O arquivo está vazio ou não pôde ser lido.", Toast.LENGTH_LONG).show()
                 } else {
@@ -222,7 +249,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     ) { uri: Uri? ->
         if (uri != null) {
             try {
-                val inputAsString = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+                val inputAsString = com.example.data.BackupManager.readText(context, uri)
                 if (!inputAsString.isNullOrBlank()) {
                     viewModel.importBooksFromCsv(context, inputAsString) { success, count ->
                         if (success) {
@@ -232,8 +259,10 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         }
                     }
                 }
+            } catch (e: IllegalArgumentException) {
+                Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
-                Toast.makeText(context, "Erro ao abrir arquivo.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Não foi possível abrir a planilha.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -287,27 +316,11 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             }
             SettingsGroup(title = "Aparência") {
                 SettingsRow(
-                    icon = Icons.Outlined.Style,
-                    title = "Estilo",
-                    value = com.example.ui.theme.Appearance.style.label,
-                    selected = current == SettingsPage.ESTILO,
-                    onClick = { open(SettingsPage.ESTILO) }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.DarkMode,
-                    title = "Claro ou escuro",
-                    value = com.example.ui.theme.Appearance.mode.label,
-                    selected = current == SettingsPage.MODO,
-                    onClick = { open(SettingsPage.MODO) }
-                )
-                SettingsDivider()
-                SettingsRow(
                     icon = Icons.Outlined.Palette,
-                    title = "Cor",
-                    value = if (com.example.ui.theme.Appearance.systemColors) "Do sistema" else com.example.ui.theme.Appearance.accent.label,
-                    selected = current == SettingsPage.COR,
-                    onClick = { open(SettingsPage.COR) }
+                    title = "Tema",
+                    value = com.example.ui.theme.Appearance.style.label,
+                    selected = current == SettingsPage.APARENCIA,
+                    onClick = { open(SettingsPage.APARENCIA) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -325,20 +338,19 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     selected = current == SettingsPage.ORIENTACAO,
                     onClick = { open(SettingsPage.ORIENTACAO) }
                 )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.FormatSize,
-                    title = "Tamanho do texto",
-                    subtitle = "Segue o ajuste do Android",
-                    onClick = {
-                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }
-                    }
-                )
             }
             SettingsGroup(
-                title = "Dados",
-                footer = "Tudo fica salvo neste aparelho, sem conta e sem nuvem."
+                title = "Segurança e dados",
+                footer = "Tudo fica neste aparelho, sem conta e sem nuvem."
             ) {
+                SettingsRow(
+                    icon = Icons.Outlined.Lock,
+                    title = "Bloqueio do app",
+                    value = if (com.example.security.AppLock.enabled) "Ligado" else "Desligado",
+                    selected = current == SettingsPage.SEGURANCA,
+                    onClick = { open(SettingsPage.SEGURANCA) }
+                )
+                SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Backup,
                     title = "Cópia de segurança",
@@ -393,8 +405,8 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 onStudentDays = { viewModel.setStudentLoanDays(it) },
                 onTeacherDays = { viewModel.setTeacherLoanDays(it) }
             )
-            SettingsPage.ICONE -> IconChoicePage(selected = iconChoice) { choice ->
-                AppIconChoices.selecionar(context, choice)
+            SettingsPage.ICONE -> AppIconGallery(selected = iconChoice) { choice ->
+                AppIconChoices.escolher(context, choice)
                 iconChoice = choice
             }
             SettingsPage.ORIENTACAO -> OrientationPage(selected = orientation) { key ->
@@ -417,13 +429,13 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     }
                 },
                 onSavePortable = { exportPortableLauncher.launch("EducLib_com_fotos.edulib.zip") },
-                onRestore = { selectBackupFileLauncher.launch("application/json") },
-                onRestorePortable = { importPortableLauncher.launch("application/zip") }
+                onSaveProtected = { askingNewPassword = true },
+                onRestore = { selectBackupFileLauncher.launch("*/*") },
+                working = workingOnBackup
             )
             SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
-            SettingsPage.ESTILO -> StylePage()
-            SettingsPage.MODO -> ModePage()
-            SettingsPage.COR -> ColorPage()
+            SettingsPage.APARENCIA -> ThemePage()
+            SettingsPage.SEGURANCA -> SecurityPage()
             SettingsPage.ATUALIZACAO -> UpdatePage()
         }
     }
@@ -479,11 +491,40 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     }
 
     // --- confirmações de restauração (texto e comportamento inalterados) ---
+    if (askingNewPassword) NewPasswordDialog(
+        onDismiss = { askingNewPassword = false },
+        onConfirm = { password ->
+            askingNewPassword = false
+            newBackupPassword = password
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+            exportProtectedLauncher.launch("EducLib_$day.educlib")
+        }
+    )
+    sealedBackup?.let { uri ->
+        OpenPasswordDialog(
+            working = workingOnBackup,
+            problem = unsealProblem,
+            onDismiss = { if (!workingOnBackup) sealedBackup = null },
+            onConfirm = { password ->
+                workingOnBackup = true
+                unsealProblem = null
+                viewModel.openProtectedBackup(context, uri, password) { file, reason ->
+                    workingOnBackup = false
+                    if (file != null) { sealedBackup = null; pendingPortableBackup = Uri.fromFile(file) } else unsealProblem = reason
+                }
+            }
+        )
+    }
+    // Apaga a versão aberta de uma cópia protegida assim que ela deixa de ser necessária.
+    val forgetPortable: () -> Unit = {
+        pendingPortableBackup?.takeIf { it.scheme == "file" }?.path?.let { java.io.File(it).delete() }
+        pendingPortableBackup = null
+    }
     pendingPortableBackup?.let { uri ->
         AlertDialog(
-            onDismissRequest = { if (!isRestoringBackup) pendingPortableBackup = null },
-            title = { Text("Restaurar backup completo?") },
-            text = { Text("O ZIP contém registros de livros/leitores, possíveis nomes, turmas, telefones e fotografias locais; não é criptografado e deve ser mantido em local privado. Ao confirmar, os cadastros atuais serão substituídos pelos dados deste arquivo.") },
+            onDismissRequest = { if (!isRestoringBackup) forgetPortable() },
+            title = { Text("Restaurar esta cópia?") },
+            text = { Text("Os livros, leitores, empréstimos e fotos deste aparelho serão substituídos pelos da cópia. Se precisar deles, salve uma cópia antes.") },
             confirmButton = {
                 Button(
                     enabled = !isRestoringBackup,
@@ -491,16 +532,16 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         isRestoringBackup = true
                         viewModel.restorePortableBackup(context, uri) { success, problem ->
                             isRestoringBackup = false
-                            pendingPortableBackup = null
-                            val message = if (success) "Backup com fotos restaurado."
+                            forgetPortable()
+                            val message = if (success) "Cópia restaurada."
                             else "Falha na restauração; confira o arquivo. ${problem.orEmpty()}"
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                     }
-                ) { Text(if (isRestoringBackup) "Restaurando..." else "Confirmar restauração") }
+                ) { Text(if (isRestoringBackup) "Restaurando…" else "Substituir e restaurar") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPortableBackup = null }, enabled = !isRestoringBackup) { Text("Cancelar") }
+                TextButton(onClick = forgetPortable, enabled = !isRestoringBackup) { Text("Cancelar") }
             }
         )
     }
@@ -574,82 +615,9 @@ private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.ORIENTACAO -> "Orientação"
     SettingsPage.BACKUP -> "Cópia de segurança"
     SettingsPage.IMPORTAR -> "Importar planilha"
-    SettingsPage.ESTILO -> "Estilo"
-    SettingsPage.MODO -> "Claro ou escuro"
-    SettingsPage.COR -> "Cor"
+    SettingsPage.APARENCIA -> "Tema"
+    SettingsPage.SEGURANCA -> "Bloqueio do app"
     SettingsPage.ATUALIZACAO -> "Atualizações"
-}
-
-@Composable
-private fun StylePage() {
-    val context = LocalContext.current
-    val current = com.example.ui.theme.Appearance.style
-    SettingsGroup(footer = "Os dois estilos usam as mesmas telas e os mesmos dados; muda só a aparência.") {
-        com.example.ui.theme.AppStyle.entries.forEachIndexed { index, option ->
-            if (index > 0) HorizontalInsetDivider()
-            CheckRow(option.label, option.description, option == current) {
-                com.example.ui.theme.Appearance.setStyle(context, option)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModePage() {
-    val context = LocalContext.current
-    val current = com.example.ui.theme.Appearance.mode
-    SettingsGroup(footer = "Automático acompanha o modo escuro do Android.") {
-        com.example.ui.theme.AppMode.entries.forEachIndexed { index, option ->
-            if (index > 0) HorizontalInsetDivider()
-            CheckRow(option.label, null, option == current) {
-                com.example.ui.theme.Appearance.setMode(context, option)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColorPage() {
-    val context = LocalContext.current
-    val appearance = com.example.ui.theme.Appearance
-    val dark = com.example.ui.theme.EducColors.current.isDark
-    SettingsGroup(
-        footer = if (appearance.systemColorsAvailable) "Cores do sistema seguem o papel de parede do Android (Material You)." else null
-    ) {
-        com.example.ui.theme.EducAccent.entries.forEachIndexed { index, option ->
-            if (index > 0) HorizontalInsetDivider()
-            ColorRow(
-                label = option.label,
-                swatch = com.example.ui.theme.EducColors.palette(option, dark).accent,
-                selected = !appearance.systemColors && appearance.accent == option
-            ) { appearance.setAccent(context, option) }
-        }
-        if (appearance.systemColorsAvailable && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            HorizontalInsetDivider()
-            val systemSwatch = if (dark) androidx.compose.material3.dynamicDarkColorScheme(context).primary
-                else androidx.compose.material3.dynamicLightColorScheme(context).primary
-            ColorRow(label = "Cores do sistema", swatch = systemSwatch, selected = appearance.systemColors) {
-                appearance.useSystemColors(context)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColorRow(label: String, swatch: Color, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(modifier = Modifier.size(28.dp).clip(CircleShape).background(swatch))
-        Spacer(Modifier.width(14.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = LibraryInk, modifier = Modifier.weight(1f))
-        if (selected) Icon(Icons.Filled.Check, contentDescription = "Selecionado", tint = LibraryForest)
-    }
 }
 
 /** Atualização dentro do app: procura no GitHub, baixa, confere a assinatura e abre o instalador. */
@@ -669,7 +637,7 @@ private fun UpdatePage() {
             footer = "O EducLib também procura sozinho, no máximo a cada 12 horas, quando há internet. A atualização vem das releases do GitHub e só é aceita se tiver a mesma assinatura do app instalado."
         ) {
             SettingsRow(icon = Icons.Outlined.Info, title = "Versão instalada", value = installed)
-            HorizontalInsetDivider()
+            GroupDivider()
             SettingsRow(
                 icon = Icons.Outlined.SystemUpdate,
                 title = when {
@@ -773,7 +741,7 @@ private fun LoanTermsPage(
 ) {
     SettingsGroup(footer = "Usado como data de devolução sugerida em cada novo empréstimo.") {
         StepperRow(label = "Alunos", days = studentDays, onChange = onStudentDays)
-        HorizontalInsetDivider()
+        GroupDivider()
         StepperRow(label = "Professores", days = teacherDays, onChange = onTeacherDays)
     }
 }
@@ -832,50 +800,49 @@ private fun CheckRow(title: String, subtitle: String?, selected: Boolean, onClic
 }
 
 @Composable
-private fun IconChoicePage(selected: AppIconChoices.Opcao, onSelect: (AppIconChoices.Opcao) -> Unit) {
-    SettingsGroup(footer = "A mudança pode levar alguns segundos para aparecer na tela inicial.") {
-        AppIconChoices.Opcao.entries.forEachIndexed { index, opcao ->
-            if (index > 0) HorizontalInsetDivider()
-            CheckRow(opcao.titulo, opcao.descricao, opcao == selected) { onSelect(opcao) }
-        }
-    }
-}
-
-@Composable
 private fun OrientationPage(selected: String, onSelect: (String) -> Unit) {
     SettingsGroup(footer = "Em tablets, Horizontal aproveita melhor a largura da tela.") {
         orientationLabels.forEachIndexed { index, (key, label) ->
-            if (index > 0) HorizontalInsetDivider()
+            if (index > 0) GroupDivider()
             CheckRow(label, null, key == selected) { onSelect(key) }
         }
     }
 }
 
 @Composable
-private fun HorizontalInsetDivider() {
-    androidx.compose.material3.HorizontalDivider(
-        modifier = Modifier.padding(start = 16.dp),
-        thickness = 0.5.dp,
-        color = LibraryOutline
-    )
-}
-
-@Composable
 private fun BackupPage(
+    onSaveProtected: () -> Unit,
     onSave: () -> Unit,
     onShare: () -> Unit,
     onSavePortable: () -> Unit,
     onRestore: () -> Unit,
-    onRestorePortable: () -> Unit
+    working: Boolean
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        SettingsGroup(footer = "Leva tudo, com as fotos, e só abre com a senha que você criar. Sem a senha não há como recuperar.") {
+            SettingsRow(
+                icon = Icons.Outlined.Lock,
+                title = "Salvar cópia protegida",
+                showChevron = false,
+                onClick = if (working) null else onSaveProtected,
+                trailing = if (working) ({ EducLoading() }) else null
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.FileUpload,
+                title = "Restaurar uma cópia",
+                showChevron = false,
+                onClick = if (working) null else onRestore,
+                modifier = Modifier.testTag("restore_backup_button")
+            )
+        }
         SettingsGroup(
-            title = "Salvar",
-            footer = "A cópia simples guarda acervo, leitores, empréstimos, reservas e estantes. O arquivo .zip também leva as fotos. Senhas e ajustes ficam de fora."
+            title = "Sem senha",
+            footer = "Quem tiver um destes arquivos lê nomes, turmas e telefones dos leitores. O EducLib do computador abre só o arquivo .json."
         ) {
             SettingsRow(
                 icon = Icons.Outlined.SaveAlt,
-                title = "Salvar cópia",
+                title = "Salvar só os dados (.json)",
                 showChevron = false,
                 onClick = onSave,
                 modifier = Modifier.testTag("save_backup_button")
@@ -883,7 +850,7 @@ private fun BackupPage(
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.Share,
-                title = "Compartilhar cópia",
+                title = "Compartilhar os dados (.json)",
                 showChevron = false,
                 onClick = onShare,
                 modifier = Modifier.testTag("export_backup_button")
@@ -891,28 +858,9 @@ private fun BackupPage(
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.Archive,
-                title = "Salvar cópia com fotos (.zip)",
+                title = "Salvar com fotos (.zip)",
                 showChevron = false,
                 onClick = onSavePortable
-            )
-        }
-        SettingsGroup(
-            title = "Restaurar",
-            footer = "Antes de substituir qualquer dado, você confere o conteúdo da cópia."
-        ) {
-            SettingsRow(
-                icon = Icons.Outlined.FileUpload,
-                title = "Restaurar cópia",
-                showChevron = false,
-                onClick = onRestore,
-                modifier = Modifier.testTag("restore_backup_button")
-            )
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.Outlined.Unarchive,
-                title = "Restaurar cópia com fotos (.zip)",
-                showChevron = false,
-                onClick = onRestorePortable
             )
         }
     }

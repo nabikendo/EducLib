@@ -48,6 +48,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
@@ -95,719 +96,13 @@ import java.util.*
 @Composable
 fun LibraryApp(viewModel: LibraryViewModel) {
     MyApplicationTheme {
-        AppUpdatePrompt()
-        MainLibraryAppContent(viewModel)
-    }
-}
-
-@OptIn(ExperimentalAnimationApi::class)
-@Composable
-fun UnifiedAuthScreen(viewModel: LibraryViewModel, isSetupMode: Boolean) {
-    var isSignUp by remember { mutableStateOf(isSetupMode) }
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var masterPassword by remember { mutableStateOf("") }
-    
-    // Auth method sub-choice inside login
-    var loginByMasterPassword by remember { mutableStateOf(false) }
-
-    var errorText by remember { mutableStateOf("") }
-    var showGoogleChooser by remember { mutableStateOf(false) }
-    var isLoadingGoogle by remember { mutableStateOf(false) }
-
-    val scope = rememberCoroutineScope()
-
-    if (showGoogleChooser) {
-        GoogleSignChooserDialog(
-            onAccountSelected = { chosenEmail, chosenName, chosenPhoto ->
-                showGoogleChooser = false
-                isLoadingGoogle = true
-                scope.launch {
-                    kotlinx.coroutines.delay(1000) // Elegant simulated OAuth delays (1.0s)
-                    viewModel.loginWithGoogle(chosenEmail, chosenName, chosenPhoto)
-                    isLoadingGoogle = false
-                }
-            },
-            onDismiss = { showGoogleChooser = false }
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFFFFFFF), // Pure white
-                        Color(0xFFFBFBFC), // Minimalist warm off-white
-                        Color(0xFFF4F4F7)  // Super soft aluminum shade
-                    )
-                )
-            )
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (isLoadingGoogle) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .widthIn(max = 280.dp)
-                    .fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    CircularProgressIndicator(color = ThemePurplePrimary, strokeWidth = 3.dp)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Conectando...",
-                        fontWeight = FontWeight.Bold,
-                        color = ThemePurplePrimary,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 380.dp)
-                    .fillMaxWidth()
-                    .verticalScrollWithKeyboard(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Centered Minimalist Logo Header
-                Box(
-                    modifier = Modifier
-                        .size(60.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White)
-                        .shadow(2.dp, RoundedCornerShape(16.dp))
-                        .border(BorderStroke(0.5.dp, Color(0xFFE2E8F0)), RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.LocalLibrary,
-                        contentDescription = "EducLib",
-                        tint = ThemePurplePrimary,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "EducLib",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ThemePurplePrimary,
-                    letterSpacing = (-0.8).sp
-                )
-                Text(
-                    text = "Gestão Escolar & Acervo Inteligente",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ThemeSecondaryText.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(top = 1.dp)
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                // Unified Login Card (iOS-style clean card with simple floating details)
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(24.dp)
-                            .fillMaxWidth()
-                    ) {
-                        // iOS-style Segmented Controller (Switch between Sign In and Sign Up)
-                        if (!isSetupMode) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF1F5F9))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                val tabModifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { isSignUp = false }
-                                    .padding(vertical = 8.dp)
-
-                                val activeTabStyle = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White)
-                                    .shadow(1.dp, RoundedCornerShape(10.dp))
-                                    .padding(vertical = 8.dp)
-
-                                Box(
-                                    modifier = if (!isSignUp) activeTabStyle else tabModifier,
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Acessar",
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (!isSignUp) ThemePurplePrimary else ThemeSecondaryText.copy(alpha = 0.6f),
-                                        fontSize = 14.sp
-                                    )
-                                }
-
-                                Box(
-                                    modifier = if (isSignUp) activeTabStyle else tabModifier,
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Criar Conta",
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSignUp) ThemePurplePrimary else ThemeSecondaryText.copy(alpha = 0.6f),
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(24.dp))
-                        } else {
-                            Text(
-                                text = "Configuração de Primeiro Acesso",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ThemePurplePrimary,
-                                modifier = Modifier.padding(bottom = 16.dp)
-                            )
-                        }
-
-                        // Form Inputs
-                        if (isSignUp) {
-                            OutlinedTextField(
-                                value = name,
-                                onValueChange = { name = it },
-                                label = { Text("Nome Completo") },
-                                placeholder = { Text("Nome de usuário") },
-                                leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null, tint = Color(0xFF64748B)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("setup_name_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ThemePurplePrimary,
-                                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                                    focusedContainerColor = Color(0xFFFBFBFC),
-                                    unfocusedContainerColor = Color(0xFFFBFBFC),
-                                    focusedLabelColor = ThemePurplePrimary,
-                                    unfocusedLabelColor = Color(0xFF94A3B8),
-                                    cursorColor = ThemePurplePrimary
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            OutlinedTextField(
-                                value = email,
-                                onValueChange = { email = it },
-                                label = { Text("E-mail") },
-                                placeholder = { Text("escola@example.com") },
-                                leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null, tint = Color(0xFF64748B)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("setup_email_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ThemePurplePrimary,
-                                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                                    focusedContainerColor = Color(0xFFFBFBFC),
-                                    unfocusedContainerColor = Color(0xFFFBFBFC),
-                                    focusedLabelColor = ThemePurplePrimary,
-                                    unfocusedLabelColor = Color(0xFF94A3B8),
-                                    cursorColor = ThemePurplePrimary
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                label = { Text("Senha") },
-                                placeholder = { Text("Mínimo 4 caracteres") },
-                                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFF64748B)) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("setup_password_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ThemePurplePrimary,
-                                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                                    focusedContainerColor = Color(0xFFFBFBFC),
-                                    unfocusedContainerColor = Color(0xFFFBFBFC),
-                                    focusedLabelColor = ThemePurplePrimary,
-                                    unfocusedLabelColor = Color(0xFF94A3B8),
-                                    cursorColor = ThemePurplePrimary
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            OutlinedTextField(
-                                value = confirmPassword,
-                                onValueChange = { confirmPassword = it },
-                                label = { Text("Confirmar Senha") },
-                                placeholder = { Text("Repita a sua senha") },
-                                leadingIcon = { Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Color(0xFF64748B)) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("setup_confirm_password_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ThemePurplePrimary,
-                                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                                    focusedContainerColor = Color(0xFFFBFBFC),
-                                    unfocusedContainerColor = Color(0xFFFBFBFC),
-                                    focusedLabelColor = ThemePurplePrimary,
-                                    unfocusedLabelColor = Color(0xFF94A3B8),
-                                    cursorColor = ThemePurplePrimary
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        } else {
-                            if (loginByMasterPassword) {
-                                OutlinedTextField(
-                                    value = masterPassword,
-                                    onValueChange = { masterPassword = it },
-                                    label = { Text("Senha Mestre") },
-                                    placeholder = { Text("Sua senha de acesso local") },
-                                    leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null, tint = Color(0xFF64748B)) },
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().testTag("password_input"),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = ThemePurplePrimary,
-                                        unfocusedBorderColor = Color(0xFFE2E8F0),
-                                        focusedContainerColor = Color(0xFFFBFBFC),
-                                        unfocusedContainerColor = Color(0xFFFBFBFC),
-                                        focusedLabelColor = ThemePurplePrimary,
-                                        unfocusedLabelColor = Color(0xFF94A3B8),
-                                        cursorColor = ThemePurplePrimary
-                                    ),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                TextButton(
-                                    onClick = { loginByMasterPassword = false },
-                                    modifier = Modifier.align(Alignment.End),
-                                    contentPadding = PaddingValues(0.dp)
-                                ) {
-                                    Text("Entrar com E-mail Escolar", fontSize = 12.sp, color = ThemePurplePrimary, fontWeight = FontWeight.SemiBold)
-                                }
-                            } else {
-                                OutlinedTextField(
-                                    value = email,
-                                    onValueChange = { email = it },
-                                    label = { Text("E-mail") },
-                                    placeholder = { Text("escola@example.com") },
-                                    leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null, tint = Color(0xFF64748B)) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().testTag("login_email_input"),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = ThemePurplePrimary,
-                                        unfocusedBorderColor = Color(0xFFE2E8F0),
-                                        focusedContainerColor = Color(0xFFFBFBFC),
-                                        unfocusedContainerColor = Color(0xFFFBFBFC),
-                                        focusedLabelColor = ThemePurplePrimary,
-                                        unfocusedLabelColor = Color(0xFF94A3B8),
-                                        cursorColor = ThemePurplePrimary
-                                    ),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = password,
-                                    onValueChange = { password = it },
-                                    label = { Text("Senha") },
-                                    placeholder = { Text("Digite sua senha") },
-                                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color(0xFF64748B)) },
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = ThemePurplePrimary,
-                                        unfocusedBorderColor = Color(0xFFE2E8F0),
-                                        focusedContainerColor = Color(0xFFFBFBFC),
-                                        unfocusedContainerColor = Color(0xFFFBFBFC),
-                                        focusedLabelColor = ThemePurplePrimary,
-                                        unfocusedLabelColor = Color(0xFF94A3B8),
-                                        cursorColor = ThemePurplePrimary
-                                    ),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                TextButton(
-                                    onClick = { loginByMasterPassword = true },
-                                    modifier = Modifier.align(Alignment.End),
-                                    contentPadding = PaddingValues(0.dp)
-                                ) {
-                                    Text("Acessar via Senha Mestre", fontSize = 12.sp, color = ThemePurplePrimary, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-
-                        if (errorText.isNotEmpty()) {
-                            Text(
-                                text = errorText,
-                                color = Color.Red,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        // Primary Access Button
-                        Button(
-                            onClick = {
-                                if (isSignUp) {
-                                    if (name.isBlank() || email.isBlank() || password.isBlank()) {
-                                        errorText = "Favor preencher todos os campos obrigatórios."
-                                    } else if (!email.contains("@")) {
-                                        errorText = "Insira um endereço de e-mail válido."
-                                    } else if (password.length < 4) {
-                                        errorText = "A senha deve conter no mínimo 4 caracteres."
-                                    } else if (password != confirmPassword) {
-                                        errorText = "Controle falhou! Senhas não coincidem."
-                                    } else {
-                                        errorText = ""
-                                        viewModel.registerEmailAndPassword(email, password, name)
-                                    }
-                                } else {
-                                    if (loginByMasterPassword) {
-                                        if (masterPassword.isBlank()) {
-                                            errorText = "A senha não pode estar em branco."
-                                        } else {
-                                            scope.launch {
-                                                val success = viewModel.login(masterPassword)
-                                                if (!success) {
-                                                    errorText = "Senha mestre incorreta!"
-                                                } else {
-                                                    errorText = ""
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        if (email.isBlank() || password.isBlank()) {
-                                            errorText = "Preencha o e-mail e a senha cadastrados."
-                                        } else {
-                                            scope.launch {
-                                                val success = viewModel.loginWithEmail(email, password)
-                                                if (!success) {
-                                                    errorText = "E-mail ou senha incorretos! Tente novamente."
-                                                } else {
-                                                    errorText = ""
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .testTag("submit_setup_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = if (isSignUp) "Criar Minha Conta" else "Entrar",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp
-                            )
-                        }
-
-                        // Elegant Google Divider
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8F0))
-                            Text(
-                                text = "ou",
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ThemeSecondaryText.copy(alpha = 0.5f)
-                            )
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8F0))
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Modern Apple-style Outline Google Button
-                        OutlinedButton(
-                            onClick = { showGoogleChooser = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .testTag("google_login_button"),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(ThemePurpleLight),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("G", fontWeight = FontWeight.ExtraBold, color = ThemePurplePrimary, fontSize = 12.sp)
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isSignUp) "Cadastrar com o Google" else "Entrar com o Google",
-                                    color = ThemeSecondaryText.copy(alpha = 0.8f),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = "EducLib • Conexão Local Segura ⚡",
-                    fontSize = 12.sp,
-                    color = ThemeSecondaryText.copy(alpha = 0.4f),
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun GoogleSignChooserDialog(
-    onAccountSelected: (email: String, name: String, photo: String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, ThemeBorder),
-            modifier = Modifier
-                .widthIn(max = 380.dp)
-                .fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(ThemePurpleLight),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("G", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 13.sp)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Fazer login com o Google",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground
-                    )
-                }
-
-                Text(
-                    text = "Selecione uma conta para continuar no EducLib:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ThemeSecondaryText,
-                    modifier = Modifier.padding(bottom = 16.dp)
-                )
-
-                val accounts = listOf(
-                    Triple("aluno@example.com", "Usuário de demonstração", "UD"),
-                    Triple("bibliotecario@example.com", "Bibliotecário de demonstração", "BD")
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    accounts.forEach { (email, name, alphabet) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onAccountSelected(email, name, "") }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(ThemePurplePrimary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = alphabet,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    fontSize = 14.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThemeOnBackground
-                                )
-                                Text(
-                                    text = email,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ThemeSecondaryText
-                                )
-                            }
-                        }
-                    }
-
-                    var inputEmail by remember { mutableStateOf("") }
-                    var isExpandedOptions by remember { mutableStateOf(false) }
-
-                    if (!isExpandedOptions) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { isExpandedOptions = true }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(ThemePurpleLight),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Usar outra conta...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ThemePurplePrimary
-                            )
-                        }
-                    } else {
-                        Column(modifier = Modifier.padding(top = 4.dp)) {
-                            OutlinedTextField(
-                                value = inputEmail,
-                                onValueChange = { inputEmail = it },
-                                label = { Text("E-mail de Acesso") },
-                                placeholder = { Text("escola@example.com") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                TextButton(onClick = { isExpandedOptions = false }) { Text("Cancelar") }
-                                Button(
-                                    onClick = {
-                                        if (inputEmail.isNotBlank()) {
-                                            val namePart = inputEmail.split("@").firstOrNull()?.replaceFirstChar { it.uppercase() } ?: "Usuário Google"
-                                            onAccountSelected(inputEmail, namePart, "")
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                                ) {
-                                    Text("Entrar")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Para continuar, o Google compartilhará seu nome, e-mail e foto de perfil com o EducLib.",
-                    fontSize = 12.sp,
-                    color = ThemeSecondaryText,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
-// Backwards compatibility for screenshot tests
-@Composable
-fun SetupPasswordScreen(onPasswordSaved: (String) -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.padding(16.dp).widthIn(max = 420.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(48.dp))
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Configuração de Acesso", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = { onPasswordSaved("admin123") },
-                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("submit_setup_button")
-                ) {
-                    Text("Configurar Acesso Inicial")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LoginScreen(onValidatePassword: suspend (String) -> Boolean) {
-    var password by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Senha") },
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.testTag("password_input")
-            )
-            Button(
-                onClick = { scope.launch { onValidatePassword(password) } },
-                modifier = Modifier.testTag("submit_login_button")
-            ) {
-                Text("Entrar")
-            }
+        // Guarda o que estava aberto: bloquear no meio de um cadastro não pode apagar o que foi digitado.
+        val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        if (com.example.security.AppLock.locked) {
+            LockScreen()
+        } else saved.SaveableStateProvider("app") {
+            AppUpdatePrompt()
+            MainLibraryAppContent(viewModel)
         }
     }
 }
@@ -838,7 +133,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         isShelvesRoute = false
     }
     val showingForm = isAddingBookRoute || bookToEditId != null || isShelvesRoute
-    val screen: @Composable () -> Unit = {
+    val currentScreen by rememberUpdatedState<@Composable () -> Unit> {
         RenderScreen(
             selectedTab = selectedTab,
             isAdding = isAddingBookRoute,
@@ -857,6 +152,10 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         )
     }
 
+    // A mesma tela muda de lugar entre os layouts (vidro, Expressive, celular, tablet) sem perder o que
+    // estava aberto, a rolagem ou o que foi digitado.
+    val screen = remember { movableContentOf { currentScreen() } }
+
     val expressive = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(ThemeBackground)) {
@@ -868,6 +167,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
             if (isTablet) {
                 Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                     ExpressiveRail(
+                        expanded = isWideTablet,
                         selectedTab = if (showingForm) 0 else selectedTab,
                         onSelect = goToTab,
                         onAddBook = { goToTab(0); isAddingBookRoute = true }
@@ -909,7 +209,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .glassSource(glass)
-                        .glassAmbience()
+                        .background(ThemeBackground)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(start = sidebarWidth + 12.dp)
                 ) { screen() }
@@ -930,7 +230,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .glassSource(glass)
-                        .glassAmbience()
+                        .background(ThemeBackground)
                         .windowInsetsPadding(WindowInsets.statusBars)
                 ) { screen() }
                 if (!showingForm) {
@@ -1528,19 +828,19 @@ fun CatalogTab(
     Row(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = gridCells,
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
-            .padding(horizontal = 20.dp, vertical = 20.dp)
+            .padding(horizontal = 20.dp)
     ) {
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             LibraryWelcomeHeader(
                 bookCount = books.size,
                 hasSearch = searchQuery.isNotBlank(),
-                onAddBook = if (isTablet) onAddBookClick else null,
+                onAddBook = if (isTablet && !isExpressive) onAddBookClick else null,
                 onOpenShelves = onOpenShelves
             )
         }
@@ -1561,20 +861,14 @@ fun CatalogTab(
         }
 
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            EducFilterRow(
-                options = listOf("Todos", "Disponíveis", "Emprestados", "Atrasados"),
-                selected = selectedCatalogFilter,
-                onSelect = { selectedCatalogFilter = it }
-            )
-        }
-
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             CatalogFilterBar(
                 filter = catalogFilter,
                 shown = orderedBooks.size,
                 total = books.size,
                 onOpen = { showCatalogFilters = true },
-                onChange = { catalogFilter = it }
+                onChange = { catalogFilter = it },
+                status = selectedCatalogFilter,
+                onStatus = { selectedCatalogFilter = it }
             )
         }
 
@@ -1814,6 +1108,7 @@ fun BookCard(
     onCardClick: () -> Unit
 ) {
     var showBookActions by remember(book.id) { mutableStateOf(false) }
+    var titleLines by remember(book.title) { mutableStateOf(1) }
     val place = shelfLocationText?.takeIf { it.isNotBlank() }
         ?: book.location.ifBlank { "Sem localização" }
 
@@ -1867,17 +1162,18 @@ fun BookCard(
                                     .fillMaxHeight()
                                     .background(Color.Black.copy(alpha = 0.18f))
                             )
+                            // O título na capa ajuda a achar o livro; o cartão ao lado já o diz ao leitor de tela.
                             Text(
-                                text = book.genre.ifBlank { "Livro" },
-                                style = MaterialTheme.typography.labelSmall,
+                                text = book.title,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 5,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(start = 13.dp, end = 4.dp, bottom = 8.dp)
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 15.dp, end = 6.dp, top = if (isOverdue) 34.dp else 12.dp)
+                                    .clearAndSetSemantics {}
                             )
                         }
                     }
@@ -1913,14 +1209,15 @@ fun BookCard(
                         style = MaterialTheme.typography.titleMedium,
                         color = ThemeOnBackground,
                         maxLines = 2,
-                        minLines = if (uniformHeight) 2 else 1,
+                        onTextLayout = { titleLines = it.lineCount },
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(top = 2.dp)
                     )
-                    Box {
+                    // O botão tem 40 dp de toque, mas só ocupa a altura do título, para não abrir um vão antes do autor.
+                    Box(Modifier.height(24.dp).wrapContentHeight(unbounded = true)) {
                         IconButton(
                             onClick = { showBookActions = true },
-                            modifier = Modifier.size(40.dp).offset(x = 6.dp, y = (-6).dp)
+                            modifier = Modifier.size(40.dp).offset(x = 8.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.MoreVert,
@@ -1962,6 +1259,10 @@ fun BookCard(
                     modifier = Modifier.padding(top = 2.dp)
                 )
 
+                // Na grade, um título de uma linha guarda o espaço da segunda: os cartões vizinhos ficam alinhados.
+                if (uniformHeight && titleLines == 1) {
+                    Spacer(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }))
+                }
                 Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
 
                 // Estado em texto e cor juntos: a cor sozinha não pode carregar a informação.
@@ -1986,7 +1287,7 @@ fun BookCard(
                             containerColor = LibrarySage,
                             contentColor = LibraryForestDeep
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = EducShapes.control,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp)
                     ) {
                         Text("Emprestar", maxLines = 1, softWrap = false)
@@ -2000,13 +1301,17 @@ fun BookCard(
 /** Tons de lombada: terrosos e fechados, para a estante parecer uma estante e não um painel de cores. */
 private val BookSpineTones = listOf(
     Color(0xFF2F5D50), Color(0xFF8A4B2F), Color(0xFF7D5E12),
-    Color(0xFF3F566E), Color(0xFF65455E), Color(0xFF56642B)
+    Color(0xFF3F566E), Color(0xFF65455E), Color(0xFF56642B),
+    Color(0xFF7A2E3A), Color(0xFF26606B), Color(0xFF4A4A78),
+    Color(0xFF96512B), Color(0xFF3D4A3A), Color(0xFF5B4636)
 )
 
 private fun bookSpineTone(title: String, author: String = ""): Color {
     var h = 2166136261L // FNV-1a: espalha bem até títulos parecidos
     (title + "|" + author).lowercase().forEach { h = (h xor it.code.toLong()) * 16777619L and 0xffffffffL }
-    return BookSpineTones[(h % BookSpineTones.size).toInt()]
+    // Os bits baixos do FNV variam pouco: sem misturar os altos, quase todo livro cai na mesma cor.
+    val mixed = ((h xor (h ushr 15)) * 2654435761L ushr 16) and 0xffffL
+    return BookSpineTones[(mixed % BookSpineTones.size).toInt()]
 }
 
 // --- FORM DIALOG FOR NEW LOANS ---
@@ -2309,12 +1614,12 @@ fun LoansTab(viewModel: LibraryViewModel) {
 
     LazyVerticalGrid(
         columns = gridCells,
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 20.dp)
+            .padding(horizontal = 20.dp)
     ) {
         // 1. Header label
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -2844,9 +2149,11 @@ fun AddEditBookScreen(
     var photoPathByUri by rememberSaveable(bookToEdit?.id) { mutableStateOf<String?>(bookToEdit?.photoPath) }
     
     var isbnToSearch by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.isbn ?: "") }
-    var isSearchingIsbn by remember { mutableStateOf(false) }
+    var showFinder by rememberSaveable { mutableStateOf(false) }
     var isSearchingCovers by remember { mutableStateOf(false) }
-    var foundCoversList by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var saving by remember { mutableStateOf(false) }
+    var coverOptions by remember { mutableStateOf<List<com.example.network.CoverOption>>(emptyList()) }
+    var searchNote by remember { mutableStateOf<String?>(null) }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
@@ -2875,381 +2182,55 @@ fun AddEditBookScreen(
         }
     }
 
-    val performAllCoversSearch: suspend (String) -> List<Pair<String, String>> = remember {
-        { cleanIsbn ->
-            val results = mutableListOf<Pair<String, java.lang.StringBuilder>>()
-            val mutex = kotlinx.coroutines.sync.Mutex()
-            
-            suspend fun safeAdd(source: String, url: String) {
-                mutex.lock()
-                try {
-                    if (results.none { it.second.toString() == url }) {
-                        results.add(source to java.lang.StringBuilder(url))
-                    }
-                } finally {
-                    mutex.unlock()
+    // Ao editar, a busca só completa o que está vazio: o que a pessoa escreveu vale mais.
+    val fillFrom: (com.example.network.BookMatch) -> Unit = { match ->
+        val editing = bookToEdit != null
+        if (!editing || title.isBlank()) title = match.title
+        if (match.authors.isNotBlank() && (!editing || author.isBlank())) author = match.authors
+        if (match.year != null && (!editing || year.isBlank())) year = match.year.toString()
+        if (match.pages != null && (!editing || pages.isBlank())) pages = match.pages.toString()
+        if (match.isbn13 != null && (!editing || isbnToSearch.isBlank())) isbnToSearch = match.isbn13
+        if (!editing) com.example.network.genreFromSubjects(match.subjects)?.let { selectedGenre = it }
+        coverOptions = match.covers
+        errorText = ""
+        showFinder = false
+        scope.launch {
+            if (!editing || photoPathByUri.isNullOrBlank()) {
+                for (option in match.covers) {
+                    val file = com.example.network.CoverStore.fetch(context, option.url) ?: continue
+                    photoPathByUri = file.absolutePath
+                    break
                 }
             }
-
-            kotlinx.coroutines.coroutineScope {
-                // Task 1: Open Library direct cover
-                launch {
-                    try {
-                        val olUrl = "https://covers.openlibrary.org/b/isbn/$cleanIsbn-L.jpg?default=false"
-                        val conn = java.net.URL(olUrl).openConnection() as java.net.HttpURLConnection
-                        conn.requestMethod = "GET"
-                        conn.connectTimeout = 3000
-                        conn.readTimeout = 3000
-                        if (conn.responseCode == 200) {
-                            safeAdd("Open Library", olUrl)
-                        }
-                    } catch (e: Exception) {}
-                }
-
-                // Task 2: Open Library numeric covers IDs from isbn endpoint
-                launch {
-                    try {
-                        val olIsbnUrl = "https://openlibrary.org/isbn/$cleanIsbn.json"
-                        val conn = java.net.URL(olIsbnUrl).openConnection() as java.net.HttpURLConnection
-                        conn.requestMethod = "GET"
-                        conn.connectTimeout = 3000
-                        conn.readTimeout = 3000
-                        if (conn.responseCode == 200) {
-                            val text = conn.inputStream.bufferedReader().use { it.readText() }
-                            val json = org.json.JSONObject(text)
-                            if (json.has("covers")) {
-                                val coversArr = json.getJSONArray("covers")
-                                for (i in 0 until coversArr.length()) {
-                                    val id = coversArr.optInt(i, -1)
-                                    if (id != -1) {
-                                        safeAdd("Open Library (ID $id)", "https://covers.openlibrary.org/b/id/$id-L.jpg")
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {}
-                }
-
-                // Task 3: Amazon Cover
-                launch {
-                    try {
-                        val isbn10 = if (cleanIsbn.length == 13 && cleanIsbn.startsWith("978")) {
-                            val middle = cleanIsbn.substring(3, 12)
-                            var sum = 0
-                            for (i in 0 until 9) {
-                                sum += (middle[i] - '0') * (10 - i)
-                            }
-                            val check = 11 - (sum % 11)
-                            val checkStr = when (check) {
-                                10 -> "X"
-                                11 -> "0"
-                                else -> check.toString()
-                            }
-                            middle + checkStr
-                        } else {
-                            cleanIsbn
-                        }
-                        val amzUrl = "https://images.amazon.com/images/P/$isbn10.01.LZZZZZZZ.jpg"
-                        val conn = java.net.URL(amzUrl).openConnection() as java.net.HttpURLConnection
-                        conn.requestMethod = "GET"
-                        conn.connectTimeout = 3000
-                        conn.readTimeout = 3000
-                        val length = conn.contentLength
-                        if (conn.responseCode == 200 && length > 1500) {
-                            safeAdd("Amazon (Alta Res)", amzUrl)
-                        }
-                    } catch (e: Exception) {}
-                }
-
-                // Task 4: Google Books with zoom enhancement
-                launch {
-                    try {
-                        val response = com.example.network.ApiClient.googleBooksApi.searchBooks("isbn:$cleanIsbn")
-                        if (response.isSuccessful) {
-                            val body = response.body()
-                            if (body?.items != null && body.items.isNotEmpty()) {
-                                val volInfo = body.items[0].volumeInfo
-                                val thumb = volInfo?.imageLinks?.thumbnail
-                                if (thumb != null) {
-                                    val highResThumb = thumb.replace("http:", "https:")
-                                        .replace("&zoom=1", "&zoom=2")
-                                        .replace("&zoom=5", "&zoom=2")
-                                        .replace("edge=curl", "")
-                                    safeAdd("Google Books", highResThumb)
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {}
-                }
-
-                // Task 5: BrasilAPI Cover
-                launch {
-                    try {
-                        val brUrl = "https://brasilapi.com.br/api/isbn/v1/$cleanIsbn"
-                        val conn = java.net.URL(brUrl).openConnection() as java.net.HttpURLConnection
-                        conn.requestMethod = "GET"
-                        conn.connectTimeout = 3000
-                        conn.readTimeout = 3000
-                        if (conn.responseCode == 200) {
-                            val text = conn.inputStream.bufferedReader().use { it.readText() }
-                            val json = org.json.JSONObject(text)
-                            val cover = if (json.has("cover_url") && !json.isNull("cover_url")) json.getString("cover_url") else null
-                            if (!cover.isNullOrBlank()) {
-                                safeAdd("BrasilAPI (CBL)", cover)
-                            }
-                        }
-                    } catch (e: Exception) {}
-                }
-
-                // Task 6: Mercado Editorial
-                launch {
-                    try {
-                        val meUrl = "https://api.mercadoeditorial.org/api/v1.2/book?isbn=$cleanIsbn"
-                        val conn = java.net.URL(meUrl).openConnection() as java.net.HttpURLConnection
-                        conn.requestMethod = "GET"
-                        conn.connectTimeout = 3000
-                        conn.readTimeout = 3000
-                        if (conn.responseCode == 200) {
-                            val text = conn.inputStream.bufferedReader().use { it.readText() }
-                            val responseObj = org.json.JSONObject(text)
-                            if (responseObj.has("books")) {
-                                val booksArray = responseObj.getJSONArray("books")
-                                if (booksArray.length() > 0) {
-                                    val bookJson = booksArray.getJSONObject(0)
-                                    val cover = if (bookJson.has("imagem_capa") && !bookJson.isNull("imagem_capa")) bookJson.getString("imagem_capa") else null
-                                    if (!cover.isNullOrBlank()) {
-                                        safeAdd("Mercado Editorial", cover)
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {}
-                }
-            }
-            results.map { it.first to it.second.toString() }
         }
     }
-
-    val lookupBook: () -> Unit = {
-                                if (isbnToSearch.isNotBlank()) {
-                                    isSearchingIsbn = true
-                                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                        val cleanIsbn = isbnToSearch.replace("-", "").trim()
-                                        var foundBookData = false
-                                        var foundTitle = ""
-                                        var foundAuthors = ""
-                                        var foundYear = ""
-                                        var foundPages = ""
-                                        var foundPublisher = ""
-                                        var foundGenre = "Literatura Clássica"
-                                        var automaticCoverUrl: String? = null
-
-                                        // ENGINE 1: BrasilAPI (Official CBL & Brazilian Book Database)
-                                        try {
-                                            val url = java.net.URL("https://brasilapi.com.br/api/isbn/v1/${cleanIsbn}")
-                                            val connection = url.openConnection() as java.net.HttpURLConnection
-                                            connection.requestMethod = "GET"
-                                            connection.connectTimeout = 8000
-                                            connection.readTimeout = 8000
-                                            val responseCode = connection.responseCode
-                                            if (responseCode == java.net.HttpURLConnection.HTTP_OK) {
-                                                val reader = java.io.BufferedReader(java.io.InputStreamReader(connection.inputStream))
-                                                val response = reader.readText()
-                                                reader.close()
-                                                
-                                                val jsonObj = org.json.JSONObject(response)
-                                                foundTitle = if (jsonObj.has("title") && !jsonObj.isNull("title")) jsonObj.getString("title") else ""
-                                                foundAuthors = if (jsonObj.has("authors") && !jsonObj.isNull("authors")) {
-                                                    val authorsArray = jsonObj.getJSONArray("authors")
-                                                    val authorsList = mutableListOf<String>()
-                                                    for (i in 0 until authorsArray.length()) {
-                                                        authorsList.add(authorsArray.getString(i))
-                                                    }
-                                                    authorsList.joinToString(", ")
-                                                } else ""
-                                                
-                                                foundYear = if (jsonObj.has("year") && !jsonObj.isNull("year")) jsonObj.get("year").toString() else ""
-                                                foundPages = jsonObj.optInt("page_count", 0).takeIf { it > 0 }?.toString() ?: ""
-                                                val foundCover = if (jsonObj.has("cover_url") && !jsonObj.isNull("cover_url")) jsonObj.getString("cover_url") else null
-                                                if (!foundCover.isNullOrBlank()) {
-                                                    automaticCoverUrl = foundCover
-                                                }
-                                                foundPublisher = if (jsonObj.has("publisher") && !jsonObj.isNull("publisher")) jsonObj.getString("publisher") else ""
-                                                
-                                                val subjectStr = if (jsonObj.has("subjects") && !jsonObj.isNull("subjects")) {
-                                                    val array = jsonObj.getJSONArray("subjects")
-                                                    val list = mutableListOf<String>()
-                                                    for (i in 0 until array.length()) {
-                                                        list.add(array.getString(i).lowercase(java.util.Locale.getDefault()))
-                                                    }
-                                                    list.joinToString(" ")
-                                                } else ""
-
-                                                foundGenre = when {
-                                                    subjectStr.contains("ficção científica") || subjectStr.contains("ciencia ficcao") || subjectStr.contains("sci-fi") -> "Ficção Científica"
-                                                    subjectStr.contains("história") || subjectStr.contains("historia") || subjectStr.contains("history") -> "História"
-                                                    subjectStr.contains("poesia") || subjectStr.contains("poema") || subjectStr.contains("poetry") -> "Poesia"
-                                                    subjectStr.contains("escola") || subjectStr.contains("didático") || subjectStr.contains("didatico") || subjectStr.contains("educação") || subjectStr.contains("ensino") || subjectStr.contains("didática") -> "Didáticos"
-                                                    subjectStr.contains("mistério") || subjectStr.contains("misterio") || subjectStr.contains("policial") || subjectStr.contains("crime") || subjectStr.contains("thriller") || subjectStr.contains("suspense") -> "Mistério"
-                                                    subjectStr.contains("romance") || subjectStr.contains("novela") || subjectStr.contains("ficção") || subjectStr.contains("fiction") -> "Romance"
-                                                    subjectStr.contains("clássico") || subjectStr.contains("classico") || subjectStr.contains("clássicos") -> "Literatura Clássica"
-                                                    else -> "Outros"
-                                                }
-                                                foundBookData = true
-                                            }
-                                        } catch (e: Exception) {
-                                            // Fallback
-                                        }
-
-                                        // ENGINE 2: Google Books API (Fallback if BrasilAPI has no record or errored)
-                                        if (!foundBookData) {
-                                            try {
-                                                val response = com.example.network.ApiClient.googleBooksApi.searchBooks("isbn:$cleanIsbn")
-                                                if (response.isSuccessful) {
-                                                    val body = response.body()
-                                                    if (body?.items != null && body.items.isNotEmpty()) {
-                                                        val volumeInfo = body.items[0].volumeInfo
-                                                        if (volumeInfo != null) {
-                                                            foundTitle = volumeInfo.title ?: ""
-                                                            foundAuthors = volumeInfo.authors?.joinToString(", ") ?: ""
-                                                            foundYear = volumeInfo.publishedDate?.take(4) ?: ""
-                                                            if (foundPages.isBlank()) foundPages = volumeInfo.pageCount?.takeIf { it > 0 }?.toString() ?: ""
-                                                            val foundThumbnail = volumeInfo.imageLinks?.thumbnail?.replace("http:", "https:")
-                                                            if (!foundThumbnail.isNullOrBlank()) {
-                                                                automaticCoverUrl = foundThumbnail
-                                                            }
-                                                            foundPublisher = volumeInfo.publisher ?: ""
-                                                            foundBookData = true
-                                                        }
-                                                    }
-                                                }
-                                            } catch (e: Exception) {
-                                                // Fallback
-                                            }
-                                        }
-
-                                        // ENGINE 3: Open Library Book Data API (Fallback)
-                                        if (!foundBookData) {
-                                            try {
-                                                val olUrlStr = "https://openlibrary.org/api/books?bibkeys=ISBN:$cleanIsbn&format=json&jscmd=data"
-                                                val olConn = java.net.URL(olUrlStr).openConnection() as java.net.HttpURLConnection
-                                                olConn.requestMethod = "GET"
-                                                olConn.connectTimeout = 8000
-                                                olConn.readTimeout = 8000
-                                                if (olConn.responseCode == 200) {
-                                                    val text = olConn.inputStream.bufferedReader().use { it.readText() }
-                                                    val responseJson = org.json.JSONObject(text)
-                                                    val bibKey = "ISBN:$cleanIsbn"
-                                                    if (responseJson.has(bibKey)) {
-                                                        val bookJson = responseJson.getJSONObject(bibKey)
-                                                        foundTitle = if (bookJson.has("title") && !bookJson.isNull("title")) bookJson.getString("title") else ""
-                                                        
-                                                        foundAuthors = if (bookJson.has("authors") && !bookJson.isNull("authors")) {
-                                                            val authorsArray = bookJson.getJSONArray("authors")
-                                                            val authorsList = mutableListOf<String>()
-                                                            for (i in 0 until authorsArray.length()) {
-                                                                val auObj = authorsArray.getJSONObject(i)
-                                                                if (auObj.has("name")) {
-                                                                    authorsList.add(auObj.getString("name"))
-                                                                }
-                                                            }
-                                                            authorsList.joinToString(", ")
-                                                        } else ""
-                                                        
-                                                        val pubDate = if (bookJson.has("publish_date") && !bookJson.isNull("publish_date")) bookJson.getString("publish_date") else ""
-                                                        foundYear = if (pubDate.length >= 4) pubDate.takeLast(4) else pubDate
-                                                        if (foundPages.isBlank()) foundPages = bookJson.optInt("number_of_pages", 0).takeIf { it > 0 }?.toString() ?: ""
-                                                        
-                                                        foundPublisher = if (bookJson.has("publishers") && !bookJson.isNull("publishers")) {
-                                                            val pubArray = bookJson.getJSONArray("publishers")
-                                                            if (pubArray.length() > 0) {
-                                                                pubArray.getJSONObject(0).optString("name", "")
-                                                            } else ""
-                                                        } else ""
-                                                        
-                                                        val coverObj = if (bookJson.has("cover") && !bookJson.isNull("cover")) bookJson.getJSONObject("cover") else null
-                                                        if (coverObj != null) {
-                                                            automaticCoverUrl = when {
-                                                                coverObj.has("large") -> coverObj.getString("large")
-                                                                coverObj.has("medium") -> coverObj.getString("medium")
-                                                                coverObj.has("small") -> coverObj.getString("small")
-                                                                else -> null
-                                                            }
-                                                        }
-                                                        foundBookData = true
-                                                    }
-                                                }
-                                            } catch (e: Exception) {
-                                                // Ignore
-                                            }
-                                        }
-
-                                        // Concurrently load all other cover types for user choice carousel
-                                        var foundCovers: List<Pair<String, String>> = emptyList()
-                                        if (foundBookData) {
-                                            try {
-                                                foundCovers = performAllCoversSearch(cleanIsbn)
-                                            } catch (e: Exception) {}
-                                        }
-
-                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                            isSearchingIsbn = false
-                                            if (foundBookData) {
-                                                if (foundTitle.isNotBlank()) title = foundTitle
-                                                if (foundAuthors.isNotBlank()) author = foundAuthors
-                                                if (foundYear.isNotBlank() && foundYear.toIntOrNull() != null) year = foundYear
-                                                if (foundPages.isNotBlank()) pages = foundPages
-                                                if (foundPublisher.isNotBlank()) {
-                                                    location = "Ed. $foundPublisher"
-                                                }
-                                                selectedGenre = foundGenre
-                                                
-                                                if (foundCovers.isNotEmpty()) {
-                                                    foundCoversList = foundCovers
-                                                    photoPathByUri = foundCovers.first().second
-                                                    Toast.makeText(context, "Livro carregado e ${foundCovers.size} capas encontradas!", Toast.LENGTH_LONG).show()
-                                                } else if (!automaticCoverUrl.isNullOrBlank()) {
-                                                    photoPathByUri = automaticCoverUrl
-                                                    Toast.makeText(context, "Livro carregado e capa importada!", Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    Toast.makeText(context, "Livro preenchido sem capa disponível.", Toast.LENGTH_LONG).show()
-                                                }
-                                            } else {
-                                                Toast.makeText(context, "ISBN não encontrado ou bases de dados indisponíveis.", Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
     val searchCovers: () -> Unit = {
-                            val cleanIsbn = isbnToSearch.replace("-", "").trim()
-                            if (cleanIsbn.isNotBlank()) {
-                                isSearchingCovers = true
-                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                    val results = performAllCoversSearch(cleanIsbn)
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                        isSearchingCovers = false
-                                        foundCoversList = results
-                                        if (results.isEmpty()) {
-                                            Toast.makeText(context, "Nenhuma imagem encontrada nos bancos de dados para este ISBN.", Toast.LENGTH_LONG).show()
-                                        } else {
-                                            Toast.makeText(context, "Encontradas ${results.size} opções de capas!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            } else {
-                                Toast.makeText(context, "Por favor, digite um código ISBN.", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+        isSearchingCovers = true
+        searchNote = null
+        scope.launch {
+            coverOptions = com.example.network.BookSearch.covers(isbnToSearch, title, author)
+            if (coverOptions.isEmpty()) searchNote = "Nenhuma capa encontrada. Confira a internet, o título e o ISBN."
+            isSearchingCovers = false
+        }
+    }
+    if (showFinder) BookFinderDialog(onPick = fillFrom, onDismiss = { showFinder = false })
+
     val saveBook: () -> Unit = {
                     val parsedYear = year.toIntOrNull()
                     val parsedTotal = totalQuantity.toIntOrNull()
 
                     if (title.isBlank() || author.isBlank() || location.isBlank() || parsedYear == null || parsedTotal == null) {
-                        errorText = "Por favor, preencha todos os campos com valores válidos."
+                        errorText = "Falta preencher: " + listOfNotNull(
+                            "título".takeIf { title.isBlank() }, "autor".takeIf { author.isBlank() },
+                            "ano".takeIf { parsedYear == null }, "exemplares".takeIf { parsedTotal == null },
+                            "onde fica".takeIf { location.isBlank() }
+                        ).joinToString(", ") + "."
                     } else if (parsedTotal <= 0) {
                         errorText = "A quantidade total deve ser maior que zero."
-                    } else {
+                    } else if (!saving) {
+                        saving = true
+                        scope.launch {
+                        val storedCover = com.example.network.CoverStore.keep(context, photoPathByUri)
                         if (bookToEdit == null) {
                             viewModel.addBook(
                                 context = context,
@@ -3259,13 +2240,13 @@ fun AddEditBookScreen(
                                 genre = selectedGenre,
                                 year = parsedYear,
                                 location = location,
-                                photoPath = photoPathByUri,
+                                photoPath = storedCover,
                                 totalQuantity = parsedTotal,
                                 pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
                                 audience = audience,
                                 workType = workType
                             )
-                            Toast.makeText(context, "Livro cadastrado com sucesso!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Livro cadastrado.", Toast.LENGTH_SHORT).show()
                         } else {
                             viewModel.updateBook(
                                 context = context,
@@ -3276,15 +2257,16 @@ fun AddEditBookScreen(
                                 genre = selectedGenre,
                                 year = parsedYear,
                                 location = location,
-                                photoPath = photoPathByUri,
+                                photoPath = storedCover,
                                 totalQuantity = parsedTotal,
                                 pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
                                 audience = audience,
                                 workType = workType
                             )
-                            Toast.makeText(context, "Livro atualizado com sucesso!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Livro atualizado.", Toast.LENGTH_SHORT).show()
                         }
                         onBack()
+                        }
                     }
                 }
 
@@ -3335,93 +2317,39 @@ fun AddEditBookScreen(
         }
     }
 
+    val finderButton: @Composable () -> Unit = {
+        FilledTonalButton(
+            onClick = { showFinder = true },
+            shape = EducShapes.control,
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("open_book_finder")
+        ) {
+            Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (bookToEdit == null) "Buscar e preencher" else "Buscar dados")
+        }
+    }
     val isbnSection: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val wrongIsbn = isbnToSearch.isNotBlank() && !com.example.data.Isbn.isValid(isbnToSearch)
             EducField(
                 label = "ISBN",
                 value = isbnToSearch,
-                onValueChange = { isbnToSearch = it.filter { ch -> ch.isDigit() || ch == '-' } },
-                placeholder = "Ex.: 9788532530783",
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                supportingText = if (bookToEdit == null) "Opcional. Preenche os dados e busca capas em bases abertas." else "Opcional. Busca capas em bases abertas."
+                onValueChange = { isbnToSearch = it.uppercase().filter { ch -> ch.isDigit() || ch == '-' || ch == 'X' }.take(17) },
+                placeholder = "Opcional",
+                supportingText = if (wrongIsbn) "Este número não confere com um ISBN." else null
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (bookToEdit == null) {
-                    FilledTonalButton(
-                        onClick = lookupBook,
-                        enabled = !isSearchingIsbn && isbnToSearch.isNotBlank(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) {
-                        if (isSearchingIsbn) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Preencher dados", maxLines = 1)
-                    }
-                }
-                OutlinedButton(
-                    onClick = searchCovers,
-                    enabled = !isSearchingCovers && isbnToSearch.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, ThemeBorder),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                ) {
-                    if (isSearchingCovers) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Text("Buscar capas", maxLines = 1)
-                }
+            OutlinedButton(
+                onClick = searchCovers,
+                enabled = !isSearchingCovers && (title.isNotBlank() || com.example.data.Isbn.isValid(isbnToSearch)),
+                shape = EducShapes.control,
+                border = BorderStroke(1.dp, ThemeBorder),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                if (isSearchingCovers) EducLoading(size = 18.dp) else Text("Ver outras capas", maxLines = 1)
             }
-            if (foundCoversList.isNotEmpty()) {
-                Text("Escolha uma capa", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScrollWithKeyboard(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    foundCoversList.forEach { (source, coverUrl) ->
-                        val isSelected = photoPathByUri == coverUrl
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .width(92.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    photoPathByUri = coverUrl
-                                    Toast.makeText(context, "Capa de $source selecionada.", Toast.LENGTH_SHORT).show()
-                                }
-                                .semantics { selected = isSelected }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(92.dp, 122.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(LibrarySurfaceAlt)
-                                    .then(if (isSelected) Modifier.border(2.dp, ThemePurplePrimary, RoundedCornerShape(10.dp)) else Modifier)
-                            ) {
-                                AsyncImage(
-                                    model = coverUrl,
-                                    contentDescription = "Capa de $source",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                if (isSelected) {
-                                    Icon(
-                                        Icons.Outlined.CheckCircle,
-                                        contentDescription = "Selecionada",
-                                        tint = Color.White,
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(CircleShape).background(ThemePurplePrimary).padding(2.dp).size(18.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                source,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) ThemePurplePrimary else ThemeSecondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            searchNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText) }
+            if (coverOptions.isNotEmpty()) CoverStrip(coverOptions, photoPathByUri) { photoPathByUri = it }
         }
     }
 
@@ -3459,7 +2387,7 @@ fun AddEditBookScreen(
             }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text("Público", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     com.example.data.BookAudiences.all.forEach { a ->
                         EducFilterPill(label = com.example.data.BookAudiences.label(a), selected = audience == a, onClick = { audience = a })
                     }
@@ -3467,7 +2395,7 @@ fun AddEditBookScreen(
             }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text("Tipo", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     com.example.data.BookWorkTypes.all.forEach { t ->
                         EducFilterPill(label = t, selected = workType == t, onClick = { workType = t })
                     }
@@ -3535,6 +2463,7 @@ fun AddEditBookScreen(
                 )
                 Button(
                     onClick = saveBook,
+                    enabled = !saving,
                     colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
                     shape = EducShapes.control,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("submit_book_form_button")
@@ -3549,6 +2478,7 @@ fun AddEditBookScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
                     Column(modifier = Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         coverPicker(Modifier.fillMaxWidth())
+                        finderButton()
                         isbnSection()
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -3557,6 +2487,8 @@ fun AddEditBookScreen(
                     }
                 }
             } else {
+                finderButton()
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                     coverPicker(Modifier.width(112.dp))
                     Box(modifier = Modifier.weight(1f)) { identityFields() }
@@ -3644,12 +2576,12 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
 
     LazyVerticalGrid(
         columns = gridCells,
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 20.dp)
+            .padding(horizontal = 20.dp)
     ) {
         // 1. Header label & actions
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -8030,7 +6962,9 @@ private fun CatalogFilterBar(
     shown: Int,
     total: Int,
     onOpen: () -> Unit,
-    onChange: (com.example.data.CatalogFilter) -> Unit
+    onChange: (com.example.data.CatalogFilter) -> Unit,
+    status: String,
+    onStatus: (String) -> Unit
 ) {
     val chips = buildList<Pair<String, com.example.data.CatalogFilter>> {
         filter.audiences.forEach { add(com.example.data.BookAudiences.label(it) to filter.copy(audiences = filter.audiences - it)) }
@@ -8046,7 +6980,7 @@ private fun CatalogFilterBar(
         Surface(
             onClick = onOpen,
             shape = CircleShape,
-            color = if (filter.activeCount > 0) LibrarySage else LibrarySurfaceAlt.copy(alpha = 0.65f),
+            color = if (filter.activeCount > 0) LibrarySage else LibrarySurfaceAlt,
             contentColor = if (filter.activeCount > 0) LibraryForestDeep else LibraryInk,
             modifier = Modifier.minimumInteractiveComponentSize().testTag("catalog_filters_button")
         ) {
@@ -8063,6 +6997,9 @@ private fun CatalogFilterBar(
                 )
             }
         }
+        listOf("Todos", "Disponíveis", "Emprestados", "Atrasados").forEach { option ->
+            EducFilterPill(label = option, selected = option == status, onClick = { onStatus(option) })
+        }
         if (filter.sort != com.example.data.BookSort.TITLE) {
             Text(
                 filter.sort.label,
@@ -8074,7 +7011,7 @@ private fun CatalogFilterBar(
             Surface(
                 onClick = { onChange(without) },
                 shape = CircleShape,
-                color = LibrarySurfaceAlt.copy(alpha = 0.65f),
+                color = LibrarySurfaceAlt,
                 contentColor = LibraryInk,
                 modifier = Modifier.minimumInteractiveComponentSize().semantics { contentDescription = "Tirar filtro $label" }
             ) {

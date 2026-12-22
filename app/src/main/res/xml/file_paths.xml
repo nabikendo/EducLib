@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Só o que a pessoa manda compartilhar e o APK de atualização. Nada de banco, fotos ou backups. -->
 <paths>
-    <cache-path name="shared_cache" path="." />
-    <files-path name="shared_files" path="." />
+    <cache-path name="compartilhar" path="compartilhar/" />
+    <cache-path name="atualizacao" path="atualizacao/" />
 </paths>

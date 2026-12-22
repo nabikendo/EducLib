@@ -55,7 +55,7 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 **Instalação:** baixe os instaladores na release **EducLib Desktop** da página [Releases](https://github.com/nabikendo/EducLib/releases). Essa release é criada pelo workflow *Release Desktop* a partir de uma tag `desktop-vX.Y.Z`; se ainda não aparecer na página, o instalador não foi publicado e pode ser gerado conforme as instruções de desenvolvimento abaixo.
 
 - **Windows:** execute o `.msi` (ou o `.exe`). A instalação é só para o usuário atual e não pede senha de administrador.
-- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.3.1-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
+- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.4.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 

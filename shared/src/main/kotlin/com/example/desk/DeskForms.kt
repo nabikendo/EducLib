@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
+import com.example.data.isOf
 import com.example.data.loanClassLabel
 import com.example.data.loanDueDate
 import com.example.ui.theme.LibraryInk
@@ -89,6 +90,7 @@ fun LendForm(
     loans: List<LoanEntity>,
     studentDays: Long,
     teacherDays: Long,
+    studentLimit: Int = 0,
     scanButton: (@Composable () -> Unit)? = null,
     onRegister: ((String) -> Unit)? = null
 ) {
@@ -112,7 +114,7 @@ fun LendForm(
             val book = books.firstOrNull { it.id == item.bookId }
             if (book != null && book.availableQuantity > 1) Quantity(book, item.quantity) { state.quantities[book.id] = it }
         }
-        val problem = state.note ?: borrower?.let { if (state.items.isEmpty()) deskRefusal(listOf(DeskItem(-1)), it, books, loans, now)?.takeIf { m -> m != "Livro não encontrado." } else deskRefusal(state.items, it, books, loans, now) }
+        val problem = state.note ?: borrower?.let { if (state.items.isEmpty()) deskRefusal(listOf(DeskItem(-1)), it, books, loans, now, studentLimit)?.takeIf { m -> m != "Livro não encontrado." } else deskRefusal(state.itemsFor(it), it, books, loans, now, studentLimit) }
         if (problem != null) Problem(problem)
         else if (borrower != null && state.chosen.isNotEmpty()) {
             val days = if (borrower.type == "Aluno") studentDays else teacherDays
@@ -121,8 +123,8 @@ fun LendForm(
     }
 }
 
-fun LendState.canLend(borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>): Boolean =
-    borrower(borrowers).let { it != null && deskRefusal(items.map { i -> if (it.type == "Aluno") i.copy(quantity = 1) else i }, it, books, loans, System.currentTimeMillis()) == null }
+fun LendState.canLend(borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, studentLimit: Int = 0): Boolean =
+    borrower(borrowers).let { it != null && deskRefusal(items.map { i -> if (it.type == "Aluno") i.copy(quantity = 1) else i }, it, books, loans, System.currentTimeMillis(), studentLimit) == null }
 
 /** O que gravar: aluno leva sempre um exemplar de cada, mesmo que a quantidade tenha sido mexida antes de trocar o leitor. */
 fun LendState.itemsFor(borrower: BorrowerEntity): List<DeskItem> = if (borrower.type == "Aluno") items.map { it.copy(quantity = 1) } else items
@@ -153,9 +155,9 @@ class ReturnState {
 
     fun scan(code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, now: Long): Boolean {
         when (val found = readCode(code, borrowers, books)) {
-            is Scanned.Reader -> { pickReader(readerOptions(listOf(found.borrower), loans, now), loans); return true }
+            is Scanned.Reader -> { pickReader(readerOptions(listOf(found.borrower), loans, now), loans, borrowers); return true }
             is Scanned.Title -> {
-                val open = loans.filter { it.returnDate == null && it.bookId == found.book.id && (reader.isEmpty() || it.borrowerName == reader[0].title) }
+                val open = loans.filter { it.returnDate == null && it.bookId == found.book.id && (reader.isEmpty() || it.belongsTo(reader[0].id, borrowers)) }
                 val fresh = open.filter { l -> chosen.none { it.id == l.id } }
                 note = when {
                     open.isEmpty() -> "“${found.book.title}” não está emprestado" + (if (reader.isEmpty()) "." else " para este leitor.")
@@ -173,12 +175,14 @@ class ReturnState {
     }
 
     /** Trocar o leitor tira da lista o que não é dele, para não devolver o livro de outra pessoa. */
-    fun pickReader(option: List<TokenOption>, loans: List<LoanEntity>) {
+    fun pickReader(option: List<TokenOption>, loans: List<LoanEntity>, borrowers: List<BorrowerEntity>) {
         reader = option
         note = null
-        option.firstOrNull()?.let { r -> chosen = chosen.filter { c -> loans.firstOrNull { it.id == c.id }?.borrowerName == r.title } }
+        option.firstOrNull()?.let { r -> chosen = chosen.filter { c -> loans.firstOrNull { it.id == c.id }?.belongsTo(r.id, borrowers) == true } }
     }
 }
+
+private fun LoanEntity.belongsTo(readerId: Int, borrowers: List<BorrowerEntity>) = borrowers.firstOrNull { it.id == readerId }?.let { isOf(it) } == true
 
 fun loanOptions(loans: List<LoanEntity>, now: Long): List<TokenOption> = loans.filter { it.returnDate == null }.sortedBy { it.dueDate }.map { l ->
     TokenOption(
@@ -191,11 +195,11 @@ fun loanOptions(loans: List<LoanEntity>, now: Long): List<TokenOption> = loans.f
 fun ReturnForm(state: ReturnState, borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, scanButton: (@Composable () -> Unit)? = null) {
     val now = remember { System.currentTimeMillis() }
     val active = remember(loans) { loans.filter { it.returnDate == null } }
-    val readers = remember(borrowers, loans) { active.map { it.borrowerName }.toSet().let { names -> readerOptions(borrowers.filter { it.name in names }, loans, now) } }
-    val options = remember(active, state.reader) { loanOptions(active.filter { state.reader.isEmpty() || it.borrowerName == state.reader[0].title }, now) }
+    val readers = remember(borrowers, loans) { readerOptions(borrowers.filter { b -> active.any { it.isOf(b) } }, loans, now) }
+    val options = remember(active, state.reader) { loanOptions(active.filter { state.reader.isEmpty() || it.belongsTo(state.reader[0].id, borrowers) }, now) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TokenField(
-            "Leitor (opcional)", "Mostrar só os livros de alguém", readers, state.reader, { state.pickReader(it, loans) },
+            "Leitor (opcional)", "Mostrar só os livros de alguém", readers, state.reader, { state.pickReader(it, loans, borrowers) },
             single = true, emptyText = "Ninguém com esse nome está com livros.", tag = "leitor", action = scanButton
         )
         TokenField("Livros devolvidos", "Título ou leitor", options, state.chosen, { state.chosen = it; state.note = null }, startOpen = true, emptyText = if (active.isEmpty()) "Nenhum livro emprestado." else "Nada encontrado.", tag = "devolvidos")

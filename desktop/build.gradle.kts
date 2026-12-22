@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.example"
-version = "1.4.0"
+version = "1.5.0"
 
 
 // Versão do app gerada a partir de `version`, para o atualizador comparar com as releases.
@@ -46,6 +46,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
     // QR das carteirinhas e código de barras das etiquetas; a mesma versão que o app Android usa.
     implementation("com.google.zxing:core:3.4.1")
+    // Busca de livros e capas, com o mesmo código do Android (lá, org.json já vem no sistema).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.json:json:20240303")
     testImplementation(kotlin("test-junit"))
 }
 

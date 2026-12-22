@@ -1,7 +1,15 @@
 package com.example.desktop
 
 import com.example.desk.DeskItem
+import com.example.tools.ClassMove
+import com.example.tools.NewYear
+import com.example.tools.UndoStep
 import com.example.desk.deskRefusal
+import com.example.data.borrowerDeletionRefusal
+import com.example.data.borrowerIn
+import com.example.data.duplicateRefusal
+import com.example.data.linkLoans
+import com.example.data.linkReservations
 import com.example.data.BackupFormat
 import com.example.data.BackupPayload
 import com.example.data.BackupSnapshot
@@ -67,6 +75,8 @@ class LibraryStore(
     private val dataFile: Path,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
+    val covers = PhotoFolder(dataFile.resolveSibling("capas"))
+    val readerPhotos = PhotoFolder(dataFile.resolveSibling("leitores"))
     private val settingsFile: Path = dataFile.resolveSibling("configuracoes.properties")
     private val _data = MutableStateFlow(load())
     val data: StateFlow<LibraryData> = _data.asStateFlow()
@@ -94,18 +104,49 @@ class LibraryStore(
         val props = Properties().apply { Files.newInputStream(settingsFile).use { load(it) } }
         props.getProperty("student_loan_days")?.toLongOrNull()?.takeIf { it in 1..365 }?.let { studentLoanDays = it }
         props.getProperty("teacher_loan_days")?.toLongOrNull()?.takeIf { it in 1..365 }?.let { teacherLoanDays = it }
+        props.getProperty("student_loan_limit")?.toIntOrNull()?.takeIf { it in 0..100 }?.let { studentLimit = it }
     }
 
-    fun setLoanDays(student: Long, teacher: Long) {
+    /** Livros que um aluno pode ter ao mesmo tempo; 0 é sem limite. */
+    var studentLimit: Int = 0
+        private set
+
+    fun setLoanDays(student: Long, teacher: Long, limit: Int = studentLimit) {
         require(student in 1..365 && teacher in 1..365) { "Prazos devem ficar entre 1 e 365 dias." }
+        require(limit in 0..100) { "O limite deve ficar entre 0 e 100." }
+        studentLimit = limit
         studentLoanDays = student
         teacherLoanDays = teacher
         val props = Properties().apply {
             setProperty("student_loan_days", student.toString())
             setProperty("teacher_loan_days", teacher.toString())
+            setProperty("student_loan_limit", limit.toString())
         }
         Files.createDirectories(settingsFile.parent)
         Files.newOutputStream(settingsFile).use { props.store(it, "EducLib desktop") }
+    }
+
+    /** Executa a ação e devolve como desfazê-la; null se ela não mudou nada. */
+    fun undoable(message: String, action: () -> Unit): UndoStep? {
+        val before = _data.value
+        action()
+        val after = _data.value
+        return if (after == before) null else UndoStep(message, before.toSnapshot(), after.toSnapshot())
+    }
+
+    /** Volta ao estado anterior; false se algo mudou depois. */
+    fun undo(step: UndoStep): Boolean {
+        if (!step.stillApplies(_data.value.toSnapshot())) return false
+        commit { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations) }
+        return true
+    }
+
+    fun turnYear(moves: List<ClassMove>): NewYear {
+        val d = _data.value
+        val year = com.example.tools.turnYear(moves, d.borrowers, d.loans, d.reservations)
+        commit { it.copy(borrowers = year.borrowers, loans = year.loans, reservations = year.reservations) }
+        year.left.forEach { readerPhotos.remove(it.id) }
+        return year
     }
 
     /** Aplica a mudança e grava; se a gravação falhar, nada muda em memória. */
@@ -172,27 +213,29 @@ class LibraryStore(
         val name = borrower.name.trim()
         if (name.isEmpty()) throw StoreException("Informe o nome do leitor.")
         val d = _data.value
-        if (d.borrowers.any { it.id != borrower.id && it.name.equals(name, ignoreCase = true) }) {
-            throw StoreException("Já existe um leitor chamado “$name”. Os empréstimos são ligados pelo nome; use um nome diferente.")
-        }
+        duplicateRefusal(borrower.copy(name = name), d.borrowers)?.let { throw StoreException(it) }
         var savedId = borrower.id
         commit { cur ->
             if (borrower.id == 0) {
-                savedId = nextId(cur.borrowers) { it.id }
+                // Quem foi excluído continua no histórico: reaproveitar o número daria esse histórico ao novo leitor.
+                savedId = maxOf(nextId(cur.borrowers) { it.id }, (cur.loans.maxOfOrNull { it.borrowerId ?: 0 } ?: 0) + 1, (cur.reservations.maxOfOrNull { it.borrowerId ?: 0 } ?: 0) + 1)
                 cur.copy(borrowers = cur.borrowers + borrower.copy(id = savedId, name = name))
             } else {
-                cur.copy(borrowers = cur.borrowers.map { if (it.id == borrower.id) borrower.copy(name = name) else it })
+                cur.copy(
+                    borrowers = cur.borrowers.map { if (it.id == borrower.id) borrower.copy(name = name) else it },
+                    loans = cur.loans.map { if (it.borrowerId == borrower.id) it.copy(borrowerName = name) else it },
+                    reservations = cur.reservations.map { if (it.borrowerId == borrower.id) it.copy(borrowerName = name) else it }
+                )
             }
         }
+        if (borrower.id == 0) readerPhotos.remove(savedId)
         return savedId
     }
 
     fun deleteBorrower(borrowerId: Int) {
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: return
-        if (d.loans.any { it.borrowerName == borrower.name && it.returnDate == null }) {
-            throw StoreException("${borrower.name} tem empréstimos ativos. Registre as devoluções antes de excluir.")
-        }
+        borrowerDeletionRefusal(borrower, d.loans)?.let { throw StoreException(it) }
         commit { it.copy(borrowers = it.borrowers.filterNot { b -> b.id == borrowerId }) }
     }
 
@@ -209,7 +252,7 @@ class LibraryStore(
         val now = clock()
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: throw StoreException("Leitor não encontrado.")
-        deskRefusal(items, borrower, d.books, d.loans, now)?.let { throw StoreException(it) }
+        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit)?.let { throw StoreException(it) }
         val borrowerClass = borrower.loanClassLabel()
         commit { start ->
             items.fold(start) { cur, item ->
@@ -223,7 +266,8 @@ class LibraryStore(
                     borrowerClass = borrowerClass,
                     loanDate = now,
                     dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays),
-                    quantity = item.quantity
+                    quantity = item.quantity,
+                    borrowerId = borrower.id
                 )
                 cur.copy(loans = cur.loans + loan, books = cur.books.map { if (it.id == book.id) it.afterLoan(item.quantity, now) else it })
             }
@@ -249,10 +293,10 @@ class LibraryStore(
         return copy(
             loans = updated,
             books = books.map { if (it.id == loan.bookId) it.afterReturn(outcome.returnedQuantity) else it },
-            borrowers = borrowers.map { b ->
-                if (b.name != loan.borrowerName) b
+            borrowers = loan.borrowerIn(borrowers).let { owner -> borrowers.map { b ->
+                if (b.id != owner?.id) b
                 else penaltyBlockedUntil(loan, now, b.blockedUntil, now)?.let { b.copy(blockedUntil = it) } ?: b
-            }
+            } }
         )
     }
 
@@ -313,6 +357,15 @@ class LibraryStore(
 
     // ---------------------------------------------------------------- Backup
 
+    fun writeProtected(password: String, output: java.io.OutputStream) = PortableCopy.writeProtected(password, _data.value.toSnapshot(), covers, readerPhotos, output)
+
+    /** Troca tudo pela cópia, fotos inclusive. */
+    fun restore(copy: OpenedCopy) {
+        importBackup(copy.payload)
+        covers.replaceAll(copy.covers)
+        if ((copy.payload.formatVersion ?: 1) >= BackupFormat.CURRENT_FORMAT_VERSION) readerPhotos.replaceAll(copy.readers)
+    }
+
     fun exportJson(): String = BackupFormat.toJson(_data.value.toSnapshot(), createdAt = clock())
 
     /** Relatório CSV dos empréstimos em atraso na data atual do relógio do store. */
@@ -332,6 +385,8 @@ class LibraryStore(
     private fun LibraryData.sanitized(): LibraryData {
         val positionIds = positions.map { it.id }.toSet()
         return copy(
+            loans = linkLoans(loans, borrowers),
+            reservations = linkReservations(reservations, borrowers),
             books = books.map { b ->
                 val photo = b.photoPath?.takeIf { runCatching { Files.exists(Path.of(it)) }.getOrDefault(false) }
                 val pos = b.posicaoEstanteId?.takeIf { it in positionIds }

@@ -20,7 +20,7 @@ class DeskRulesTest {
     private val memorias = book(2, "Memórias Póstumas de Brás Cubas")
     private val esgotado = book(3, "Iracema", copies = 0)
     private val books = listOf(areia, memorias, esgotado)
-    private fun loan(id: Int, book: BookEntity, who: BorrowerEntity, due: Long) = LoanEntity(id = id, bookId = book.id, bookTitle = book.title, bookAuthor = "", borrowerName = who.name, borrowerClass = "", loanDate = 0, dueDate = due)
+    private fun loan(id: Int, book: BookEntity, who: BorrowerEntity, due: Long) = LoanEntity(id = id, bookId = book.id, bookTitle = book.title, bookAuthor = "", borrowerName = who.name, borrowerClass = "", loanDate = 0, dueDate = due, borrowerId = who.id)
 
     @Test fun oneBadBookRefusesTheWholeDesk() {
         assertNull(deskRefusal(listOf(DeskItem(1), DeskItem(2)), ana, books, emptyList(), now))

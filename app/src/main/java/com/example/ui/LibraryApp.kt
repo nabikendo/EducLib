@@ -41,6 +41,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import com.example.glass.glassSource
+import com.example.glass.rememberGlassState
+import com.example.data.borrowerIn
+import com.example.data.isBlocked
+import com.example.data.isOf
 import com.example.data.renewals
 import com.example.data.WeeklySuggestionEntity
 import androidx.compose.ui.Alignment
@@ -130,6 +135,11 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         bookToEditId = null
     }
 
+    val scrollTitle = remember { ScrollTitle() }
+    var quickLend by rememberSaveable { mutableStateOf(false) }
+    var quickReturn by rememberSaveable { mutableStateOf(false) }
+    if (quickLend) LendDialog(viewModel) { quickLend = false }
+    if (quickReturn) ReturnDialog(viewModel) { quickReturn = false }
     val glass = rememberGlassState()
     val goToTab: (Int) -> Unit = { tab ->
         selectedTab = tab
@@ -159,7 +169,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
 
     // A mesma tela muda de lugar entre os layouts (vidro, Expressive, celular, tablet) sem perder o que
     // estava aberto, a rolagem ou o que foi digitado.
-    val screen = remember { movableContentOf { currentScreen() } }
+    val screen = remember { movableContentOf { CompositionLocalProvider(LocalScrollTitle provides scrollTitle) { currentScreen() } } }
 
     val expressive = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
 
@@ -189,15 +199,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                     ) {
                         screen()
                         if (!showingForm && selectedTab == 0) {
-                            FloatingActionButton(
-                                onClick = { isAddingBookRoute = true },
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 16.dp, bottom = 16.dp)
-                                    .testTag("fab_add_book")
-                            ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro") }
+                            DeskFabMenu({ goToTab(0); isAddingBookRoute = true }, { quickLend = true }, { quickReturn = true }, Modifier.align(Alignment.BottomEnd))
                         }
                     }
                     if (!showingForm) {
@@ -240,17 +242,19 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                 ) { screen() }
                 if (!showingForm) {
                     if (selectedTab == 0) {
-                        FloatingActionButton(
-                            onClick = { isAddingBookRoute = true },
-                            containerColor = ThemePurplePrimary,
-                            contentColor = LibraryOnAccent,
-                            shape = CircleShape,
-                            modifier = Modifier
+                        // Vidro com a cor do destaque: a única peça tingida, porque é a ação principal.
+                        Box(
+                            Modifier
                                 .align(Alignment.BottomEnd)
                                 .windowInsetsPadding(WindowInsets.navigationBars)
                                 .padding(end = 20.dp, bottom = 96.dp)
-                                .testTag("fab_add_book")
-                        ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro") }
+                                .size(58.dp)
+                                .glass(glass, CircleShape, tint = ThemePurplePrimary)
+                                .clip(CircleShape)
+                                .clickable(onClickLabel = "Adicionar livro", role = androidx.compose.ui.semantics.Role.Button) { isAddingBookRoute = true }
+                                .testTag("fab_add_book"),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro", tint = LibraryOnAccent) }
                     }
                     GlassTabBar(
                         glass = glass,
@@ -264,6 +268,15 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
                 }
             }
         }
+        ScrollTitleBar(
+            scrollTitle, glass,
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = if (isWideTablet) 228.dp else if (isTablet) 200.dp else 0.dp, top = 8.dp)
+        )
+        UndoBar(
+            viewModel, glass,
+            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = if (isTablet) 220.dp else 0.dp, bottom = if (isTablet) 20.dp else 94.dp)
+        )
     }
 }
 
@@ -293,11 +306,13 @@ fun RenderScreen(
         AppScreenRoute(selectedTab, isAdding, editingBookId, editingBook, isShelves)
     }
 
+    val expressiveMotion = isExpressive
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     AnimatedContent(
         targetState = route,
         transitionSpec = {
-            fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
-                fadeOut(animationSpec = tween(durationMillis = 140))
+            if (expressiveMotion) (fadeIn(tween(180)) + androidx.compose.animation.scaleIn(spatial, initialScale = 0.94f)) togetherWith fadeOut(tween(110))
+            else fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith fadeOut(animationSpec = tween(durationMillis = 140))
         },
         label = "educLib_screen_transition"
     ) { targetRoute ->
@@ -329,443 +344,6 @@ fun RenderScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-// --- BENTO STYLE QUICK STATS ---
-@Composable
-fun CollectionAvailabilityCard(
-    totalCopies: Int,
-    availableCopies: Int,
-    modifier: Modifier = Modifier
-) {
-    val fillPercentage = if (totalCopies > 0) availableCopies.toFloat() / totalCopies else 0f
-    val displayPercentage = (fillPercentage * 100).toInt()
-    val availabilityMessage = when {
-        totalCopies == 0 -> "Cadastre exemplares para começar"
-        availableCopies == 0 -> "Nenhum exemplar disponível"
-        displayPercentage < 50 -> "Poucas cópias disponíveis"
-        else -> "Boa disponibilidade no acervo"
-    }
-    val availabilityColor = when {
-        totalCopies == 0 -> ThemeSecondaryText
-        availableCopies == 0 -> StatusOverdueRedText
-        displayPercentage < 50 -> StatusBorrowedAmberText
-        else -> StatusAvailableGreenText
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, ThemeBorder),
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1.3f)) {
-                Text(
-                    text = "DISPONIBILIDADE DO ACERVO",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = ThemePurplePrimary,
-                    letterSpacing = 0.5.sp
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "$availableCopies de $totalCopies cópias livres",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ThemeSecondaryText,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = availabilityMessage,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = availabilityColor,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .weight(0.7f),
-                contentAlignment = Alignment.Center
-            ) {
-                val primaryColor = ThemePurplePrimary
-                val trackColor = ThemePurpleLight
-                val scale = fillPercentage
-                
-                androidx.compose.foundation.Canvas(modifier = Modifier.size(54.dp)) {
-                    // Track circle
-                    drawCircle(
-                        color = trackColor,
-                        style = Stroke(width = 7.dp.toPx())
-                    )
-                    // Loaded progress arc
-                    drawArc(
-                        color = primaryColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * scale,
-                        useCenter = false,
-                        style = Stroke(width = 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    )
-                }
-                
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "$displayPercentage%",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemeOnBackground
-                    )
-                    Text(
-                        text = "livres",
-                        fontSize = 12.sp,
-                        color = ThemeSecondaryText,
-                        lineHeight = 14.sp
-                    )
-                }
-            }
-        }
-    }
-}
-
-// --- BENTO STYLE QUICK STATS WITH RESPONSIVE LAYOUTS ---
-@Composable
-fun BentoStats(
-    books: List<BookEntity>,
-    loans: List<LoanEntity>,
-    onInsightsClick: (() -> Unit)? = null
-) {
-    val activeLoans = loans.count { it.returnDate == null }
-    val overdueLoans = loans.count { it.calculatedIsOverdue() }
-    val totalCopies = books.sumOf { it.totalQuantity }
-    val availableCopies = books.sumOf { it.availableQuantity }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        val isWide = maxWidth >= 600.dp
-        Column(modifier = Modifier.fillMaxWidth()) {
-        
-        if (isWide) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                    // Overdue
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (onInsightsClick != null) Modifier.clickable { onInsightsClick() } else Modifier),
-                        colors = CardDefaults.cardColors(containerColor = BentoPurpleActive),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(
-                                text = "ATRASADOS",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = BentoPurpleActiveOn,
-                                letterSpacing = 0.5.sp
-                            )
-                            Row(
-                                modifier = Modifier.padding(top = 8.dp),
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "$overdueLoans",
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Light,
-                                    color = BentoPurpleActiveOn
-                                )
-                                if (overdueLoans > 0) {
-                                    Text(
-                                        text = "atenção",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = StatusOverdueRedText,
-                                        modifier = Modifier.padding(bottom = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Borrowed
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (onInsightsClick != null) Modifier.clickable { onInsightsClick() } else Modifier),
-                        colors = CardDefaults.cardColors(containerColor = BentoLilacSecondary),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(
-                                text = "EMPRÉSTIMOS ATIVOS",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = BentoLilacSecondaryOn,
-                                letterSpacing = 0.5.sp
-                            )
-                            Row(
-                                modifier = Modifier.padding(top = 8.dp),
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "$activeLoans",
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Light,
-                                    color = BentoLilacSecondaryOn
-                                )
-                                Text(
-                                    text = "em circulação",
-                                    fontSize = 12.sp,
-                                    color = ThemeSecondaryText,
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Availability Ring Chart
-                    CollectionAvailabilityCard(
-                        totalCopies = totalCopies,
-                        availableCopies = availableCopies,
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .then(if (onInsightsClick != null) Modifier.clickable { onInsightsClick() } else Modifier)
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(if (onInsightsClick != null) Modifier.clickable { onInsightsClick() } else Modifier),
-                            colors = CardDefaults.cardColors(containerColor = BentoPurpleActive),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text(
-                                    text = "ATRASADOS",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = BentoPurpleActiveOn,
-                                    letterSpacing = 0.5.sp
-                                )
-                                Row(
-                                    modifier = Modifier.padding(top = 4.dp),
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "$overdueLoans",
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Light,
-                                        color = BentoPurpleActiveOn
-                                    )
-                                    if (overdueLoans > 0) {
-                                        Text(
-                                            text = "atenção",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = StatusOverdueRedText,
-                                            modifier = Modifier.padding(bottom = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(if (onInsightsClick != null) Modifier.clickable { onInsightsClick() } else Modifier),
-                            colors = CardDefaults.cardColors(containerColor = BentoLilacSecondary),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text(
-                                    text = "EMPRÉSTIMOS ATIVOS",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = BentoLilacSecondaryOn,
-                                    letterSpacing = 0.5.sp
-                                )
-                                Row(
-                                    modifier = Modifier.padding(top = 4.dp),
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "$activeLoans",
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Light,
-                                        color = BentoLilacSecondaryOn
-                                    )
-                                    Text(
-                                        text = "ativos",
-                                        fontSize = 12.sp,
-                                        color = ThemeSecondaryText,
-                                        modifier = Modifier.padding(bottom = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    CollectionAvailabilityCard(
-                        totalCopies = totalCopies,
-                        availableCopies = availableCopies,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (onInsightsClick != null) Modifier.clickable { onInsightsClick() } else Modifier)
-                    )
-                }
-            }
-
-        if (onInsightsClick != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onInsightsClick() }
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.TrendingUp,
-                    contentDescription = null,
-                    tint = ThemePurplePrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Ver insights avançados, livros populares e estoque crítico 📊",
-                    color = ThemePurplePrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    textDecoration = TextDecoration.Underline
-                )
-            }
-        }
-    }
-    }
-}
-
-@Composable
-fun LibrarianPocketGuide() {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFA889FA).copy(alpha = 0.08f)),
-        border = BorderStroke(1.dp, ThemePurplePrimary.copy(alpha = 0.2f)),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Help,
-                        contentDescription = null,
-                        tint = ThemePurplePrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "💡 Guia Rápido para o Bibliotecário",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemePurplePrimary
-                    )
-                }
-                Text(
-                    text = if (expanded) "Fechar ▲" else "Ver passo a passo ▼",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            if (expanded) {
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = ThemePurplePrimary.copy(alpha = 0.15f))
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GuideItem(
-                        icon = Icons.Outlined.Book,
-                        title = "Como Registrar um Empréstimo?",
-                        desc = "Toque em qualquer livro abaixo, toque no botão 'Emprestar', digite o nome do leitor (Aluno ou Professor) e confirme. O prazo é calculado de forma totalmente automática!"
-                    )
-                    GuideItem(
-                        icon = Icons.Outlined.KeyboardReturn,
-                        title = "Como Registrar Devolução ou Renovação?",
-                        desc = "Vá na aba 'Empréstimos', encontre o empréstimo na lista e clique em 'Devolver' ou 'Renovar (+7 dias)'. Se houver atraso, o app mostrará um alerta vermelho."
-                    )
-                    GuideItem(
-                        icon = Icons.AutoMirrored.Outlined.Send,
-                        title = "Como Notificar Leitor sobre Atraso via WhatsApp?",
-                        desc = "Nos empréstimos atrasados, toque no botão verde 'Alertar WhatsApp'. Você poderá revisar e editar o texto pré-criado e abrir o WhatsApp para enviar em 1 clique."
-                    )
-                    GuideItem(
-                        icon = Icons.Outlined.Layers,
-                        title = "Como Localizar um Livro nas Estantes?",
-                        desc = "Na caixa de busca acima, digite o nome da estante (ex: 'Estante A') ou coordenada (ex: 'C1') na busca acima para ver na hora todos os livros que estão guardados lá fisicamente."
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun GuideItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    desc: String
-) {
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ThemePurplePrimary,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(16.dp)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = ThemeOnBackground
-            )
-            Text(
-                text = desc,
-                fontSize = 12.sp,
-                color = ThemeSecondaryText,
-                lineHeight = 15.sp
-            )
         }
     }
 }
@@ -833,7 +411,10 @@ fun CatalogTab(
     val gridCells = if (isTablet) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1)
     val splitView = isTablet && maxWidth >= 850.dp
     Row(modifier = Modifier.fillMaxSize()) {
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    ReportScroll("Acervo", grid)
     LazyVerticalGrid(
+        state = grid,
         columns = gridCells,
         contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -926,12 +507,7 @@ fun CatalogTab(
                     isOverdue = isOverdue,
                     onEdit = { onEditBookClick(book) },
                     onDelete = {
-                        AlertDialogHelper.showConfirmDialog(
-                            context = context,
-                            title = "Excluir livro",
-                            message = "Deseja realmente excluir ‘${book.title}’?",
-                            onConfirm = { viewModel.deleteBook(context, book) }
-                        )
+                        viewModel.deleteBook(context, book)
                     },
                     onLoan = { showDialogForLoanBook = book },
                     onCardClick = {
@@ -1331,7 +907,10 @@ fun LoansTab(viewModel: LibraryViewModel) {
 
     if (lending) LendDialog(viewModel) { lending = false }
     if (receiving) ReturnDialog(viewModel) { receiving = false }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    ReportScroll("Empréstimos", grid)
     LazyVerticalGrid(
+        state = grid,
         columns = gridCells,
         contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1358,17 +937,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
         }
 
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { lending = true }, shape = EducShapes.control,
-                    modifier = Modifier.weight(1f).widthIn(max = 260.dp).heightIn(min = 50.dp).testTag("abrir_emprestar")
-                ) { Text("Emprestar") }
-                FilledTonalButton(
-                    onClick = { receiving = true }, enabled = loans.any { it.returnDate == null }, shape = EducShapes.control,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
-                    modifier = Modifier.weight(1f).widthIn(max = 260.dp).heightIn(min = 50.dp).testTag("abrir_devolver")
-                ) { Text("Devolver") }
-            }
+            DeskButtons(loans.any { it.returnDate == null }, { lending = true }, { receiving = true })
         }
 
         // 3. Search Bar
@@ -1411,18 +980,14 @@ fun LoansTab(viewModel: LibraryViewModel) {
             } else {
                 items(reservations, key = { it.id }) { reservation ->
                     val book = books.find { it.id == reservation.bookId }
-                    val borrowerPhone = allBorrowers.find { it.name == reservation.borrowerName }?.phone
+                    val borrowerPhone = reservation.borrowerIn(allBorrowers)?.phone
                     ReservationCard(
                         reservation = reservation,
                         bookAvailable = (book?.availableQuantity ?: 0) > 0,
                         borrowerPhone = borrowerPhone,
                         onPromote = {
-                            viewModel.promoteReservationToLoan(context, reservation) { success ->
-                                if (success) {
-                                    Toast.makeText(context, "Reserva promovida a empréstimo com sucesso!", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "Falha ao emprestar exemplar.", Toast.LENGTH_SHORT).show()
-                                }
+                            viewModel.promoteReservationToLoan(context, reservation) { refusal ->
+                                Toast.makeText(context, refusal ?: "Empréstimo registrado.", Toast.LENGTH_LONG).show()
                             }
                         },
                         onApprove = {
@@ -1436,12 +1001,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                             }
                         },
                         onDelete = {
-                            AlertDialogHelper.showConfirmDialog(
-                                context = context,
-                                title = "Cancelar Reserva",
-                                message = "Tem certeza de que deseja cancelar esta reserva para ${reservation.borrowerName}?",
-                                onConfirm = { viewModel.deleteReservation(context, reservation.id) }
-                            )
+                            viewModel.deleteReservation(context, reservation.id)
                         }
                     )
                 }
@@ -1465,9 +1025,9 @@ fun LoansTab(viewModel: LibraryViewModel) {
                 }
             } else {
                 items(filteredLoans, key = { it.id }) { loan ->
-                    val borrowerPhone = allBorrowers.find { it.name == loan.borrowerName }?.phone
+                    val matchingBorrower = loan.borrowerIn(allBorrowers)
+                    val borrowerPhone = matchingBorrower?.phone
                     val matchingBook = books.find { it.id == loan.bookId }
-                    val matchingBorrower = allBorrowers.find { it.name.lowercase() == loan.borrowerName.lowercase() }
                     LoanCard(
                         loan = loan,
                         renewalCount = loan.renewals(studentDays, teacherDays),
@@ -1488,21 +1048,14 @@ fun LoansTab(viewModel: LibraryViewModel) {
                                 showPartialReturnDialog = loan
                             } else {
                                 viewModel.returnBook(context, loan.id, 1) { success ->
-                                    if (success) {
-                                        Toast.makeText(context, "Livro devolvido com sucesso!", Toast.LENGTH_SHORT).show()
-                                    } else {
+                                    if (!success) {
                                         Toast.makeText(context, "Não foi possível registrar a devolução.", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
                         },
                         onDelete = {
-                            AlertDialogHelper.showConfirmDialog(
-                                context = context,
-                                title = "Apagar Registro",
-                                message = "Deseja excluir este registro de empréstimo? Se o status estiver em aberto, o exemplar voltará ao acervo.",
-                                onConfirm = { viewModel.deleteLoan(context, loan) }
-                            )
+                            viewModel.deleteLoan(context, loan)
                         },
                         onAlertWhatsApp = {
                             showWhatsAppDialogForLoan = loan
@@ -1520,9 +1073,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
             onConfirm = { quantityToReturn ->
                 showPartialReturnDialog = null
                 viewModel.returnBook(context, loan.id, quantityToReturn) { success ->
-                    if (success) {
-                        Toast.makeText(context, "Devolução parcial registrada!", Toast.LENGTH_SHORT).show()
-                    } else {
+                    if (!success) {
                         Toast.makeText(context, "Não foi possível registrar a devolução parcial.", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -1531,14 +1082,15 @@ fun LoansTab(viewModel: LibraryViewModel) {
     }
 
     showWhatsAppDialogForLoan?.let { loan ->
-        val borrowerPhone = allBorrowers.find { it.name == loan.borrowerName }?.phone
+        val owner = loan.borrowerIn(allBorrowers)
+        val borrowerPhone = owner?.phone
         OverdueWhatsAppDialog(
             loan = loan,
             initialPhone = borrowerPhone,
             onDismiss = { showWhatsAppDialogForLoan = null },
             onSubmit = { finalPhone, finalMessage ->
                 showWhatsAppDialogForLoan = null
-                viewModel.updateBorrowerPhone(context, loan.borrowerName, finalPhone)
+                viewModel.updateBorrowerPhone(context, owner, finalPhone)
                 
                 try {
                     val parsedNumber = finalPhone.replace(Regex("[^0-9]"), "")
@@ -1847,14 +1399,6 @@ fun OverdueWhatsAppDialog(
     }
 }
 
-private fun Context.findActivity(): Activity? {
-    var cur = this
-    while (cur is ContextWrapper) {
-        if (cur is Activity) return cur
-        cur = cur.baseContext
-    }
-    return null
-}
 
 // --- SCREEN: ADD & EDIT BOOK ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -2306,7 +1850,10 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
     }
 
     if (printingTickets) PrintTicketsDialog(groupedByTurma.values.flatten()) { printingTickets = false }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    ReportScroll("Leitores", grid)
     LazyVerticalGrid(
+        state = grid,
         columns = gridCells,
         contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2384,7 +1931,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
                 }
 
                 items(borrowersInTurma) { borrower ->
-                    val totalActive = loans.count { it.borrowerName.lowercase() == borrower.name.lowercase() && it.returnDate == null }
+                    val totalActive = loans.count { it.isOf(borrower) && it.returnDate == null }
                     BorrowerCard(
                         borrower = borrower,
                         totalActiveLoans = totalActive,
@@ -2506,6 +2053,7 @@ fun BorrowerAvatar(
     size: androidx.compose.ui.unit.Dp = 72.dp,
     borderWidth: androidx.compose.ui.unit.Dp = 1.5.dp
 ) {
+    val portrait = avatarShape()
     val initials = if (name.isNotBlank()) name.take(2).uppercase() else "LE"
     val avatarColorAndIcon = remember(photoUri) {
         when (photoUri) {
@@ -2521,9 +2069,9 @@ fun BorrowerAvatar(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(portrait)
             .background(LibrarySurface)
-            .border(borderWidth, ThemePurplePrimary, CircleShape),
+            .border(borderWidth, ThemePurplePrimary, portrait),
         contentAlignment = Alignment.Center
     ) {
         if (avatarColorAndIcon != null) {
@@ -2612,7 +2160,7 @@ fun AddEditBorrowerDialog(
         }
     }
 
-    val saveBorrower: () -> Unit = {
+    val saveBorrower: () -> Unit = saver@{
                             val classRoomOk = classRoom.isNotBlank()
                             val isIdentifierRequired = type == "Professor"
                             val identifierOk = !isIdentifierRequired || identifier.isNotBlank()
@@ -2626,6 +2174,12 @@ fun AddEditBorrowerDialog(
                             } else {
                                 val finalClassRoom = classRoom.trim()
                                 val finalIdentifier = identifier.trim().ifBlank { "Sem Matrícula" }
+                                val candidate = BorrowerEntity(id = borrowerToEdit?.id ?: 0, name = name.trim(), type = type, identifier = finalIdentifier, classRoom = finalClassRoom)
+                                val refusal = com.example.data.duplicateRefusal(candidate, viewModel.allBorrowers.value)
+                                if (refusal != null) {
+                                    errorText = refusal
+                                    return@saver
+                                }
 
                                 if (borrowerToEdit == null) {
                                     viewModel.addBorrower(context, name.trim(), type, finalIdentifier, phone.trim(), finalClassRoom, photoUri)
@@ -2759,8 +2313,8 @@ fun BorrowerDetailsDialog(
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     
-    val userLoans = remember(loans, borrower.name) {
-        loans.filter { it.borrowerName.lowercase() == borrower.name.lowercase() }
+    val userLoans = remember(loans, borrower) {
+        loans.filter { it.isOf(borrower) }
     }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
@@ -2859,8 +2413,9 @@ fun BorrowerDetailsDialog(
                                 title = "Excluir Cadastro",
                                 message = "Deseja realmente remover o leitor \"${borrower.name}\" do banco de dados local?",
                                 onConfirm = {
-                                    viewModel.deleteBorrower(context, borrower)
-                                    onDismiss()
+                                    viewModel.deleteBorrower(context, borrower) { refusal ->
+                                        if (refusal != null) Toast.makeText(context, refusal, Toast.LENGTH_LONG).show() else onDismiss()
+                                    }
                                 }
                             )
                         }
@@ -3115,12 +2670,7 @@ fun BookDetailsDialog(
                         leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = StatusOverdueRedText) },
                         onClick = {
                             menuOpen = false
-                            AlertDialogHelper.showConfirmDialog(
-                                context = context,
-                                title = "Excluir Livro",
-                                message = "Deseja realmente excluir \"${book.title}\"? O histórico de empréstimos devolvidos é mantido e as reservas deste livro são removidas. Livros com exemplares emprestados não podem ser excluídos.",
-                                onConfirm = { viewModel.deleteBook(context, book, onDeleted = onDismiss) }
-                            )
+                            viewModel.deleteBook(context, book, onDeleted = onDismiss)
                         }
                     )
                 }
@@ -3207,8 +2757,8 @@ fun BookDetailsDialog(
                         if (book.availableQuantity > 0) {
                             FilledTonalButton(
                                 onClick = {
-                                    viewModel.promoteReservationToLoan(context, reservation) { success ->
-                                        Toast.makeText(context, if (success) "Reserva promovida a empréstimo!" else "Erro ao promover reserva.", Toast.LENGTH_SHORT).show()
+                                    viewModel.promoteReservationToLoan(context, reservation) { refusal ->
+                                        Toast.makeText(context, refusal ?: "Empréstimo registrado.", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
@@ -3218,7 +2768,6 @@ fun BookDetailsDialog(
                         IconButton(
                             onClick = {
                                 viewModel.deleteReservation(context, reservation.id)
-                                Toast.makeText(context, "Reserva cancelada.", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.size(44.dp)
                         ) { Icon(Icons.Outlined.Close, contentDescription = "Cancelar reserva de ${reservation.borrowerName}", tint = ThemeSecondaryText) }
@@ -3297,8 +2846,8 @@ fun BookDetailsDialog(
             book = book,
             viewModel = viewModel,
             onDismiss = { showReserveDialog = false },
-            onConfirmReserve = { name, classDetail ->
-                viewModel.createReservation(context, book.id, name, classDetail) { success ->
+            onConfirmReserve = { reader ->
+                viewModel.createReservation(context, book.id, reader) { success ->
                     if (success) {
                         Toast.makeText(context, "Reserva realizada com sucesso!", Toast.LENGTH_SHORT).show()
                     }
@@ -3331,566 +2880,6 @@ fun BookDetailsDialog(
     }
 }
 
-@Composable
-fun LibraryInsightsDialog(
-    books: List<BookEntity>,
-    loans: List<LoanEntity>,
-    onDismiss: () -> Unit
-) {
-    val totalLoans = loans.size
-    val returnedLoans = loans.count { it.returnDate != null }
-    val returnRate = if (totalLoans > 0) (returnedLoans * 100) / totalLoans else 100
-
-    // Top 3 popular books
-    val popularBooks = remember(loans) {
-        loans.groupBy { it.bookTitle }
-            .map { (title, titleLoans) ->
-                val author = titleLoans.firstOrNull()?.bookAuthor ?: ""
-                title to Pair(author, titleLoans.sumOf { it.quantity })
-            }
-            .sortedByDescending { it.second.second }
-            .take(3)
-    }
-
-    // Top 3 readers
-    val topBorrowers = remember(loans) {
-        loans.groupBy { it.borrowerName }
-            .map { (name, borrowerLoans) ->
-                val classRoom = borrowerLoans.firstOrNull()?.borrowerClass ?: ""
-                name to Pair(classRoom, borrowerLoans.sumOf { it.quantity })
-            }
-            .sortedByDescending { it.second.second }
-            .take(3)
-    }
-
-    // Alert of 0 available supply
-    val outOfStockBooks = remember(books) {
-        books.filter { it.totalQuantity > 0 && it.availableQuantity == 0 }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.85f)
-                .padding(vertical = 12.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-                    .verticalScrollWithKeyboard(rememberScrollState())
-            ) {
-                // Header of Dialog
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ThemePurpleLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.TrendingUp,
-                                contentDescription = null,
-                                tint = ThemePurplePrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Métricas & Insights",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = ThemeOnBackground
-                            )
-                            Text(
-                                text = "Inteligência de acervo e estatísticas",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ThemeSecondaryText
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(ThemeBackground)
-                            .size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Clear,
-                            contentDescription = "Fechar",
-                            tint = ThemeSecondaryText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // Item 1: High Level Indicator Metrics Row
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Card(
-                                modifier = Modifier.weight(1f),
-                                colors = CardDefaults.cardColors(containerColor = ThemePurpleLight.copy(alpha = 0.4f)),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(
-                                        text = "EMPRÉSTIMOS",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ThemePurplePrimary,
-                                        letterSpacing = 0.5.sp
-                                    )
-                                    Text(
-                                        text = "$totalLoans",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ThemePurplePrimary,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                    Text(
-                                        text = "registros totais",
-                                        fontSize = 12.sp,
-                                        color = ThemeSecondaryText
-                                    )
-                                }
-                            }
-
-                            Card(
-                                modifier = Modifier.weight(1f),
-                                colors = CardDefaults.cardColors(containerColor = StatusAvailableGreenBg.copy(alpha = 0.3f)),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(
-                                        text = "TAXA DE RETORNO",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = StatusAvailableGreenText,
-                                        letterSpacing = 0.5.sp
-                                    )
-                                    Text(
-                                        text = "$returnRate%",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = StatusAvailableGreenText,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                    Text(
-                                        text = "livros devolvidos",
-                                        fontSize = 12.sp,
-                                        color = ThemeSecondaryText
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        WeeklyLoanLineChart(loans = loans)
-                    }
-
-                    item {
-                        MostReadGenresBarChart(books = books, loans = loans)
-                    }
-
-                    // Item 2: Popular Books Top 3
-                    item {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Star,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFFB300),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Livros Mais Procurados (Top 3)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThemeOnBackground
-                                )
-                            }
-
-                            if (popularBooks.isEmpty()) {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "Histórico de empréstimos vazio.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = ThemeSecondaryText
-                                        )
-                                    }
-                                }
-                            } else {
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                                    border = BorderStroke(1.dp, ThemeBorder),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column {
-                                        popularBooks.forEachIndexed { index, pair ->
-                                            val title = pair.first
-                                            val author = pair.second.first
-                                            val count = pair.second.second
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(14.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(28.dp)
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .background(
-                                                                when (index) {
-                                                                    0 -> Color(0xFFFFD700).copy(alpha = 0.2f)
-                                                                    1 -> Color(0xFFC0C0C0).copy(alpha = 0.2f)
-                                                                    else -> Color(0xFFCD7F32).copy(alpha = 0.2f)
-                                                                }
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            text = "${index + 1}",
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = when (index) {
-                                                                0 -> Color(0xFF9E8A00)
-                                                                1 -> Color(0xFF707070)
-                                                                else -> Color(0xFF8C4C10)
-                                                            }
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = title,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = ThemeOnBackground,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = author,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = ThemeSecondaryText,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(ThemePurpleLight)
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "$count saídas",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = ThemePurplePrimary
-                                                    )
-                                                }
-                                            }
-                                            if (index < popularBooks.size - 1) {
-                                                HorizontalDivider(color = ThemeBorder, thickness = 0.5.dp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Item 3: Exemplary Readers Top 3
-                    item {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Person,
-                                    contentDescription = null,
-                                    tint = ThemePurplePrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Leitores Exemplares (Top 3)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThemeOnBackground
-                                )
-                            }
-
-                            if (topBorrowers.isEmpty()) {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "Nenhum leitor registrado ainda.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = ThemeSecondaryText
-                                        )
-                                    }
-                                }
-                            } else {
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                                    border = BorderStroke(1.dp, ThemeBorder),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column {
-                                        topBorrowers.forEachIndexed { index, pair ->
-                                            val name = pair.first
-                                            val details = pair.second.first
-                                            val count = pair.second.second
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(14.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(28.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(ThemePurpleLight),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Bookmark,
-                                                            contentDescription = null,
-                                                            tint = ThemePurplePrimary,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = name,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = ThemeOnBackground,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = details,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = ThemeSecondaryText,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(BentoLilacSecondary)
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "$count livros",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = BentoLilacSecondaryOn
-                                                    )
-                                                }
-                                            }
-                                            if (index < topBorrowers.size - 1) {
-                                                HorizontalDivider(color = ThemeBorder, thickness = 0.5.dp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Item 4: Critical Supply Inventory Warnings
-                    item {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Warning,
-                                    contentDescription = null,
-                                    tint = StatusOverdueRedText,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Alertas de Reposição (Esgotados)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThemeOnBackground
-                                )
-                            }
-
-                            if (outOfStockBooks.isEmpty()) {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = StatusAvailableGreenBg.copy(alpha = 0.15f)),
-                                    border = BorderStroke(1.dp, StatusAvailableGreenText.copy(alpha = 0.2f)),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CheckCircle,
-                                            contentDescription = null,
-                                            tint = StatusAvailableGreenText,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = "Todos os livros possuem cópias em estoque! ✅",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = StatusAvailableGreenText,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            } else {
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = StatusOverdueRedBg.copy(alpha = 0.3f)),
-                                    border = BorderStroke(1.dp, StatusOverdueRedText.copy(alpha = 0.2f)),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column {
-                                        outOfStockBooks.forEachIndexed { index, book ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(14.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = book.title,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = StatusOverdueRedText,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = "Autor: ${book.author} | Prateleira: ${book.location}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = StatusOverdueRedText.copy(alpha = 0.8f),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(StatusOverdueRedBg)
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "ESGOTADO",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = StatusOverdueRedText
-                                                    )
-                                                }
-                                            }
-                                            if (index < outOfStockBooks.size - 1) {
-                                                HorizontalDivider(color = StatusOverdueRedText.copy(alpha = 0.15f), thickness = 0.5.dp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Bottom Action buttons
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Concluído", color = Color.White)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun PartialReturnDialog(
@@ -3947,128 +2936,25 @@ fun PartialReturnDialog(
 }
 
 @Composable
-private fun BorrowerPickerList(
-    candidates: List<BorrowerEntity>,
-    matched: BorrowerEntity?,
-    onPick: (BorrowerEntity) -> Unit
-) {
-    if (candidates.isEmpty()) return
-    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LibraryPaper)) {
-        candidates.forEachIndexed { index, candidate ->
-            val picked = matched?.id == candidate.id
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (picked) LibrarySage else Color.Transparent)
-                    .clickable { onPick(candidate) }
-                    .semantics { selected = picked }
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BorrowerAvatar(photoUri = candidate.photoUri, name = candidate.name, size = 36.dp, borderWidth = 1.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(candidate.name, style = MaterialTheme.typography.bodyLarge, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${candidate.type} · ${candidate.classRoom.ifBlank { candidate.identifier }}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ThemeSecondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (picked) Icon(Icons.Outlined.Check, contentDescription = "Selecionado", tint = ThemePurplePrimary, modifier = Modifier.size(20.dp))
-            }
-            if (index < candidates.lastIndex) {
-                HorizontalDivider(modifier = Modifier.padding(start = 60.dp), thickness = 0.5.dp, color = ThemeBorder)
-            }
-        }
-    }
-}
-
-@Composable
-fun ReserveBookDialog(
-    book: BookEntity,
-    viewModel: LibraryViewModel,
-    onDismiss: () -> Unit,
-    onConfirmReserve: (String, String) -> Unit
-) {
-    var borrowerName by remember { mutableStateOf("") }
-    var borrowerClass by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf("") }
-
-    val allBorrowersList by viewModel.allBorrowers.collectAsStateWithLifecycle()
-
-    val filteredBorrowers = remember(borrowerName, allBorrowersList) {
-        if (borrowerName.isBlank()) {
-            allBorrowersList.take(4)
-        } else {
-            val qNorm = borrowerName.normalizeForSearch()
-            allBorrowersList.filter {
-                it.name.normalizeForSearch().contains(qNorm)
-            }.take(5)
-        }
-    }
-
-    val matchedBorrower = remember(borrowerName, allBorrowersList) {
-        val bnNorm = borrowerName.normalizeForSearch()
-        allBorrowersList.find { it.name.normalizeForSearch() == bnNorm }
-    }
-
-    val confirmReserve: () -> Unit = {
-                            val isBlockedByPenalidade = matchedBorrower != null && matchedBorrower.blockedUntil != null && matchedBorrower.blockedUntil > System.currentTimeMillis()
-                            if (borrowerName.isBlank()) {
-                                errorText = "Por favor, selecione um leitor cadastrado."
-                            } else if (matchedBorrower == null) {
-                                errorText = "Reserva bloqueada: O leitor precisa estar cadastrado."
-                            } else if (isBlockedByPenalidade) {
-                                errorText = "Reserva bloqueada: Leitor possui penalidade de atraso."
-                            } else {
-                                val finalClass = if (matchedBorrower.type == "Aluno") {
-                                    "Aluno - ${matchedBorrower.classRoom.ifBlank { matchedBorrower.identifier }}"
-                                } else {
-                                    "Prof - ${matchedBorrower.classRoom.ifBlank { "Sem Turma" }}"
-                                }
-                                onConfirmReserve(matchedBorrower.name, finalClass)
-                            }
-                        }
-
+fun ReserveBookDialog(book: BookEntity, viewModel: LibraryViewModel, onDismiss: () -> Unit, onConfirmReserve: (BorrowerEntity) -> Unit) {
+    val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    val loans by viewModel.loans.collectAsStateWithLifecycle()
+    val now = remember { System.currentTimeMillis() }
+    val options = remember(borrowers, loans) { com.example.desk.readerOptions(borrowers, loans, now) }
+    var chosen by remember { mutableStateOf<List<com.example.desk.TokenOption>>(emptyList()) }
+    val reader = chosen.firstOrNull()?.let { c -> borrowers.firstOrNull { it.id == c.id } }
+    val blocked = reader?.isBlocked(now) == true
     EducDialog(
         onDismiss = onDismiss,
         title = "Entrar na fila",
-        subtitle = "${book.title} está esgotado. O leitor será avisado quando houver exemplar.",
+        subtitle = "${book.title} está esgotado. A reserva guarda o lugar do leitor na fila.",
         actions = {
             TextButton(onClick = onDismiss) { Text("Cancelar", color = ThemeSecondaryText) }
-            Button(
-                onClick = confirmReserve,
-                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                shape = EducShapes.control,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Reservar") }
+            Button(onClick = { reader?.let(onConfirmReserve) }, enabled = reader != null && !blocked, shape = EducShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reservar") }
         }
     ) {
-        EducField(
-            label = "Leitor",
-            value = borrowerName,
-            onValueChange = { borrowerName = it; errorText = "" },
-            placeholder = "Nome do aluno ou professor",
-            container = LibraryPaper
-        )
-        BorrowerPickerList(
-            candidates = filteredBorrowers,
-            matched = matchedBorrower,
-            onPick = { picked ->
-                borrowerName = picked.name
-                borrowerClass = if (picked.type == "Aluno") {
-                    "Aluno - ${picked.classRoom.ifBlank { picked.identifier }}"
-                } else {
-                    "Prof - ${picked.classRoom.ifBlank { "Sem Turma" }}"
-                }
-                errorText = ""
-            }
-        )
-        if (errorText.isNotEmpty()) EducNotice(text = errorText, danger = true)
+        com.example.desk.TokenField("Leitor", "Nome, turma ou matrícula", options, chosen, { chosen = it }, single = true, startOpen = true, emptyText = "Nenhum leitor com esse nome.", tag = "reserva")
+        if (blocked) EducNotice(text = "Este leitor está bloqueado por atraso.", danger = true)
     }
 }
 
@@ -4194,2100 +3080,10 @@ fun ReservationCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ScannerDialog(
-    viewModel: LibraryViewModel,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    var scanQuery by remember { mutableStateOf("") }
-    
-    val books by viewModel.books.collectAsStateWithLifecycle()
-    val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
-    val loans by viewModel.loans.collectAsStateWithLifecycle()
-    
-    // Scan matching outcomes
-    var scannedBook by remember { mutableStateOf<BookEntity?>(null) }
-    var scannedBorrower by remember { mutableStateOf<BorrowerEntity?>(null) }
-    
-    // Scanner animations: infinite loop scanning laser line
-    val infiniteTransition = rememberInfiniteTransition(label = "Laser scanner")
-    val laserOffset by infiniteTransition.animateFloat(
-        initialValue = 0.1f,
-        targetValue = 0.9f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = androidx.compose.animation.core.LinearEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "Laser line position"
-    )
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
-                .heightIn(max = 740.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(20.dp)
-                    .fillMaxWidth()
-                    .verticalScrollWithKeyboard(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Header details
-                Text(
-                    text = "Scanner de Códigos (Estação)",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Escore e leia códigos de barra e QR",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ThemeSecondaryText,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-
-                // Laser scope container Box (Câmera Maximizada)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black)
-                        .border(2.dp, ThemePurplePrimary, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Pulsing green/red scope corners
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val lineL = 24.dp.toPx()
-                        val strokeW = 4.dp.toPx()
-                        val lineC = ThemePurplePrimary
-                        
-                        // Top-left corner
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(12.dp.toPx(), 12.dp.toPx()), androidx.compose.ui.geometry.Offset(12.dp.toPx() + lineL, 12.dp.toPx()), strokeW)
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(12.dp.toPx(), 12.dp.toPx()), androidx.compose.ui.geometry.Offset(12.dp.toPx(), 12.dp.toPx() + lineL), strokeW)
-                        
-                        // Top-right corner
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(w - 12.dp.toPx(), 12.dp.toPx()), androidx.compose.ui.geometry.Offset(w - 12.dp.toPx() - lineL, 12.dp.toPx()), strokeW)
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(w - 12.dp.toPx(), 12.dp.toPx()), androidx.compose.ui.geometry.Offset(w - 12.dp.toPx(), 12.dp.toPx() + lineL), strokeW)
-                        
-                        // Bottom-left corner
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(12.dp.toPx(), h - 12.dp.toPx()), androidx.compose.ui.geometry.Offset(12.dp.toPx() + lineL, h - 12.dp.toPx()), strokeW)
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(12.dp.toPx(), h - 12.dp.toPx()), androidx.compose.ui.geometry.Offset(12.dp.toPx(), h - 12.dp.toPx() - lineL), strokeW)
-                        
-                        // Bottom-right corner
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(w - 12.dp.toPx(), h - 12.dp.toPx()), androidx.compose.ui.geometry.Offset(w - 12.dp.toPx() - lineL, h - 12.dp.toPx()), strokeW)
-                        drawLine(lineC, androidx.compose.ui.geometry.Offset(w - 12.dp.toPx(), h - 12.dp.toPx()), androidx.compose.ui.geometry.Offset(w - 12.dp.toPx(), h - 12.dp.toPx() - lineL), strokeW)
-                    }
-
-                    // Centered targeting HUD text or pulsing details
-                    Text(
-                        text = if (scannedBook != null || scannedBorrower != null) "CÓDIGO IDENTIFICADO! 🟢" else "MIRA DE VARREDURA ATIVA",
-                        color = if (scannedBook != null || scannedBorrower != null) StatusAvailableGreenText else Color.White.copy(alpha = 0.5f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(top = 40.dp)
-                    )
-
-                    // Moving laser horizontal line sweeping down to 300dp
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .align(Alignment.TopCenter)
-                            .offset(y = (laserOffset * 300).dp)
-                            .background(Color.Red)
-                    )
-
-                    // VERY CLEAR INSTRUCTION OVERLAY (DEMANDED BY USER)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 16.dp)
-                            .background(Color(0xFFE6A100).copy(alpha = 0.9f), RoundedCornerShape(8.dp))
-                            .border(1.5.dp, Color.White, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "Aponte a câmera para o código de barras do livro",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // SEARCH SELECTION FOR SIMULATION EXPOSURE
-                var dropdownExpanded by remember { mutableStateOf(false) }
-
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = scanQuery,
-                            onValueChange = { 
-                                scanQuery = it
-                                dropdownExpanded = true
-                                if (it.isBlank()) {
-                                    scannedBook = null
-                                    scannedBorrower = null
-                                }
-                            },
-                            label = { Text("Simular Leitura (Digite ou escolha da lista) *") },
-                            placeholder = { Text("Selecione livro ou leitor...") },
-                            singleLine = true,
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ThemeSecondaryText) },
-                            trailingIcon = {
-                                IconButton(onClick = { dropdownExpanded = !dropdownExpanded }) {
-                                    Icon(
-                                        imageVector = if (dropdownExpanded) Icons.Outlined.ArrowDropUp else Icons.Outlined.ArrowDropDown,
-                                        contentDescription = "Alternar menu"
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ThemePurplePrimary,
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White,
-                                focusedLabelColor = ThemePurplePrimary
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-
-                        if (dropdownExpanded) {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                border = BorderStroke(1.dp, ThemeBorder),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    // Section header: Books
-                                    if (books.isNotEmpty()) {
-                                        Text(
-                                            "LIVROS DISPONÍVEIS", 
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = ThemeSecondaryText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        val matchedBooksList = if (scanQuery.isBlank()) books.take(4) else books.filter { it.title.contains(scanQuery, ignoreCase = true) }.take(4)
-                                        matchedBooksList.forEach { bk ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        scannedBook = bk
-                                                        scannedBorrower = null
-                                                        scanQuery = bk.title
-                                                        dropdownExpanded = false
-                                                    }
-                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Outlined.Book, contentDescription = null, modifier = Modifier.size(16.dp), tint = ThemePurplePrimary)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Código Livro: ${bk.id.toString().padStart(5, '0')} - ${bk.title}",
-                                                    fontSize = 13.sp,
-                                                    color = ThemeOnBackground
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    // Divider
-                                    HorizontalDivider(color = ThemeBorder, thickness = 0.5.dp)
-
-                                    // Section header: Borrowers
-                                    if (borrowers.isNotEmpty()) {
-                                        Text(
-                                            "CARTEIRINHAS DE LEITORES", 
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = ThemeSecondaryText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        val matchedBorrowerList = if (scanQuery.isBlank()) borrowers.take(4) else borrowers.filter { it.name.contains(scanQuery, ignoreCase = true) }.take(4)
-                                        matchedBorrowerList.forEach { bor ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        scannedBorrower = bor
-                                                        scannedBook = null
-                                                        scanQuery = bor.name
-                                                        dropdownExpanded = false
-                                                    }
-                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Outlined.QrCode, contentDescription = null, modifier = Modifier.size(16.dp), tint = ThemePurplePrimary)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Matrícula QR: ${bor.identifier.ifBlank { bor.name }} - ${bor.name}",
-                                                    fontSize = 13.sp,
-                                                    color = ThemeOnBackground
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // SCANNED RESULTS PREVIEW & ACTION BOX
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    when {
-                        scannedBook != null -> {
-                            val bk = scannedBook!!
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                                border = BorderStroke(1.dp, ThemeBorder),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Outlined.Book, contentDescription = null, tint = ThemePurplePrimary)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(text = "Livro Identificado", fontSize = 12.sp, color = ThemeSecondaryText, fontWeight = FontWeight.Bold)
-                                            Text(text = bk.title, fontWeight = FontWeight.Bold, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(text = "Autor: ${bk.author}", fontSize = 13.sp, color = ThemeSecondaryText)
-                                    Text(text = "Localização na Estante: ${bk.location}", fontSize = 13.sp, color = ThemeSecondaryText)
-                                    Text(text = "Disponíveis para Empréstimo: ${bk.availableQuantity} de ${bk.totalQuantity}", fontSize = 13.sp, color = ThemeSecondaryText)
-                                    
-                                    Spacer(modifier = Modifier.height(16.dp))
-
-                                    // Check active loans for this book to see if we can easily return/receive!
-                                    val activeBookLoan = remember(loans, bk.id) {
-                                        loans.find { it.bookId == bk.id && it.returnDate == null }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        if (bk.availableQuantity > 0) {
-                                            Button(
-                                                onClick = {
-                                                    // Instant dismiss is perfect so they can perform checkout dialog
-                                                    onDismiss()
-                                                    Toast.makeText(context, "Selecione o leitor que fará a retirada!", Toast.LENGTH_LONG).show()
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Text("Emprestar", fontSize = 13.sp)
-                                            }
-                                        }
-                                        if (activeBookLoan != null) {
-                                            Button(
-                                                onClick = {
-                                                    viewModel.returnBook(context, activeBookLoan.id, 1) { success ->
-                                                        if (success) {
-                                                            Toast.makeText(context, "Livro '${bk.title}' devolvido e baixado com sucesso!", Toast.LENGTH_SHORT).show()
-                                                            scannedBook = null
-                                                            scanQuery = ""
-                                                        }
-                                                    }
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText),
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Text("Receber / Devolver", fontSize = 13.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        scannedBorrower != null -> {
-                            val bor = scannedBorrower!!
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                                border = BorderStroke(1.dp, ThemeBorder),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Outlined.Person, contentDescription = null, tint = ThemePurplePrimary)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(text = "Leitor Identificado (Via QR Carteirinha)", fontSize = 12.sp, color = ThemeSecondaryText, fontWeight = FontWeight.Bold)
-                                            Text(text = bor.name, fontWeight = FontWeight.Bold, color = ThemeOnBackground, maxLines = 1)
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(text = "Tipo: ${bor.type}", fontSize = 13.sp, color = ThemeSecondaryText)
-                                    Text(text = "Turma/Série: ${bor.classRoom}", fontSize = 13.sp, color = ThemeSecondaryText)
-                                    Text(text = "ID Matrícula: ${bor.identifier}", fontSize = 13.sp, color = ThemeSecondaryText)
-
-                                    val isBlocked = bor.blockedUntil != null && bor.blockedUntil!! > System.currentTimeMillis()
-                                    if (isBlocked) {
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Text(
-                                            text = "⚠️ ATENÇÃO: Contém penalidade de empréstimo ativa!", 
-                                            fontSize = 12.sp, 
-                                            fontWeight = FontWeight.Bold, 
-                                            color = Color.Red
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(16.dp))
-
-                                    Button(
-                                        onClick = {
-                                            onDismiss()
-                                            // Trigger a beautiful visual shortcut by simulating search Borrower focus
-                                            viewModel.searchBorrowers(bor.name)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text("Ir ao Perfil Completo do Leitor", fontSize = 13.sp)
-                                    }
-                                }
-                            }
-                        }
-                        else -> {
-                            Column(
-                                modifier = Modifier
-                                    .padding(20.dp)
-                                    .fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CameraAlt,
-                                    contentDescription = null,
-                                    tint = ThemeSecondaryText.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = "Aguardando leitura de código...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = ThemeSecondaryText,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "Use a busca acima para simular a varredura visual de forma instantânea.",
-                                    fontSize = 12.sp,
-                                    color = ThemeSecondaryText.copy(alpha = 0.8f),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Sair da Estação", color = ThemePurplePrimary, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-}
 
 // ====================================================================
 // MÓDULO INTEGRADO GESTÃO ACERVO: AUDITORIA (JTA) & ROTA FÍSICA (ROOF)
 // ====================================================================
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-fun JtaRoofTab(viewModel: LibraryViewModel) {
-    val books by viewModel.books.collectAsStateWithLifecycle()
-    val shelves by viewModel.shelves.collectAsStateWithLifecycle()
-    val positions by viewModel.positions.collectAsStateWithLifecycle()
-
-    var activeSubTab by rememberSaveable { mutableStateOf(0) } // 0 = JTA, 1 = ROOF
-    
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScrollWithKeyboard(rememberScrollState())
-            .padding(16.dp)
-    ) {
-        // Módulo Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Inteligência Operacional",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = ThemePurplePrimary
-                )
-                Text(
-                    text = "Módulos Avançados Integrados: JTA & ROOF",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ThemeSecondaryText
-                )
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Subtabs selector row
-        TabRow(
-            selectedTabIndex = activeSubTab,
-            containerColor = Color.White,
-            contentColor = ThemePurplePrimary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, ThemeBorder, RoundedCornerShape(12.dp))
-        ) {
-            Tab(
-                selected = activeSubTab == 0,
-                onClick = { activeSubTab = 0 },
-                text = { Text("Justificativa (JTA)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
-                icon = { Icon(Icons.Outlined.VerifiedUser, contentDescription = "JTA icon", modifier = Modifier.size(18.dp)) }
-            )
-            Tab(
-                selected = activeSubTab == 1,
-                onClick = { activeSubTab = 1 },
-                text = { Text("Organização Estantes (ROOF)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
-                icon = { Icon(Icons.Outlined.Layers, contentDescription = "ROOF icon", modifier = Modifier.size(18.dp)) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (activeSubTab == 0) {
-            JtaModuleView(viewModel = viewModel, books = books)
-        } else {
-            RoofModuleView(viewModel = viewModel, books = books, shelves = shelves, positions = positions)
-        }
-        Spacer(modifier = Modifier.height(96.dp))
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-fun JtaModuleView(viewModel: LibraryViewModel, books: List<BookEntity>) {
-    val context = LocalContext.current
-    val jtaList = viewModel.runJtaAnalysisForBooks(books)
-    val lowCircList = jtaList.filter { it.classification != "Normal" }
-    val idaValue = viewModel.calculateAssetDefensibilityIndex(books)
-    
-    var showReportDialog by remember { mutableStateOf(false) }
-    var selectedReportText by remember { mutableStateOf("") }
-    
-    var editingBookMetadata by remember { mutableStateOf<BookEntity?>(null) }
-    var editingBookJustification by remember { mutableStateOf<BookEntity?>(null) }
-    
-    // Summary Cards block
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Card representation for IDA Score
-        Card(
-            modifier = Modifier.weight(1f),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp), 
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    "DEFENSABILIDADE (IDA)", 
-                    fontSize = 12.sp, 
-                    fontWeight = FontWeight.Bold, 
-                    color = ThemePurplePrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(76.dp)) {
-                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCircle(color = ThemePurpleLight, style = Stroke(width = 6.dp.toPx()))
-                        drawArc(
-                            color = if (idaValue >= 75) StatusAvailableGreenText else if (idaValue >= 40) Color(0xFFFF9800) else StatusOverdueRedText,
-                            startAngle = -90f,
-                            sweepAngle = (idaValue * 3.6f),
-                            useCenter = false,
-                            style = Stroke(width = 6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        )
-                    }
-                    Text(
-                        text = "$idaValue%", 
-                        fontSize = 18.sp, 
-                        fontWeight = FontWeight.Bold, 
-                        color = ThemeOnBackground
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Aprovados por legislação de defensabilidade do acervo.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ThemeSecondaryText,
-                    textAlign = TextAlign.Center,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        // Summary Card for Low circulation amounts
-        Card(
-            modifier = Modifier.weight(1f),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text("FILTRAGEM DE AUDITORIA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-                Spacer(modifier = Modifier.height(10.dp))
-                
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Total Acervo: ${books.size} un.", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Warning, contentDescription = null, tint = Color(0xFFFF9800), modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Ociosos/Baixos: ${lowCircList.size} un.", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-                
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = {
-                        selectedReportText = viewModel.generateJtaAuditReport(jtaList)
-                        showReportDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Outlined.DocumentScanner, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Gerar Relatório JTA", fontSize = 12.sp)
-                }
-            }
-        }
-    }
-
-    // Header label
-    Text(
-        text = "Análise Crítica JTA (Livros com Baixa Circulação)",
-        fontWeight = FontWeight.Bold,
-        style = MaterialTheme.typography.titleSmall,
-        color = ThemeOnBackground,
-        modifier = Modifier.padding(vertical = 6.dp)
-    )
-
-    if (lowCircList.isEmpty()) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp), 
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = StatusAvailableGreenText, modifier = Modifier.size(36.dp))
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Alta Rotatividade Geral!", fontWeight = FontWeight.Bold, color = ThemeOnBackground, fontSize = 14.sp)
-                Text("Toda a coleção registra retiradas externas contínuas regulares.", color = ThemeSecondaryText, modifier = Modifier.padding(top = 4.dp), fontSize = 12.sp, textAlign = TextAlign.Center)
-            }
-        }
-    } else {
-        lowCircList.forEach { entry ->
-            val book = entry.book
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    // Header Card Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = book.title,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = ThemeOnBackground,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        
-                        val (badgeBg, badgeText) = when (entry.level) {
-                            "Alta" -> Pair(Color(0xFFFEEBEE), StatusOverdueRedText)
-                            "Média" -> Pair(Color(0xFFFFF3E0), Color(0xFF8A4300))
-                            else -> Pair(Color(0xFFE0F2F1), Color(0xFF004D40))
-                        }
-                        
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(badgeBg)
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Text(text = entry.classification, color = badgeText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    
-                    Text(
-                        text = "Autor: ${book.author} | Gênero: ${book.genre} | Tipo: ${book.tipoObra}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ThemeSecondaryText,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
-
-                    HorizontalDivider(color = ThemeBorder, modifier = Modifier.padding(vertical = 6.dp), thickness = 0.5.dp)
-
-                    Text(
-                        text = "Justificativa Técnica JTA:",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ThemePurplePrimary
-                    )
-                    Text(
-                        text = entry.justification,
-                        fontSize = 12.sp,
-                        color = ThemeOnBackground,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
-                    )
-
-                    if (book.textoJustificativa?.isNotBlank() == true) {
-                        Text(
-                            text = "Anotação do Bibliotecário:",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = StatusAvailableGreenText
-                        )
-                        Text(
-                            text = book.textoJustificativa,
-                            fontSize = 12.sp,
-                            color = ThemeOnBackground,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { editingBookMetadata = book },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, ThemePurplePrimary),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(12.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ajustar Parâmetros", fontSize = 12.sp, color = ThemePurplePrimary)
-                        }
-
-                        OutlinedButton(
-                            onClick = { editingBookJustification = book },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, StatusAvailableGreenText),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = null, modifier = Modifier.size(12.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Anotar Motivação", fontSize = 12.sp, color = StatusAvailableGreenText)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Modal dialogue for report output
-    if (showReportDialog) {
-        Dialog(onDismissRequest = { showReportDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.85f),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp).fillMaxSize()) {
-                    Text(
-                        "Relatório Oficial Auditoria JTA", 
-                        style = MaterialTheme.typography.titleMedium, 
-                        fontWeight = FontWeight.Bold,
-                        color = ThemePurplePrimary
-                    )
-                    Text(
-                        "Certificado de auditoria para fins fiscais e de permanência física de acervo.",
-                        style = MaterialTheme.typography.bodySmall, 
-                        color = ThemeSecondaryText,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(ThemeBackground, RoundedCornerShape(8.dp))
-                            .border(1.dp, ThemeBorder, RoundedCornerShape(8.dp))
-                            .padding(10.dp)
-                    ) {
-                        Column(modifier = Modifier.verticalScrollWithKeyboard(rememberScrollState())) {
-                            Text(
-                                text = selectedReportText,
-                                style = androidx.compose.ui.text.TextStyle(
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    fontSize = 12.sp
-                                )
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val clipData = android.content.ClipData.newPlainText("Relatorio JTA", selectedReportText)
-                                clipboardManager.setPrimaryClip(clipData)
-                                Toast.makeText(context, "Copiado para Área de Transferência!", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1.2f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText)
-                        ) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copiar Tudo", fontSize = 13.sp)
-                        }
-
-                        Button(
-                            onClick = { showReportDialog = false },
-                            modifier = Modifier.weight(0.8f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                        ) {
-                            Text("Fechar", fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Book Metadata Parameters Modal
-    editingBookMetadata?.let { book ->
-        var categoryInput by remember { mutableStateOf(book.category) }
-        var tipoObraSelected by remember { mutableStateOf(book.tipoObra) }
-        var publicoAlvoSelected by remember { mutableStateOf(book.publicoAlvo) }
-        
-        val tiposList = listOf("Literário", "Didático", "Referência", "Técnico")
-        val publicosList = listOf("Geral", "Infantil", "Infanto-Juvenil", "Adulto")
-        
-        Dialog(onDismissRequest = { editingBookMetadata = null }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Parâmetros JTA", 
-                        style = MaterialTheme.typography.titleMedium, 
-                        fontWeight = FontWeight.Bold,
-                        color = ThemePurplePrimary
-                    )
-                    Text(
-                        text = "Vincule a área de conhecimento curricular.",
-                        style = MaterialTheme.typography.bodySmall, 
-                        color = ThemeSecondaryText,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = categoryInput,
-                        onValueChange = { categoryInput = it },
-                        label = { Text("Categoria Acadêmica") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
-                    )
-
-                    Text("Tipo da Obra para JTA:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        tiposList.forEach { t ->
-                            val isSelected = t == tipoObraSelected
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { tipoObraSelected = t },
-                                label = { Text(t, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
-                    Text("Público-Alvo:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ThemeSecondaryText)
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        publicosList.forEach { p ->
-                            val isSelected = p == publicoAlvoSelected
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { publicoAlvoSelected = p },
-                                label = { Text(p, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { editingBookMetadata = null },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Cancelar", fontSize = 13.sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                viewModel.updateBookJtaMetadata(book, categoryInput, tipoObraSelected, publicoAlvoSelected)
-                                editingBookMetadata = null
-                                Toast.makeText(context, "Parâmetros atualizados!", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                        ) {
-                            Text("Salvar", fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Custom annotations text modal
-    editingBookJustification?.let { book ->
-        var textInput by remember { mutableStateOf(book.textoJustificativa ?: "") }
-
-        Dialog(onDismissRequest = { editingBookJustification = null }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Nova Observação", 
-                        style = MaterialTheme.typography.titleMedium, 
-                        fontWeight = FontWeight.Bold,
-                        color = StatusAvailableGreenText
-                    )
-                    Text(
-                        text = "Motivação institucional personalizada.",
-                        style = MaterialTheme.typography.bodySmall, 
-                        color = ThemeSecondaryText,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = textInput,
-                        onValueChange = { textInput = it },
-                        label = { Text("Justificativa do Especialista") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = StatusAvailableGreenText)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { editingBookJustification = null },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Cancelar", fontSize = 13.sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                viewModel.updateBookCustomJustification(book, textInput)
-                                editingBookJustification = null
-                                Toast.makeText(context, "Anotação salva!", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText)
-                        ) {
-                            Text("Gravar", fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-fun RoofModuleView(
-    viewModel: LibraryViewModel,
-    books: List<BookEntity>,
-    shelves: List<ShelfEntity>,
-    positions: List<ShelfPositionEntity>
-) {
-    val context = LocalContext.current
-    var selectedShelfId by remember { mutableStateOf<Int?>(null) }
-    
-    var showShelfAddDialog by remember { mutableStateOf(false) }
-    var showPositionAddDialog by remember { mutableStateOf(false) }
-    var showOptimizeDialog by remember { mutableStateOf(false) }
-    var associateBookTargetPosition by remember { mutableStateOf<ShelfPositionEntity?>(null) }
-    var showMap3D by remember { mutableStateOf(false) }
-    var shelfPendingDelete by remember { mutableStateOf<ShelfEntity?>(null) }
-    
-    // Auto selector initial shelf
-    LaunchedEffect(shelves) {
-        if (selectedShelfId == null && shelves.isNotEmpty()) {
-            selectedShelfId = shelves.first().id
-        }
-    }
-
-    val currentShelf = shelves.find { it.id == selectedShelfId }
-    val currentShelfPositions = positions.filter { it.shelfId == selectedShelfId }
-    val currentShelfBooks = books.filter { bk -> currentShelfPositions.any { it.id == bk.posicaoEstanteId } }
-    
-    val efficiencyIndex = if (currentShelf != null && currentShelfPositions.isNotEmpty()) {
-        viewModel.calculateShelfEfficiencyIndex(books, currentShelfPositions)
-    } else 100
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, ThemeBorder),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text("ROOF - ROTA ÓTIMA E DISPOSIÇÃO FÍSICA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text("Selecione Estante Física:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                shelves.forEach { sh ->
-                    val isSel = sh.id == selectedShelfId
-                    FilterChip(
-                        selected = isSel,
-                        onClick = { selectedShelfId = sh.id },
-                        label = { Text(sh.name, fontSize = 12.sp) }
-                    )
-                }
-                
-                FilterChip(
-                    selected = false,
-                    onClick = { showShelfAddDialog = true },
-                    label = { Text("+ Criar Estante", fontSize = 12.sp, color = ThemePurplePrimary) }
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { showMap3D = true },
-                    enabled = shelves.isNotEmpty(),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Outlined.ViewInAr, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Mapa 3D", fontSize = 13.sp)
-                }
-                OutlinedButton(
-                    onClick = { context.startActivity(Intent(context, LibraryScanActivity::class.java)) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Escanear (RA)", fontSize = 13.sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = ThemeBorder, thickness = 0.5.dp)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (currentShelf == null) {
-                Text(
-                    "Cadastre uma estante para mapear suas posições físicas de livros.",
-                    style = MaterialTheme.typography.bodySmall, 
-                    color = ThemeSecondaryText, 
-                    textAlign = TextAlign.Center, 
-                    modifier = Modifier.fillMaxWidth().padding(14.dp)
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(text = currentShelf.name.uppercase(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ThemeOnBackground)
-                        Text(
-                            text = "Locais: ${currentShelfPositions.size} | Livros Alocados: ${currentShelfBooks.size}",
-                            style = MaterialTheme.typography.labelSmall, color = ThemeSecondaryText, fontSize = 12.sp
-                        )
-                    }
-
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = ThemePurpleLight),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "Eficiência: $efficiencyIndex%", 
-                            fontWeight = FontWeight.Bold, 
-                            fontSize = 12.sp, 
-                            color = ThemePurplePrimary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { showPositionAddDialog = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Criar Posição", fontSize = 12.sp)
-                    }
-
-                    Button(
-                        onClick = { showOptimizeDialog = true },
-                        modifier = Modifier.weight(1.3f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = StatusAvailableGreenText),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mapear Rota ROOF", fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-    }
-
-    if (currentShelf != null) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Mapa de Organização Física (Células)",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleSmall,
-                color = ThemeOnBackground
-            )
-            
-            // Delete shelf icon
-            IconButton(
-                onClick = { shelfPendingDelete = currentShelf }
-            ) {
-                Icon(Icons.Outlined.DeleteForever, contentDescription = "Deletar Estante", tint = StatusOverdueRedText)
-            }
-        }
-
-        if (currentShelfPositions.isEmpty()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp), 
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(Icons.Outlined.GridOff, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(36.dp))
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Sem posições físicas cadastradas.", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Adicione coordenadas operacionais (ex: Prateleira 1) para posicionar os exemplares.", color = ThemeSecondaryText, textAlign = TextAlign.Center, fontSize = 12.sp)
-                }
-            }
-        } else {
-            // Flow list of physical positions in modern vertical display column
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                currentShelfPositions.forEach { pos ->
-                    val allocatedBook = books.find { it.posicaoEstanteId == pos.id }
-                    val acessibilityLabel = when(pos.accessibilityLevel) {
-                        3 -> "Olhos (Máxima)"
-                        2 -> "Cintura (Média)"
-                        else -> "Pés/Teto (Baixa)"
-                    }
-                    val badgeAcessBg = when(pos.accessibilityLevel) {
-                        3 -> Color(0xFFE8F5E9)
-                        2 -> Color(0xFFFFF3E0)
-                        else -> Color(0xFFECEFF1)
-                    }
-                    val badgeAcessText = when(pos.accessibilityLevel) {
-                        3 -> Color(0xFF2E7D32)
-                        2 -> Color(0xFFEF6C00)
-                        else -> Color(0xFF455A64)
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { associateBookTargetPosition = pos },
-                        colors = CardDefaults.cardColors(containerColor = if (allocatedBook != null) Color.White else ThemeBackground),
-                        border = BorderStroke(1.dp, if (allocatedBook != null) ThemePurplePrimary else ThemeBorder),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1.5f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = pos.coordinate, 
-                                        fontWeight = FontWeight.Bold, 
-                                        fontSize = 14.sp, 
-                                        color = ThemeOnBackground
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(badgeAcessBg)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(text = acessibilityLabel, color = badgeAcessText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                if (allocatedBook != null) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Outlined.Book, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = allocatedBook.title, 
-                                            fontWeight = FontWeight.Bold, 
-                                            fontSize = 13.sp, 
-                                            color = ThemeOnBackground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Text(
-                                        text = "Frequência real de consultas: ${allocatedBook.useFrequency} empréstimos",
-                                        fontSize = 12.sp,
-                                        color = ThemeSecondaryText,
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Nenhuma obra alocada. Toque para vincular.",
-                                        fontSize = 12.sp,
-                                        color = ThemeSecondaryText,
-                                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                                    )
-                                }
-                            }
-
-                            // Left controls: action details
-                            IconButton(
-                                onClick = {
-                                    viewModel.deletePosition(pos)
-                                    Toast.makeText(context, "Posição removida com sucesso!", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Apagar Célula", tint = StatusOverdueRedText.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Modal shelf additions
-    if (showShelfAddDialog) {
-        var shelfName by remember { mutableStateOf("") }
-        Dialog(onDismissRequest = { showShelfAddDialog = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Cadastrar Nova Estante Física", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = shelfName,
-                        onValueChange = { shelfName = it },
-                        label = { Text("Nome da Estante (ex: Estante Infantil)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showShelfAddDialog = false }, modifier = Modifier.weight(1f)) {
-                            Text("Cancelar", fontSize = 13.sp)
-                        }
-                        Button(
-                            onClick = {
-                                if (shelfName.isNotBlank()) {
-                                    viewModel.addShelf(shelfName)
-                                    showShelfAddDialog = false
-                                    Toast.makeText(context, "Estante física cadastrada!", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                        ) {
-                            Text("Salvar", fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showMap3D) {
-        LibraryMap3DDialog(
-            shelves = shelves,
-            positions = positions,
-            books = books,
-            onSaveShelf = { viewModel.updateShelfLayout(it) },
-            onScanRequest = { context.startActivity(Intent(context, LibraryScanActivity::class.java)) },
-            onDismiss = { showMap3D = false }
-        )
-    }
-
-    shelfPendingDelete?.let { shelf ->
-        val shelfPositionIds = positions.filter { it.shelfId == shelf.id }.map { it.id }.toSet()
-        val affectedBooks = books.count { it.posicaoEstanteId in shelfPositionIds }
-        AlertDialog(
-            onDismissRequest = { shelfPendingDelete = null },
-            title = { Text("Excluir “${shelf.name}”?") },
-            text = {
-                Text(
-                    "Serão removidas ${shelfPositionIds.size} posições desta estante. " +
-                        (if (affectedBooks > 0) "$affectedBooks livros ficarão sem posição (o cadastro dos livros é mantido). " else "") +
-                        "Esta ação não pode ser desfeita."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteShelf(shelf)
-                    if (selectedShelfId == shelf.id) selectedShelfId = null
-                    shelfPendingDelete = null
-                    Toast.makeText(context, "Estante excluída.", Toast.LENGTH_SHORT).show()
-                }) { Text("Excluir", color = StatusOverdueRedText) }
-            },
-            dismissButton = { TextButton(onClick = { shelfPendingDelete = null }) { Text("Cancelar") } }
-        )
-    }
-
-    // Modal adding cell position
-    if (showPositionAddDialog && currentShelf != null) {
-        var coordName by remember { mutableStateOf("") }
-        var accessLvl by remember { mutableStateOf(3) }
-        var levelText by remember { mutableStateOf("") }
-        var columnText by remember { mutableStateOf("") }
-        val levelNumber = levelText.trim().toIntOrNull()?.takeIf { it in 1..ShelfEntity.MAX_LEVELS }
-        val columnNumber = columnText.trim().toIntOrNull()?.takeIf { it in 1..ShelfEntity.MAX_COLUMNS }
-        val structuredCoordinate = levelNumber?.let { level ->
-            formatCellCoordinate(level, columnNumber, maxOf(currentShelf.columnCount, columnNumber ?: 1)) +
-                (coordName.trim().takeIf { it.isNotEmpty() }?.let { " — $it" } ?: "")
-        }
-        val finalCoordinate = structuredCoordinate ?: coordName.trim()
-        
-        Dialog(onDismissRequest = { showPositionAddDialog = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Nova Posição Física", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-                    Text("Vincular célula à estante ${currentShelf.name}", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = levelText,
-                            onValueChange = { levelText = it.filter(Char::isDigit).take(2) },
-                            label = { Text("Prateleira nº") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
-                        )
-                        OutlinedTextField(
-                            value = columnText,
-                            onValueChange = { columnText = it.filter(Char::isDigit).take(2) },
-                            label = { Text("Coluna nº") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
-                        )
-                    }
-                    Text(
-                        "Prateleira 1 é a de baixo; coluna 1 é a da esquerda, olhando de frente. Usado para mostrar o livro no mapa 3D.",
-                        fontSize = 12.sp,
-                        color = ThemeSecondaryText
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = coordName,
-                        onValueChange = { coordName = it },
-                        label = { Text(if (levelNumber != null) "Observação (opcional)" else "Posição (ex: Prateleira 2)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
-                    )
-                    if (finalCoordinate.isNotBlank()) {
-                        Text("Será salva como: $finalCoordinate", fontSize = 12.sp, color = ThemeSecondaryText)
-                    }
-                    
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("Nível de Acessibilidade Física:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { accessLvl = 3 }) {
-                            RadioButton(selected = accessLvl == 3, onClick = { accessLvl = 3 })
-                            Text("Nível 3 - Olhos (Mais Acessível)", fontSize = 13.sp)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { accessLvl = 2 }) {
-                            RadioButton(selected = accessLvl == 2, onClick = { accessLvl = 2 })
-                            Text("Nível 2 - Cintura (Tolerável)", fontSize = 13.sp)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { accessLvl = 1 }) {
-                            RadioButton(selected = accessLvl == 1, onClick = { accessLvl = 1 })
-                            Text("Nível 1 - Pés/Teto (Difícil Acesso)", fontSize = 13.sp)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showPositionAddDialog = false }, modifier = Modifier.weight(1f)) {
-                            Text("Cancelar", fontSize = 13.sp)
-                        }
-                        Button(
-                            onClick = {
-                                if (finalCoordinate.isNotBlank()) {
-                                    // Amplia a grade da estante para a célula aparecer certa no mapa 3D.
-                                    levelNumber?.let { level ->
-                                        val grown = currentShelf.expandedToFit(level, columnNumber)
-                                        if (grown != currentShelf) viewModel.updateShelfLayout(grown)
-                                    }
-                                    viewModel.addPosition(currentShelf.id, finalCoordinate, accessLvl)
-                                    showPositionAddDialog = false
-                                    Toast.makeText(context, "Posição ativada!", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                        ) {
-                            Text("Salvar", fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Modal association mapping
-    associateBookTargetPosition?.let { pos ->
-        var queryBook by remember { mutableStateOf("") }
-        var dropdownExp by remember { mutableStateOf(false) }
-        
-        Dialog(onDismissRequest = { associateBookTargetPosition = null }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Vincular Livro à Célula", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-                    Text("Escolha qual livro reside fisicamente em '${pos.coordinate}'", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedTextField(
-                        value = queryBook,
-                        onValueChange = { 
-                            queryBook = it
-                            dropdownExp = true
-                        },
-                        label = { Text("Pesquisar Livros...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = {
-                            IconButton(onClick = { dropdownExp = !dropdownExp }) {
-                                Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ThemePurplePrimary)
-                    )
-
-                    if (dropdownExp) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp).padding(top = 4.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, ThemeBorder)
-                        ) {
-                            val matched = if (queryBook.isBlank()) books.take(8) else books.filter { it.title.contains(queryBook, ignoreCase = true) }.take(8)
-                            Column(modifier = Modifier.verticalScrollWithKeyboard(rememberScrollState())) {
-                                matched.forEach { bk ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                viewModel.associateBookToPosition(bk, pos.id)
-                                                associateBookTargetPosition = null
-                                                Toast.makeText(context, "Livro associado com sucesso!", Toast.LENGTH_SHORT).show()
-                                            }
-                                            .padding(10.dp)
-                                    ) {
-                                        Text(bk.title, fontSize = 13.sp, color = ThemeOnBackground)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    
-                    val assigned = books.find { it.posicaoEstanteId == pos.id }
-                    if (assigned != null) {
-                        Button(
-                            onClick = {
-                                viewModel.associateBookToPosition(assigned, null)
-                                associateBookTargetPosition = null
-                                Toast.makeText(context, "Posição desocupada!", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText)
-                        ) {
-                            Text("Remover Vínculo", fontSize = 13.sp)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { associateBookTargetPosition = null },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Fechar", fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-    }
-
-    // Modal Suggested Optimizations (ROOF Optimizer Suggestion Engine)
-    if (showOptimizeDialog && currentShelf != null) {
-        val suggestedRotations = viewModel.optimizeShelvesROOF(books, currentShelfPositions)
-        Dialog(onDismissRequest = { showOptimizeDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.85f),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, ThemeBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp).fillMaxSize()) {
-                    Text("Sugestões de Otimização ROOF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ThemePurplePrimary)
-                    Text("Recomendações físicas de troca de livros baseadas no uso real.", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val totalRecoms = suggestedRotations.size
-                    val timeReductionPercent = if (totalRecoms > 0) (totalRecoms * 8).coerceAtMost(65) else 0
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(ThemePurpleLight, RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Outlined.HourglassBottom, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column {
-                            Text("Redução no Tempo de Busca Física: ~ $timeReductionPercent%", fontWeight = FontWeight.Bold, color = ThemePurplePrimary, fontSize = 13.sp)
-                            Text("Com base na proximidade operacional das obras mais requisitadas", fontSize = 12.sp, color = ThemeSecondaryText)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (suggestedRotations.isEmpty()) {
-                            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Outlined.Celebration, contentDescription = null, tint = StatusAvailableGreenText, modifier = Modifier.size(40.dp))
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("Organização Ideal Registrada!", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text("A distribuição coincide exatamente com a demanda de empréstimos física.", color = ThemeSecondaryText, textAlign = TextAlign.Center, fontSize = 12.sp)
-                            }
-                        } else {
-                            Column(modifier = Modifier.verticalScrollWithKeyboard(rememberScrollState())) {
-                                suggestedRotations.forEach { sugest ->
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        colors = CardDefaults.cardColors(containerColor = ThemeBackground),
-                                        border = BorderStroke(0.5.dp, ThemeBorder)
-                                    ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(sugest.book.title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = ThemeOnBackground)
-                                            }
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = "Ação Recomendada:",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = ThemeSecondaryText
-                                            )
-                                            Text(
-                                                text = "Remover de '${sugest.currentPosition?.coordinate ?: "Sem Posição"}' e mover para o local otimizado '${sugest.recommendedPosition.coordinate}'.",
-                                                fontSize = 12.sp,
-                                                color = ThemeOnBackground
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = sugest.reason,
-                                                fontSize = 12.sp,
-                                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                                color = ThemePurplePrimary
-                                            )
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            
-                                            Button(
-                                                onClick = {
-                                                    viewModel.associateBookToPosition(sugest.book, sugest.recommendedPosition.id)
-                                                    Toast.makeText(context, "Reposicionado na estante!", Toast.LENGTH_SHORT).show()
-                                                },
-                                                modifier = Modifier.align(Alignment.End),
-                                                shape = RoundedCornerShape(6.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                                            ) {
-                                                Text("Efetivar", fontSize = 12.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = { showOptimizeDialog = false },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                    ) {
-                        Text("Fechar", fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun WeeklySuggestionsSection(
-    suggestions: List<WeeklySuggestionEntity>,
-    allBooks: List<BookEntity>,
-    onAddSuggestion: (Int, String, String, String, String, String) -> Unit,
-    onRemoveSuggestion: (WeeklySuggestionEntity) -> Unit
-) {
-    var showAddDialog by remember { mutableStateOf(false) }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF9F7FC)),
-        border = BorderStroke(1.dp, ThemeBorder),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Lightbulb,
-                        contentDescription = null,
-                        tint = ThemePurplePrimary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Sugestões da Semana pelos Professores",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ThemePurplePrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Button(
-                    onClick = { showAddDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Indicar Livro", fontSize = 13.sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (suggestions.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoStories,
-                            contentDescription = null,
-                            tint = ThemeSecondaryText.copy(alpha = 0.5f),
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Nenhuma sugestão cadastrada para esta semana.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ThemeSecondaryText,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "Clique em \"Indicar Livro\" acima para iniciar uma recomendação para sua turma!",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ThemeSecondaryText.copy(alpha = 0.7f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    suggestions.forEach { suggestion ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, ThemeBorder.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Recomendado para: ${suggestion.classRoom}",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ThemePurplePrimary,
-                                            modifier = Modifier
-                                                .background(ThemePurpleLight, RoundedCornerShape(4.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-
-                                        Spacer(modifier = Modifier.height(6.dp))
-
-                                        Text(
-                                            text = recommendationTitleFormat(suggestion.bookTitle),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = ThemeOnBackground,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Autor: ${suggestion.bookAuthor}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = ThemeSecondaryText
-                                        )
-                                    }
-
-                                    IconButton(
-                                        onClick = { onRemoveSuggestion(suggestion) },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Delete,
-                                            contentDescription = "Remover indicação",
-                                            tint = Color.Red.copy(alpha = 0.7f),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(Color(0xFFFCFAFF), RoundedCornerShape(8.dp))
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FormatQuote,
-                                        contentDescription = null,
-                                        tint = ThemePurplePrimary.copy(alpha = 0.3f),
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .graphicsLayer(scaleY = -1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = suggestion.recommendation,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = ThemeOnBackground,
-                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "— Prof. ${suggestion.professorName}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = ThemePurplePrimary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showAddDialog) {
-        AddSuggestionDialog(
-            allBooks = allBooks,
-            onDismiss = { showAddDialog = false },
-            onConfirm = { bookId, title, author, prof, classRm, rec ->
-                onAddSuggestion(bookId, title, author, prof, classRm, rec)
-                showAddDialog = false
-            }
-        )
-    }
-}
-
-@Composable
-fun AddSuggestionDialog(
-    allBooks: List<BookEntity>,
-    onDismiss: () -> Unit,
-    onConfirm: (Int, String, String, String, String, String) -> Unit
-) {
-    var selectedBookIndex by remember { mutableStateOf(-1) }
-    var professorName by remember { mutableStateOf("") }
-    var classRoom by remember { mutableStateOf("") }
-    var recommendation by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf("") }
-    var dropdownExpanded by remember { mutableStateOf(false) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, ThemeBorder),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(20.dp)
-                    .fillMaxWidth()
-                    .verticalScrollWithKeyboard(rememberScrollState())
-            ) {
-                Text(
-                    text = "Indicar Livro da Semana",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = ThemePurplePrimary,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Book Selector Field
-                Text("Livro Indicado *", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ThemeOnBackground)
-                Spacer(modifier = Modifier.height(6.dp))
-                
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { dropdownExpanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ThemePurplePrimary)
-                    ) {
-                        val displayText = if (selectedBookIndex != -1 && selectedBookIndex < allBooks.size) {
-                            allBooks[selectedBookIndex].title
-                        } else {
-                            "Selecione um livro do acervo..."
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(displayText, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = ThemePurplePrimary)
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = dropdownExpanded,
-                        onDismissRequest = { dropdownExpanded = false },
-                        modifier = Modifier
-                            .fillMaxWidth(0.9f)
-                            .heightIn(max = 250.dp)
-                    ) {
-                        if (allBooks.isEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("Nenhum livro no acervo cadastrado.") },
-                                onClick = { dropdownExpanded = false }
-                            )
-                        } else {
-                            allBooks.forEachIndexed { index, book ->
-                                DropdownMenuItem(
-                                    text = { Text("${book.title} (de ${book.author})") },
-                                    onClick = {
-                                        selectedBookIndex = index
-                                        dropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Professor Name
-                OutlinedTextField(
-                    value = professorName,
-                    onValueChange = { professorName = it },
-                    label = { Text("Nome do Professor *") },
-                    placeholder = { Text("Ex: Carlos Silva ou Profª Ana Maria") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ThemePurplePrimary,
-                        focusedLabelColor = ThemePurplePrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Class/Turma
-                OutlinedTextField(
-                    value = classRoom,
-                    onValueChange = { classRoom = it },
-                    label = { Text("Turma / Série Alvo *") },
-                    placeholder = { Text("Ex: 9º Ano B ou 3º Colegial C") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ThemePurplePrimary,
-                        focusedLabelColor = ThemePurplePrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Recommendation text
-                OutlinedTextField(
-                    value = recommendation,
-                    onValueChange = { recommendation = it },
-                    label = { Text("Recomendação / Justificativa *") },
-                    placeholder = { Text("Por que este livro é indicado para esta turma neste momento? Escreva uma breve mensagem inspiradora.") },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ThemePurplePrimary,
-                        focusedLabelColor = ThemePurplePrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                if (errorText.isNotEmpty()) {
-                    Text(
-                        text = errorText,
-                        color = Color.Red,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 10.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancelar", color = ThemeSecondaryText)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (selectedBookIndex == -1 || professorName.isBlank() || classRoom.isBlank() || recommendation.isBlank()) {
-                                errorText = "Por favor, preencha todos os campos obrigatórios (*)"
-                            } else {
-                                val book = allBooks[selectedBookIndex]
-                                onConfirm(book.id, book.title, book.author, professorName.trim(), classRoom.trim(), recommendation.trim())
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Salvar Indicação")
-                    }
-                }
-            }
-        }
-    }
-}
-
-fun recommendationTitleFormat(title: String): String {
-    return if (title.length > 50) title.take(47) + "..." else title
-}
-
 
 @Composable
 fun Modifier.verticalScrollWithKeyboard(state: ScrollState): Modifier {
@@ -6324,41 +3120,6 @@ fun Modifier.verticalScrollWithKeyboard(state: ScrollState): Modifier {
             }
         }
 }
-
-@Composable
-fun Modifier.horizontalScrollWithKeyboard(state: ScrollState): Modifier {
-    val coroutineScope = rememberCoroutineScope()
-    return this
-        .horizontalScroll(state)
-        .focusable()
-        .onKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown) {
-                when (event.key) {
-                    Key.DirectionRight -> { coroutineScope.launch { state.scrollBy(150f) }; true }
-                    Key.DirectionLeft -> { coroutineScope.launch { state.scrollBy(-150f) }; true }
-                    else -> false
-                }
-            } else {
-                false
-            }
-        }
-        .pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    if (event.type == PointerEventType.Scroll) {
-                        val delta = event.changes.firstOrNull()?.scrollDelta?.x ?: (event.changes.firstOrNull()?.scrollDelta?.y ?: 0f)
-                        if (delta != 0f) {
-                            coroutineScope.launch {
-                                state.scrollBy(delta * 100f)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-}
-
 
 /** Linha do Acervo com o botão Filtros, a contagem e os filtros ligados, cada um com um × para tirar. */
 @Composable

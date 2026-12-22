@@ -78,7 +78,5 @@ object SafeImage {
         return if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
     }
 
-    /** Pixel transparente, faixa de "imagem indisponível" e miniaturas não servem de capa. */
-    fun looksLikeCover(width: Int, height: Int): Boolean =
-        width >= 120 && height >= 160 && height.toFloat() / width in 1.05f..2.2f
+    fun looksLikeCover(width: Int, height: Int): Boolean = com.example.network.looksLikeCover(width, height)
 }

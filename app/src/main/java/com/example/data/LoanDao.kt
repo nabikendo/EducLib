@@ -34,4 +34,7 @@ interface LoanDao {
 
     @Delete
     suspend fun deleteLoan(loan: LoanEntity)
+
+    @Query("UPDATE loans SET borrowerName = :name WHERE borrowerId = :borrowerId")
+    suspend fun renameBorrower(borrowerId: Int, name: String)
 }

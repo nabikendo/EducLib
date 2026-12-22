@@ -53,6 +53,7 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
     val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
+    val limit by viewModel.studentLimit.collectAsStateWithLifecycle()
     val state = remember { LendState(book) }
     var saving by remember { mutableStateOf(false) }
     var registering by remember { mutableStateOf<String?>(null) }
@@ -74,13 +75,13 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
                         }
                     }
                 },
-                enabled = !saving && state.canLend(borrowers, books, loans), shape = EducShapes.control,
+                enabled = !saving && state.canLend(borrowers, books, loans, limit), shape = EducShapes.control,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("confirmar_emprestimo")
             ) { Text(if (state.items.size > 1) "Emprestar ${state.items.size} livros" else "Emprestar") }
         }
     ) {
         LendForm(
-            state, borrowers, books, loans, studentDays, teacherDays,
+            state, borrowers, books, loans, studentDays, teacherDays, limit,
             scanButton = { ScanButton { state.scan(it, borrowers, books, loans, System.currentTimeMillis()) } },
             onRegister = { registering = it }
         )
@@ -108,7 +109,6 @@ fun ReturnDialog(viewModel: LibraryViewModel, onDismiss: () -> Unit) {
                         saving = false
                         if (!done) state.note = "Não foi possível registrar. Nada foi alterado; feche, abra de novo e confira a lista."
                         else {
-                            Toast.makeText(context, if (ids.size == 1) "Devolução registrada." else "${ids.size} devoluções registradas.", Toast.LENGTH_SHORT).show()
                             onDismiss()
                         }
                     }

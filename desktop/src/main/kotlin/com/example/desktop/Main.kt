@@ -71,6 +71,8 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.data.BackupFormat
+import com.example.data.conflictLines
+import com.example.data.summaryLines
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
@@ -117,6 +119,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import com.example.ui.WelcomeDeck
 import com.example.ui.isFuzzyMatch
 import com.example.ui.theme.StatusBorrowedAmberText
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.QrCode2
@@ -900,7 +903,7 @@ private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, s
 
 @Composable
 private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: DesktopPreferences) {
-    var pending by remember { mutableStateOf<Pair<File, OpenedCopy>?>(null) }
+    var pending by remember { mutableStateOf<Triple<File, OpenedCopy, com.example.data.MergeReport>?>(null) }
     var creatingPassword by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf<File?>(null) }
     var lockedProblem by remember { mutableStateOf<String?>(null) }
@@ -932,7 +935,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                 Text("Cópia de segurança e celular", fontWeight = FontWeight.Bold)
                 Text(
                     "A cópia protegida leva tudo, com as fotos, e abre no celular e no computador com a senha que você criar. " +
-                        "O .json leva só os dados e não tem senha. Abrir uma cópia substitui o que está neste computador.",
+                        "O .json leva só os dados e não tem senha. Ao importar uma cópia, você escolhe entre juntar com o que já existe e substituir tudo.",
                     fontSize = 13.sp, color = LibraryMuted
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -949,9 +952,9 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                         val file = chooseFile(save = false) ?: return@OutlinedButton
                         act(null) {
                             if (PortableCopy.needsPassword(file.toPath())) { lockedProblem = null; locked = file }
-                            else pending = file to PortableCopy.open(file.toPath())
+                            else pending = PortableCopy.open(file.toPath()).let { Triple(file, it, store.previewMerge(it.payload)) }
                         }
-                    }) { Text("Abrir uma cópia") }
+                    }) { Text("Importar cópia") }
                 }
             }
         }
@@ -985,22 +988,69 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
     }
     locked?.let { file ->
         PasswordDialog(creating = false, problem = lockedProblem, onDismiss = { locked = null }) { password ->
-            runCatching { PortableCopy.open(file.toPath(), password) }.onSuccess { locked = null; pending = file to it }.onFailure { lockedProblem = it.message ?: "Não foi possível abrir." }
+            runCatching { PortableCopy.open(file.toPath(), password).let { Triple(file, it, store.previewMerge(it.payload)) } }.onSuccess { locked = null; pending = it }.onFailure { lockedProblem = it.message ?: "Não foi possível abrir." }
         }
     }
-    pending?.let { (file, copy) ->
-        val payload = copy.payload
-        val preview = BackupFormat.preview(payload)
-        ConfirmDialog(
-            title = "Restaurar ${file.name}?",
-            text = "O backup tem ${preview.bookCount} livros, ${preview.borrowerCount} leitores, ${preview.loanCount} empréstimos e ${preview.shelfCount} estantes" +
-                (preview.createdAt?.let { ", criado em ${it.asDate()}" } ?: "") +
-                ". Todos os dados atuais deste computador serão substituídos. Exporte um backup antes, se quiser guardar os atuais." +
-                if (preview.isLegacy) " (Backup antigo: só livros e empréstimos serão substituídos.)" else "",
-            confirm = "Substituir dados",
-            onConfirm = { act("Cópia restaurada.") { store.restore(copy) }; pending = null },
-            onDismiss = { pending = null }
-        )
+    pending?.let { (file, copy, report) ->
+        ImportCopyDialog(file.name, BackupFormat.preview(copy.payload), report, onDismiss = { pending = null }) { replace, preferIncoming ->
+            if (replace) act("Dados substituídos pelos da cópia.") { store.restore(copy) }
+            else act("Cópia juntada aos dados daqui.") { store.mergeBackup(copy, preferIncoming) }
+            pending = null
+        }
+    }
+}
+
+/** Prévia da importação. Juntar é o padrão; substituir precisa ser escolhido. */
+@Composable
+internal fun ImportCopyDialog(
+    fileName: String, copy: com.example.data.BackupPreview, report: com.example.data.MergeReport,
+    onDismiss: () -> Unit, onConfirm: (replace: Boolean, preferIncoming: Boolean) -> Unit
+) {
+    var replace by remember { mutableStateOf(false) }
+    var preferIncoming by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Importar $fileName?") },
+        text = {
+            Column(Modifier.widthIn(min = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                copy.createdAt?.let { Text("Feita em ${it.asDate()}", color = LibraryMuted) }
+                ChoiceRow("Juntar com o que já existe", "Nada é apagado.", !replace) { replace = false }
+                ChoiceRow("Substituir tudo", "Os dados deste computador são apagados.", replace) { replace = true }
+                if (replace) {
+                    Text(
+                        if (copy.isLegacy) "Livros e empréstimos serão trocados por ${copy.bookCount} livros e ${copy.loanCount} empréstimos. O resto fica como está."
+                        else "A biblioteca será trocada por ${copy.bookCount} livros, ${copy.borrowerCount} leitores, ${copy.loanCount} empréstimos, ${copy.reservationCount} reservas e ${copy.shelfCount} estantes. A versão anterior fica no arquivo .bak até a próxima alteração."
+                    )
+                } else {
+                    report.summaryLines().forEach { Text(it) }
+                    val conflicts = report.conflictLines()
+                    if (conflicts.isNotEmpty()) {
+                        Text("Diferentes nos dois lados", fontWeight = FontWeight.Bold)
+                        conflicts.forEach { Text(it, fontSize = 13.sp) }
+                        ChoiceRow("Manter os daqui", null, !preferIncoming) { preferIncoming = false }
+                        ChoiceRow("Usar os da cópia", null, preferIncoming) { preferIncoming = true }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = replace || !report.changesNothing, onClick = { onConfirm(replace, preferIncoming) }) { Text(if (replace) "Substituir tudo" else "Juntar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun ChoiceRow(title: String, note: String?, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        RadioButton(selected, onClick = null)
+        Column {
+            Text(title)
+            if (note != null) Text(note, fontSize = 12.sp, color = LibraryMuted)
+        }
     }
 }
 

@@ -20,6 +20,19 @@ A versão 1 não declara `formatVersion` (ou a declara como 1) e contém somente
 
 Antes de gravar, a implementação deve validar a versão, IDs repetidos, quantidades e referências entre coleções. Exceção: `books.posicaoEstanteId` não é chave estrangeira e versões até 16.5 deixavam vínculos órfãos ao apagar uma estante; um vínculo para posição inexistente deve ser descartado (gravado como nulo) na restauração, não recusar o arquivo. Campos opcionais acrescentados à v2 são ignorados por leitores antigos e recebem valores padrão quando ausentes. Um arquivo inválido ou de versão futura deve ser recusado sem alterar os dados atuais. A prévia deve apresentar o conteúdo que será substituído e pedir confirmação explícita.
 
+### Identidade e junção de cópias
+
+Todos os registros das sete coleções têm dois campos opcionais, acrescentados à v2 na 17.1.0: `uid` (texto, identificador que viaja entre aparelhos) e `updatedAt` (epoch em milissegundos da última edição; 0 = não editado desde que o campo existe). Na ausência deles, use `""` e `0`, e gere um `uid` ao gravar. Emprestar ou devolver não altera o `updatedAt` do livro.
+
+Regras da junção (implementação de referência: `BackupMerge` em `shared/`):
+
+- Reconhecer pelo `uid`; sem correspondência, por ISBN ou título e autor (livros), nome, tipo, matrícula e turma (leitores; nomes iguais com matrícula diferente são pessoas diferentes), nome (estantes), estante e texto (posições), livro, leitor e data (empréstimos e reservas). Os `id` são locais e precisam ser traduzidos, inclusive o `borrowerId` de empréstimos e reservas.
+- Vale o maior `updatedAt`. Sem como decidir, é conflito e a pessoa escolhe.
+- Uma devolução registrada nunca é desfeita. `availableQuantity` é recalculada a partir dos empréstimos ativos.
+- Nada é apagado. Exclusões não fazem parte do formato: um registro excluído em um só aparelho volta.
+
+No `.edulib.zip`, `media-index.json` pode trazer `partial` (booleano) e `pendingPhotos` (lista de `kind`, `id`, `name`, `reason`) quando fotos inacessíveis ficaram de fora com a confirmação da pessoa.
+
 ### Campos do domínio
 
 Os nomes abaixo são os nomes JSON atuais. Não alterar capitalização, tipos ou significado dos campos sem incrementar `formatVersion` e implementar migração compatível.
@@ -27,9 +40,9 @@ Os nomes abaixo são os nomes JSON atuais. Não alterar capitalização, tipos o
 | Coleção | Campos principais | Semântica |
 |---|---|---|
 | `books` | `id`, `title`, `author`, `isbn`, `genre`, `year`, `location`, `totalQuantity`, `availableQuantity`, `lastLoanDate`, `totalLoans`, `useFrequency`, `category`, `tipoObra`, `publicoAlvo`, `classificacaoJTA`, `textoJustificativa`, `posicaoEstanteId` | Quantidade disponível deve estar entre zero e a quantidade total. `photoPath` é local e serializado como `null`. |
-| `loans` | `id`, `bookId`, `bookTitle`, `bookAuthor`, `borrowerName`, `borrowerClass`, `loanDate`, `dueDate`, `returnDate`, `quantity` | Datas são epoch em milissegundos; `returnDate: null` representa empréstimo ativo. O backup mantém o retrato de nome/título registrado no histórico. |
+| `loans` | `id`, `bookId`, `bookTitle`, `bookAuthor`, `borrowerName`, `borrowerClass`, `loanDate`, `dueDate`, `returnDate`, `quantity`, `borrowerId` | `borrowerId` aponta para o leitor e é nulo quando não há certeza de quem é. Datas são epoch em milissegundos; `returnDate: null` representa empréstimo ativo. O backup mantém o retrato de nome/título registrado no histórico. |
 | `borrowers` | `id`, `name`, `type`, `identifier`, `phone`, `classRoom`, `blockedUntil` | `blockedUntil` é nullable e usa epoch em milissegundos. `photoUri` é local e serializado como `null`. |
-| `reservations` | `id`, `bookId`, `bookTitle`, `borrowerName`, `borrowerClass`, `requestDate` | `bookId` precisa referenciar um livro incluído no mesmo backup. |
+| `reservations` | `id`, `bookId`, `bookTitle`, `borrowerName`, `borrowerClass`, `requestDate`, `status`, `borrowerId` | `bookId` precisa referenciar um livro incluído no mesmo backup. |
 | `shelves` | `id`, `name`; opcionais de layout: `mapX`, `mapZ`, `rotationDeg`, `widthM`, `depthM`, `heightM`, `levelCount`, `columnCount`, `layoutSource` | IDs são usados pelas posições de estante. Os campos de layout (metros/graus, adicionados depois da 16.5.0) alimentam o mapa 3D e podem faltar em backups v2 anteriores: use os padrões `null`, `null`, `0`, `1.0`, `0.35`, `1.8`, `5`, `1`, `""`. `mapX`/`mapZ` nulos significam estante ainda não posicionada. Medidas devem ser positivas (até 50 m), `levelCount` 1–30 e `columnCount` 1–50. |
 | `shelfPositions` | `id`, `shelfId`, `accessibilityLevel`, `coordinate` | `shelfId` precisa referenciar uma estante; nível de acessibilidade atual: 1 baixo, 2 médio, 3 alto. `coordinate` é texto livre; o mapa 3D extrai dele "Prateleira N" (nível, 1 = de baixo) e "Coluna/Fileira N" (1 = esquerda, vista de frente). |
 | `weeklySuggestions` | `id`, `bookId`, `bookTitle`, `bookAuthor`, `professorName`, `classRoom`, `recommendation`, `createdAt` | Mantém um retrato do livro e do texto da recomendação; o ID pode ficar desatualizado se o livro for removido. Não dependa dele para exibir o registro histórico. |

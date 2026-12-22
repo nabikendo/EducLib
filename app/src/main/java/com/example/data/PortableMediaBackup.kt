@@ -25,10 +25,35 @@ object PortableMediaBackup {
         val payload: BackupPayload,
         val bookPhotos: Map<Int, File>,
         val borrowerPhotos: Map<Int, File>,
-        val stagingDir: File
+        val stagingDir: File,
+        /** Fotos que já faltavam quando a cópia foi feita (cópia parcial). */
+        val missingPhotos: Int = 0
     )
 
-    fun write(context: Context, snapshot: BackupSnapshot, output: OutputStream) {
+    /** Foto cadastrada que não pôde ser lida. */
+    data class MissingPhoto(val kind: String, val id: Int, val name: String, val reason: String)
+
+    /** Fotos que impediriam uma cópia completa. Permite perguntar antes de gravar. */
+    fun missingPhotos(context: Context, snapshot: BackupSnapshot): List<MissingPhoto> =
+        snapshot.books.mapNotNull { missing(context, it.photoPath, "livro", it.id, it.title) } +
+            snapshot.borrowers.mapNotNull { missing(context, it.photoUri, "leitor", it.id, it.name) }
+
+    private fun missing(context: Context, path: String?, kind: String, id: Int, name: String): MissingPhoto? =
+        runCatching { readPhoto(context, path, "$kind $id") }.exceptionOrNull()?.let { MissingPhoto(kind, id, name, it.message.orEmpty()) }
+
+    /**
+     * Grava a cópia. Com [allowMissing], as fotos inacessíveis ficam de fora e são listadas em
+     * `pendingPhotos` no índice de mídia, que marca a cópia como parcial; sem ele, a gravação falha.
+     */
+    fun write(context: Context, snapshot: BackupSnapshot, output: OutputStream, allowMissing: Boolean = false): List<MissingPhoto> {
+        val pending = mutableListOf<MissingPhoto>()
+        fun photo(path: String?, kind: String, id: Int, name: String): ByteArray? = try {
+            readPhoto(context, path, "$kind $id")
+        } catch (exception: Exception) {
+            if (!allowMissing) throw exception
+            pending += MissingPhoto(kind, id, name, exception.message.orEmpty())
+            null
+        }
         val manifest = BackupManager.toJson(snapshot).toByteArray(Charsets.UTF_8)
         require(manifest.size <= MAX_ENTRY_BYTES) { "O manifesto do backup excede 12 MB." }
 
@@ -51,13 +76,13 @@ object PortableMediaBackup {
 
             addEntry("manifest.json", manifest)
             snapshot.books.forEach { book ->
-                readPhoto(context, book.photoPath, "livro ${book.id}")?.let { bytes ->
+                photo(book.photoPath, "livro", book.id, book.title)?.let { bytes ->
                     addEntry("media/books/${book.id}", bytes)
                     bookPhotoIds += book.id
                 }
             }
             snapshot.borrowers.forEach { borrower ->
-                readPhoto(context, borrower.photoUri, "leitor ${borrower.id}")?.let { bytes ->
+                photo(borrower.photoUri, "leitor", borrower.id, borrower.name)?.let { bytes ->
                     addEntry("media/borrowers/${borrower.id}", bytes)
                     borrowerPhotoIds += borrower.id
                 }
@@ -65,10 +90,13 @@ object PortableMediaBackup {
             val index = JSONObject()
                 .put("bookPhotoIds", JSONArray(bookPhotoIds))
                 .put("borrowerPhotoIds", JSONArray(borrowerPhotoIds))
+                .put("partial", pending.isNotEmpty())
+                .put("pendingPhotos", JSONArray(pending.map { JSONObject().put("kind", it.kind).put("id", it.id).put("name", it.name).put("reason", it.reason) }))
                 .toString()
                 .toByteArray(Charsets.UTF_8)
             addEntry(MEDIA_INDEX_NAME, index)
         }
+        return pending
     }
 
     private fun readPhoto(context: Context, path: String?, owner: String): ByteArray? {
@@ -147,8 +175,10 @@ object PortableMediaBackup {
             require(books.keys.all { it in bookIds } && borrowers.keys.all { it in borrowerIds }) {
                 "O backup contém fotografias sem cadastro correspondente."
             }
+            var missingPhotos = 0
             mediaIndex?.let { indexJson ->
                 val index = JSONObject(indexJson)
+                missingPhotos = index.optJSONArray("pendingPhotos")?.length() ?: 0
                 val expectedBookPhotos = parseIds(index.optJSONArray("bookPhotoIds"), "bookPhotoIds")
                 val expectedBorrowerPhotos = parseIds(index.optJSONArray("borrowerPhotoIds"), "borrowerPhotoIds")
                 require(expectedBookPhotos == books.keys && expectedBorrowerPhotos == borrowers.keys) {
@@ -158,7 +188,7 @@ object PortableMediaBackup {
                     "O índice contém fotografias sem cadastro correspondente."
                 }
             }
-            return Imported(payload, books, borrowers, staging)
+            return Imported(payload, books, borrowers, staging, missingPhotos)
         } catch (exception: Exception) {
             staging.deleteRecursively()
             throw exception

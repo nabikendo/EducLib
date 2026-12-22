@@ -451,36 +451,50 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun exportPortableBackup(context: Context, uri: android.net.Uri, onResult: (Boolean, String?) -> Unit) {
+    /** Fotos cadastradas que não podem mais ser lidas; a tela pergunta antes de gravar uma cópia parcial. */
+    fun findMissingPhotos(context: Context, onResult: (List<com.example.data.PortableMediaBackup.MissingPhoto>) -> Unit) {
         viewModelScope.launch {
-            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                runCatching {
-                    val snapshot = repository.createBackupSnapshot()
-                    val output = context.contentResolver.openOutputStream(uri)
-                        ?: error("Não foi possível abrir o arquivo de destino.")
-                    output.use { com.example.data.PortableMediaBackup.write(context, snapshot, it) }
+            onResult(kotlinx.coroutines.withContext(Dispatchers.IO) {
+                com.example.data.PortableMediaBackup.missingPhotos(context, repository.createBackupSnapshot())
+            })
+        }
+    }
+
+    /**
+     * Monta o zip no cache antes de tocar no destino: se algo falhar, não sobra um arquivo pela metade
+     * com cara de cópia boa.
+     */
+    private suspend fun writeMediaBackup(
+        context: Context, uri: android.net.Uri, allowMissing: Boolean, send: (java.io.InputStream, java.io.OutputStream) -> Unit
+    ): Result<Int> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val open = java.io.File.createTempFile("restore_", ".zip", context.cacheDir)
+        try {
+            runCatching {
+                val missing = open.outputStream().use {
+                    com.example.data.PortableMediaBackup.write(context, repository.createBackupSnapshot(), it, allowMissing)
                 }
+                val output = context.contentResolver.openOutputStream(uri) ?: error("Não foi possível abrir o arquivo de destino.")
+                output.buffered().use { out -> open.inputStream().use { send(it, out) } }
+                missing.size
             }
-            onResult(result.isSuccess, result.exceptionOrNull()?.localizedMessage)
+        } finally {
+            open.delete()
+        }
+    }
+
+    /** Em caso de sucesso, [onResult] recebe quantas fotos ficaram de fora. */
+    fun exportPortableBackup(context: Context, uri: android.net.Uri, allowMissing: Boolean, onResult: (Int?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = writeMediaBackup(context, uri, allowMissing) { zip, out -> zip.copyTo(out) }
+            onResult(result.getOrNull(), result.exceptionOrNull()?.localizedMessage)
         }
     }
 
     /** Cópia com fotos, trancada com senha. O zip aberto só existe no cache do app, e só durante a gravação. */
-    fun exportProtectedBackup(context: Context, uri: android.net.Uri, password: String, onResult: (Boolean, String?) -> Unit) {
+    fun exportProtectedBackup(context: Context, uri: android.net.Uri, password: String, allowMissing: Boolean, onResult: (Int?, String?) -> Unit) {
         viewModelScope.launch {
-            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                val open = java.io.File.createTempFile("restore_", ".zip", context.cacheDir)
-                try {
-                    runCatching {
-                        open.outputStream().use { com.example.data.PortableMediaBackup.write(context, repository.createBackupSnapshot(), it) }
-                        val output = context.contentResolver.openOutputStream(uri) ?: error("Não foi possível abrir o arquivo de destino.")
-                        output.buffered().use { out -> open.inputStream().use { com.example.data.BackupCrypto.encrypt(password, it, out) } }
-                    }
-                } finally {
-                    open.delete()
-                }
-            }
-            onResult(result.isSuccess, result.exceptionOrNull()?.localizedMessage)
+            val result = writeMediaBackup(context, uri, allowMissing) { zip, out -> com.example.data.BackupCrypto.encrypt(password, zip, out) }
+            onResult(result.getOrNull(), result.exceptionOrNull()?.localizedMessage)
         }
     }
 
@@ -499,21 +513,46 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun restorePortableBackup(context: Context, uri: android.net.Uri, onResult: (Boolean, String?) -> Unit) {
+    /** Diz o que a cópia tem e o que mudaria ao juntá-la, sem gravar nada. */
+    fun previewImport(context: Context, source: ImportSource, onResult: (ImportPreview?, String?) -> Unit) {
         viewModelScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 runCatching {
-                    val imported = com.example.data.PortableMediaBackup.read(context, uri)
-                    try {
-                        val (bookPaths, borrowerPaths) = com.example.data.PortableMediaBackup.copyToPermanent(context, imported)
-                        try {
-                            repository.restoreBackup(imported.payload, bookPaths, borrowerPaths)
-                        } catch (e: Exception) {
-                            (bookPaths.values + borrowerPaths.values).forEach { java.io.File(it).delete() }
-                            throw e
+                    when (source) {
+                        is ImportSource.Json -> {
+                            val payload = BackupManager.fromJson(source.text) ?: error("O arquivo não é uma cópia do EducLib.")
+                            BackupManager.validate(payload)?.let { error(it) }
+                            ImportPreview(com.example.data.BackupFormat.preview(payload), repository.previewMerge(payload), null, 0)
                         }
-                    } finally {
-                        imported.stagingDir.deleteRecursively()
+                        is ImportSource.Zip -> {
+                            val imported = com.example.data.PortableMediaBackup.read(context, source.uri)
+                            try {
+                                ImportPreview(
+                                    com.example.data.BackupFormat.preview(imported.payload), repository.previewMerge(imported.payload),
+                                    imported.bookPhotos.size + imported.borrowerPhotos.size, imported.missingPhotos
+                                )
+                            } finally {
+                                imported.stagingDir.deleteRecursively()
+                            }
+                        }
+                    }
+                }
+            }
+            onResult(result.getOrNull(), result.exceptionOrNull()?.localizedMessage)
+        }
+    }
+
+    /** Junta a cópia aos dados do aparelho ou, com [replace], troca os dados do aparelho pelos dela. */
+    fun importBackup(context: Context, source: ImportSource, replace: Boolean, preferIncoming: Boolean, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    when (source) {
+                        is ImportSource.Json -> {
+                            val payload = BackupManager.fromJson(source.text) ?: error("O arquivo não é uma cópia do EducLib.")
+                            if (replace) repository.restoreBackup(payload) else repository.mergeBackup(payload, preferIncoming)
+                        }
+                        is ImportSource.Zip -> importMedia(context, source.uri, replace, preferIncoming)
                     }
                 }
             }
@@ -522,7 +561,24 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun previewBackup(jsonString: String): BackupPreview = BackupManager.preview(jsonString)
+    private suspend fun importMedia(context: Context, uri: android.net.Uri, replace: Boolean, preferIncoming: Boolean) {
+        val imported = com.example.data.PortableMediaBackup.read(context, uri)
+        try {
+            val (bookPaths, borrowerPaths) = com.example.data.PortableMediaBackup.copyToPermanent(context, imported)
+            val copied = bookPaths.values + borrowerPaths.values
+            try {
+                if (replace) repository.restoreBackup(imported.payload, bookPaths, borrowerPaths)
+                else repository.mergeBackup(imported.payload, preferIncoming, bookPaths, borrowerPaths)
+            } catch (e: Exception) {
+                copied.forEach { java.io.File(it).delete() }
+                throw e
+            }
+            val used = repository.photoPathsInUse()
+            copied.filter { it !in used }.forEach { java.io.File(it).delete() }
+        } finally {
+            imported.stagingDir.deleteRecursively()
+        }
+    }
 
     fun getShareBackupIntent(context: Context, onResult: (Intent?) -> Unit) {
         viewModelScope.launch {
@@ -543,17 +599,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 runCatching { BackupManager.toJson(repository.createBackupSnapshot()) }.getOrNull()
             }
             onResult(json)
-        }
-    }
-
-    fun restoreBackup(context: Context, jsonString: String, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val success = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val payload = BackupManager.fromJson(jsonString) ?: return@withContext false
-                runCatching { repository.restoreBackup(payload) }.isSuccess
-            }
-            if (success) triggerAutoBackup(context)
-            onResult(success)
         }
     }
 

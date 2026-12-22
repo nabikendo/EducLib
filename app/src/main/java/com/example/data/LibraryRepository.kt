@@ -17,6 +17,16 @@ class LibraryRepository(
     private val shelfDao = database.shelfDao()
     private val weeklySuggestionDao = database.weeklySuggestionDao()
 
+    // Toda gravação feita por uma pessoa passa por aqui: garante o identificador e marca a data da edição.
+    // Os contadores de circulação do livro são gravados direto no DAO e não contam como edição.
+    private fun BookEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+    private fun LoanEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+    private fun BorrowerEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+    private fun ReservationEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+    private fun ShelfEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+    private fun ShelfPositionEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+    private fun WeeklySuggestionEntity.touched() = copy(uid = uid.ifBlank { newUid() }, updatedAt = clock())
+
     // --- Borrower Operations ---
     val allBorrowers: Flow<List<BorrowerEntity>> = borrowerDao.getAllBorrowers()
 
@@ -25,12 +35,12 @@ class LibraryRepository(
     }
 
     suspend fun insertBorrower(borrower: BorrowerEntity): Long {
-        return borrowerDao.insertBorrower(borrower)
+        return borrowerDao.insertBorrower(borrower.touched())
     }
 
     /** Mudar o nome no cadastro muda também nos empréstimos e reservas dele. */
     suspend fun updateBorrower(borrower: BorrowerEntity) = database.withTransaction {
-        borrowerDao.updateBorrower(borrower)
+        borrowerDao.updateBorrower(borrower.touched())
         loanDao.renameBorrower(borrower.id, borrower.name)
         reservationDao.renameBorrower(borrower.id, borrower.name)
     }
@@ -54,11 +64,11 @@ class LibraryRepository(
     }
 
     suspend fun insertBook(book: BookEntity): Long {
-        return bookDao.insertBook(book)
+        return bookDao.insertBook(book.touched())
     }
 
     suspend fun updateBook(book: BookEntity) {
-        bookDao.updateBook(book)
+        bookDao.updateBook(book.touched())
     }
 
     /**
@@ -134,7 +144,7 @@ class LibraryRepository(
             borrowerId = borrower?.id
         )
 
-        loanDao.insertLoan(loan)
+        loanDao.insertLoan(loan.touched())
 
         // Decrement available quantity by the requested amount and update usage statistics
         bookDao.updateBook(book.afterLoan(quantity, loanDate))
@@ -160,7 +170,7 @@ class LibraryRepository(
                 LoanEntity(
                     bookId = book.id, bookTitle = book.title, bookAuthor = book.author, borrowerName = borrower.name,
                     borrowerClass = borrowerClass, loanDate = now, dueDate = dueDate, quantity = item.quantity, borrowerId = borrower.id
-                )
+                ).touched()
             )
             bookDao.updateBook(book.afterLoan(item.quantity, now))
         }
@@ -186,9 +196,9 @@ class LibraryRepository(
         val loan = loanDao.getLoanById(loanId) ?: return@withTransaction false
         val outcome = loan.applyReturn(returnedQuantity, returnDate) ?: return@withTransaction false // already returned
 
-        loanDao.updateLoan(outcome.updatedLoan)
+        loanDao.updateLoan(outcome.updatedLoan.touched())
         // Partial return: keep the returned copies in history as a separate record.
-        outcome.returnedRecord?.let { loanDao.insertLoan(it) }
+        outcome.returnedRecord?.let { loanDao.insertLoan(it.touched()) }
 
         bookDao.getBookById(loan.bookId)?.let { bookDao.updateBook(it.afterReturn(outcome.returnedQuantity)) }
 
@@ -196,7 +206,7 @@ class LibraryRepository(
         val borrower = loan.borrowerIn(borrowerDao.getAllBorrowersSnapshot())
         if (borrower != null) {
             penaltyBlockedUntil(loan, returnDate, borrower.blockedUntil, clock())?.let {
-                borrowerDao.updateBorrower(borrower.copy(blockedUntil = it))
+                borrowerDao.updateBorrower(borrower.copy(blockedUntil = it).touched())
             }
         }
 
@@ -227,7 +237,7 @@ class LibraryRepository(
             return false // Cannot renew returned student/teacher books
         }
         val updated = loan.copy(dueDate = loan.dueDate + RENEWAL_DAYS * DAY_MS)
-        loanDao.updateLoan(updated)
+        loanDao.updateLoan(updated.touched())
         return true
     }
 
@@ -261,8 +271,8 @@ class LibraryRepository(
         val reservations = reservationDao.getAllReservationsSnapshot()
         val year = com.example.tools.turnYear(moves, borrowers, loans, reservations)
         year.left.forEach { borrowerDao.deleteBorrower(it) }
-        year.borrowers.filter { b -> borrowers.none { it == b } }.forEach { borrowerDao.updateBorrower(it) }
-        year.loans.filter { l -> loans.none { it == l } }.forEach { loanDao.updateLoan(it) }
+        year.borrowers.filter { b -> borrowers.none { it == b } }.forEach { borrowerDao.updateBorrower(it.touched()) }
+        year.loans.filter { l -> loans.none { it == l } }.forEach { loanDao.updateLoan(it.touched()) }
         reservations.filter { it !in year.reservations }.forEach { reservationDao.deleteReservation(it) }
         year
     }
@@ -291,7 +301,7 @@ class LibraryRepository(
             borrowerClass = borrowerClass,
             borrowerId = borrowerId ?: findBorrower(borrowerName, borrowerClass, borrowerDao.getAllBorrowersSnapshot())?.id
         )
-        reservationDao.insertReservation(reservation)
+        reservationDao.insertReservation(reservation.touched())
         return true
     }
 
@@ -303,7 +313,7 @@ class LibraryRepository(
     suspend fun setReservationStatus(id: Int, status: String): Boolean = database.withTransaction {
         val current = reservationDao.getReservationById(id) ?: return@withTransaction false
         if (!canChangeStatus(current.status, status)) return@withTransaction false
-        reservationDao.updateReservationStatus(id, status) > 0
+        reservationDao.updateReservationStatus(id, status, clock()) > 0
     }
 
     // --- Shelf & Position Operations ---
@@ -331,28 +341,28 @@ class LibraryRepository(
     }
 
     suspend fun insertShelf(shelf: ShelfEntity): Long {
-        return shelfDao.insertShelf(shelf)
+        return shelfDao.insertShelf(shelf.touched())
     }
 
     suspend fun updateShelf(shelf: ShelfEntity) {
-        shelfDao.updateShelf(shelf)
+        shelfDao.updateShelf(shelf.touched())
     }
 
     suspend fun deleteShelf(shelf: ShelfEntity) = database.withTransaction {
-        shelfDao.detachBooksFromShelf(shelf.id)
+        shelfDao.detachBooksFromShelf(shelf.id, clock())
         shelfDao.deleteShelf(shelf)
     }
 
     suspend fun insertPosition(position: ShelfPositionEntity): Long {
-        return shelfDao.insertPosition(position)
+        return shelfDao.insertPosition(position.touched())
     }
 
     suspend fun updatePosition(position: ShelfPositionEntity) {
-        shelfDao.updatePosition(position)
+        shelfDao.updatePosition(position.touched())
     }
 
     suspend fun deletePosition(position: ShelfPositionEntity) = database.withTransaction {
-        shelfDao.detachBooksFromPosition(position.id)
+        shelfDao.detachBooksFromPosition(position.id, clock())
         shelfDao.deletePosition(position)
     }
 
@@ -368,7 +378,48 @@ class LibraryRepository(
         )
     }
 
-    suspend fun restoreBackup(payload: BackupPayload, bookPhotos: Map<Int, String> = emptyMap(), borrowerPhotos: Map<Int, String> = emptyMap()) {
+    /** O que aconteceria ao juntar a cópia, sem gravar nada. */
+    suspend fun previewMerge(payload: BackupPayload): MergeReport =
+        BackupMerge.merge(createBackupSnapshot(), payload, preferIncoming = false, now = clock()).report
+
+    /**
+     * Junta a cópia aos dados do aparelho, numa transação só. Nada é apagado; veja [BackupMerge].
+     * As fotos da cópia só entram onde o registro da cópia venceu ou onde não havia foto.
+     */
+    suspend fun mergeBackup(
+        payload: BackupPayload,
+        preferIncoming: Boolean,
+        bookPhotos: Map<Int, String> = emptyMap(),
+        borrowerPhotos: Map<Int, String> = emptyMap()
+    ): MergeReport = database.withTransaction {
+        val before = createBackupSnapshot()
+        val withPhotos = payload.copy(
+            books = payload.books?.map { it.copy(photoPath = bookPhotos[it.id]) },
+            borrowers = payload.borrowers?.map { it.copy(photoUri = borrowerPhotos[it.id] ?: it.photoUri?.takeIf { p -> p.startsWith("avatar:") }) }
+        )
+        val (after, report) = BackupMerge.merge(before, withPhotos, preferIncoming, clock())
+        // Atualiza em vez de substituir a linha: trocar uma estante apagaria as posições dela em cascata.
+        suspend fun <T : Tracked> save(old: List<T>, new: List<T>, insert: suspend (T) -> Unit, update: suspend (T) -> Unit) {
+            val byId = old.associateBy { it.id }
+            new.forEach { item -> val was = byId[item.id]; if (was == null) insert(item) else if (was != item) update(item) }
+        }
+        save(before.shelves, after.shelves, { shelfDao.insertShelf(it) }, { shelfDao.updateShelf(it) })
+        save(before.shelfPositions, after.shelfPositions, { shelfDao.insertPosition(it) }, { shelfDao.updatePosition(it) })
+        save(before.borrowers, after.borrowers, { borrowerDao.insertBorrower(it) }, { borrowerDao.updateBorrower(it) })
+        save(before.books, after.books, { bookDao.insertBook(it) }, { bookDao.updateBook(it) })
+        save(before.loans, after.loans, { loanDao.insertLoan(it) }, { loanDao.updateLoan(it) })
+        save(before.reservations, after.reservations, { reservationDao.insertReservation(it) }, { reservationDao.insertReservation(it) })
+        save(before.weeklySuggestions, after.weeklySuggestions, { weeklySuggestionDao.insertSuggestion(it) }, { weeklySuggestionDao.insertSuggestion(it) })
+        report
+    }
+
+    /** Caminhos de fotos em uso, para apagar as que vieram numa cópia e não foram aproveitadas. */
+    suspend fun photoPathsInUse(): Set<String> =
+        (bookDao.getAllBooksSnapshot().mapNotNull { it.photoPath } + borrowerDao.getAllBorrowersSnapshot().mapNotNull { it.photoUri }).toSet()
+
+    /** Substitui os dados do aparelho pelos da cópia. Só é usado quando a pessoa escolhe isso. */
+    suspend fun restoreBackup(original: BackupPayload, bookPhotos: Map<Int, String> = emptyMap(), borrowerPhotos: Map<Int, String> = emptyMap()) {
+        val payload = original.withIdentity()
         require(BackupManager.validate(payload) == null) { BackupManager.validate(payload) ?: "Backup inválido." }
         val version = payload.formatVersion ?: 1
         val books = payload.books.orEmpty().map { it.copy(photoPath = bookPhotos[it.id]) }
@@ -425,7 +476,7 @@ class LibraryRepository(
     val allSuggestions: Flow<List<WeeklySuggestionEntity>> = weeklySuggestionDao.getAllSuggestions()
 
     suspend fun insertSuggestion(suggestion: WeeklySuggestionEntity): Long {
-        return weeklySuggestionDao.insertSuggestion(suggestion)
+        return weeklySuggestionDao.insertSuggestion(suggestion.touched())
     }
 
     suspend fun deleteSuggestion(suggestion: WeeklySuggestionEntity) {

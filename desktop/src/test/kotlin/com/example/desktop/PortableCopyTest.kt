@@ -35,6 +35,26 @@ class PortableCopyTest {
         assertContentEquals(byteArrayOf(1, 2, 3), Files.readAllBytes(other.readerPhotos.file(ana)))
     }
 
+    @Test fun mergingACopyBringsPhotosToTheRightRecords() {
+        fun book(title: String) = BookEntity(title = title, author = "A", genre = "", year = 1, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1)
+        val a = store("m1"); val b = store("m2")
+        val areia = a.saveBook(book("Areia")); val comum = a.saveBook(book("Comum")); val ana = a.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1"))
+        a.covers.save(areia, byteArrayOf(1)); a.covers.save(comum, byteArrayOf(2)); a.readerPhotos.save(ana, byteArrayOf(3))
+        val mine = b.saveBook(book("Comum")); b.covers.save(mine, byteArrayOf(9)); b.saveBorrower(BorrowerEntity(name = "Bia", type = "Aluno", identifier = "2"))
+        b.covers.save(mine + 1, byteArrayOf(7)) // sobra de um livro apagado, no número que o Areia vai receber
+        val file = dir.resolve("m.educlib"); Files.newOutputStream(file).use { a.writeProtected("tres-palavras-1", it) }
+
+        b.mergeBackup(PortableCopy.open(file, "tres-palavras-1"), preferIncoming = false)
+
+        val ids = b.data.value.books.associate { it.title to it.id }
+        assertEquals(setOf("Comum", "Areia"), ids.keys)
+        assertContentEquals(byteArrayOf(1), Files.readAllBytes(b.covers.file(ids.getValue("Areia"))))
+        assertContentEquals(byteArrayOf(9), Files.readAllBytes(b.covers.file(mine)))
+        val readers = b.data.value.borrowers.associate { it.name to it.id }
+        assertContentEquals(byteArrayOf(3), Files.readAllBytes(b.readerPhotos.file(readers.getValue("Ana"))))
+        assertNull(b.readerPhotos.find(readers.getValue("Bia")))
+    }
+
     @Test fun zipHasTheIndexTheAndroidAppChecks() {
         val s = store("c")
         val out = ByteArrayOutputStream(); PortableCopy.writeZip(s.data.value.toSnapshot(), s.covers, s.readerPhotos, out)

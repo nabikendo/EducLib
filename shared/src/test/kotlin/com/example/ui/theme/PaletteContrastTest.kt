@@ -30,4 +30,19 @@ class PaletteContrastTest {
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
+
+    /** O azul do One UI num Galaxy Tab: branco sobre ele dava só 3,9. */
+    @Test fun systemColorsAreAdjustedOnlyWhenNeeded() {
+        val oneUi = androidx.compose.ui.graphics.Color(0xFF387AFF)
+        val white = androidx.compose.ui.graphics.Color.White
+        val paper = androidx.compose.ui.graphics.Color(0xFFEEEEF0)
+        assertTrue(contrastRatio(white, oneUi) < 4.0)
+        val fixed = oneUi.readableWith(listOf(white, paper))
+        assertTrue(contrastRatio(white, fixed) >= 4.5 && contrastRatio(paper, fixed) >= 4.5)
+        assertTrue("o ajuste deve ser pequeno, para continuar azul", fixed.blue > 0.75f && fixed.blue > fixed.red * 2)
+        val fine = androidx.compose.ui.graphics.Color(0xFF1D5FA8)
+        assertTrue(fine.readableWith(listOf(white, paper)) == fine)
+        val dark = androidx.compose.ui.graphics.Color(0xFF1B1D20)
+        assertTrue(contrastRatio(oneUi.readableWith(listOf(dark)), dark) >= 4.5)
+    }
 }

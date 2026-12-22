@@ -88,7 +88,7 @@ internal fun ThemePage() {
                 }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     val s = if (current.isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                    Swatch("Do sistema", current.copy(accent = s.primary, onAccent = s.onPrimary), Appearance.systemColors) { Appearance.useSystemColors(context) }
+                    Swatch("Do sistema", Appearance.fromScheme(current, s), Appearance.systemColors) { Appearance.useSystemColors(context) }
                 }
             }
         }

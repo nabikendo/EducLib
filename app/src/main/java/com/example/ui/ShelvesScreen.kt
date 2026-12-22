@@ -91,7 +91,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val shelves by viewModel.shelves.collectAsStateWithLifecycle()
     val positions by viewModel.positions.collectAsStateWithLifecycle()
-    val books by viewModel.books.collectAsStateWithLifecycle()
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
 
     var selectedShelfId by rememberSaveable { mutableStateOf<Int?>(null) }
     var showNewShelf by rememberSaveable { mutableStateOf(false) }

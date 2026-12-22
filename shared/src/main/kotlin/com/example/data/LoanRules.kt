@@ -21,6 +21,16 @@ fun isTeacherLoanClass(borrowerClass: String) = borrowerClass.startsWith("Prof",
 fun loanDueDate(borrowerClass: String, loanDate: Long, studentDays: Long, teacherDays: Long): Long =
     loanDate + (if (isTeacherLoanClass(borrowerClass)) teacherDays else studentDays) * DAY_MS
 
+/**
+ * Quantas vezes o empréstimo foi renovado, pelo prazo que passou do inicial. O prazo de professor é maior
+ * que o de aluno, e isso não é renovação. Se a conta não fecha em semanas (o prazo mudou em Ajustes), é 0.
+ */
+fun LoanEntity.renewals(studentDays: Long, teacherDays: Long): Int {
+    val extra = dueDate - loanDueDate(borrowerClass, loanDate, studentDays, teacherDays)
+    val step = RENEWAL_DAYS * DAY_MS
+    return if (extra > 0 && extra % step == 0L) (extra / step).toInt() else 0
+}
+
 fun BorrowerEntity.isBlocked(now: Long): Boolean = blockedUntil != null && blockedUntil > now
 
 /** Motivo para recusar um empréstimo, ou nulo se pode emprestar. */

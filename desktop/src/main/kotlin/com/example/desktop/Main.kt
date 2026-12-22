@@ -77,6 +77,12 @@ import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.data.ShelfEntity
 import com.example.data.isBlocked
+import com.example.desk.LendForm
+import com.example.desk.LendState
+import com.example.desk.ReturnForm
+import com.example.desk.ReturnState
+import com.example.desk.canLend
+import com.example.desk.itemsFor
 import com.example.map.LibraryMap3DDialog
 import com.example.map.describeCell
 import com.example.map.formatCellCoordinate
@@ -498,46 +504,55 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
 }
 
 @Composable
-private fun LendDialog(book: BookEntity, data: LibraryData, store: LibraryStore, act: Act, onClose: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    var chosen by remember { mutableStateOf<BorrowerEntity?>(null) }
-    var quantity by remember { mutableStateOf("1") }
-    val now = System.currentTimeMillis()
-    val matches = data.borrowers.filter { query.isBlank() || isFuzzyMatch(query, it.name) || isFuzzyMatch(query, it.classRoom) }.sortedBy { it.name }.take(8)
+private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore, act: Act, onClose: () -> Unit) {
+    val state = remember { LendState(book) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val borrower = state.borrower(data.borrowers)
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Emprestar “${book.title}”") },
+        title = { Text("Emprestar") },
         text = {
-            Column(Modifier.widthIn(min = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(query, { query = it; chosen = null }, "Buscar leitor por nome ou turma")
-                if (data.borrowers.isEmpty()) Text("Cadastre leitores na seção Leitores.", color = LibraryMuted, fontSize = 13.sp)
-                matches.forEach { b ->
-                    val blocked = b.isBlocked(now)
-                    Row(
-                        Modifier.fillMaxWidth().clickable { chosen = b }
-                            .background(if (chosen?.id == b.id) LibrarySage else Color.Transparent, RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = chosen?.id == b.id, onClick = { chosen = b })
-                        Column(Modifier.weight(1f)) {
-                            Text(b.name, color = LibraryInk)
-                            Text("${b.type} · ${b.classRoom.ifBlank { b.identifier }}" + if (blocked) " · bloqueado até ${b.blockedUntil!!.asDate()}" else "", fontSize = 12.sp, color = if (blocked) StatusOverdueRedText else LibraryMuted)
-                        }
-                    }
-                }
-                if (book.availableQuantity > 1) {
-                    OutlinedTextField(quantity, { quantity = it.filter(Char::isDigit).take(3) }, label = { Text("Quantidade (máx. ${book.availableQuantity})") }, singleLine = true)
-                }
+            Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
+                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays)
+                problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
         confirmButton = {
-            Button(enabled = chosen != null, onClick = {
-                act("Empréstimo registrado. Boa leitura!") {
-                    store.lend(book.id, chosen!!.id, quantity.toIntOrNull() ?: 0)
+            Button(enabled = state.canLend(data.borrowers, data.books, data.loans), onClick = {
+                val items = state.itemsFor(borrower!!)
+                try {
+                    store.lendAll(items, borrower.id)
+                    act(if (items.size == 1) "Empréstimo registrado. Boa leitura!" else "${items.size} empréstimos registrados. Boa leitura!") {}
                     onClose()
-                }
-            }) { Text("Emprestar") }
+                } catch (e: StoreException) { problem = e.message }
+            }) { Text(if (state.items.size > 1) "Emprestar ${state.items.size} livros" else "Emprestar") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun ReturnDialog(data: LibraryData, store: LibraryStore, act: Act, onClose: () -> Unit) {
+    val state = remember { ReturnState() }
+    var problem by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Devolver") },
+        text = {
+            Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
+                ReturnForm(state, data.borrowers, data.loans)
+                problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = state.chosen.isNotEmpty(), onClick = {
+                val ids = state.chosen.map { it.id }
+                try {
+                    store.returnAll(ids)
+                    act(if (ids.size == 1) "Devolução registrada." else "${ids.size} devoluções registradas.") {}
+                    onClose()
+                } catch (e: StoreException) { problem = e.message }
+            }) { Text(if (state.chosen.size > 1) "Devolver ${state.chosen.size} livros" else "Devolver") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } }
     )
@@ -637,6 +652,8 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, startO
     var filter by remember(startOverdue) { mutableStateOf(if (startOverdue) LoanFilter.OVERDUE else LoanFilter.ACTIVE) }
     var query by remember { mutableStateOf("") }
     var returning by remember { mutableStateOf<LoanEntity?>(null) }
+    var lending by remember { mutableStateOf(false) }
+    var receiving by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val loans = data.loans.filter {
         when (filter) {
@@ -649,13 +666,18 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, startO
     val overdueCount = data.loans.count { it.returnDate == null && now > it.dueDate }
 
     Column {
-        ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} ativos · $overdueCount atrasados · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)")
+        ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} ativos · $overdueCount atrasados · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { receiving = true }, enabled = data.loans.any { it.returnDate == null }) { Text("Devolver") }
+                Button(onClick = { lending = true }) { Text("Emprestar") }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             LoanFilter.entries.forEach { f -> FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }) }
             Spacer(Modifier.width(12.dp))
             SearchField(query, { query = it }, "Buscar por livro ou leitor")
         }
-        Text("Para um novo empréstimo, use Emprestar no Acervo.", fontSize = 12.sp, color = LibraryMuted, modifier = Modifier.padding(vertical = 8.dp))
+        Spacer(Modifier.height(12.dp))
         LazyColumn {
             items(loans, key = { it.id }) { loan ->
                 val late = loan.returnDate == null && now > loan.dueDate
@@ -682,6 +704,8 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, startO
         }
     }
 
+    if (lending) LendDialog(null, data, store, act) { lending = false }
+    if (receiving) ReturnDialog(data, store, act) { receiving = false }
     returning?.let { loan ->
         var qty by remember(loan.id) { mutableStateOf(loan.quantity.toString()) }
         AlertDialog(

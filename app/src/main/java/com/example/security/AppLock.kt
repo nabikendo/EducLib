@@ -60,11 +60,12 @@ object AppLock {
     }
 
     /** Ligar e desligar também pedem confirmação: senão, bastaria o app aberto para tirar a proteção. */
-    fun change(activity: FragmentActivity, value: Boolean, onProblem: (String) -> Unit) {
-        ask(activity, if (value) "Ligar o bloqueio" else "Desligar o bloqueio", onProblem) {
+    fun change(activity: FragmentActivity, value: Boolean, onResult: (Boolean) -> Unit = {}, onProblem: (String) -> Unit) {
+        ask(activity, if (value) "Ligar o bloqueio" else "Desligar o bloqueio", onProblem, onStopped = { onResult(false) }) {
             enabled = value
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
             protectWindow(activity)
+            onResult(true)
         }
     }
 
@@ -79,13 +80,14 @@ object AppLock {
         }
     }
 
-    private fun ask(activity: FragmentActivity, title: String, onProblem: (String) -> Unit, onSuccess: () -> Unit) {
+    private fun ask(activity: FragmentActivity, title: String, onProblem: (String) -> Unit, onStopped: () -> Unit = {}, onSuccess: () -> Unit) {
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 val cancelled = errorCode == BiometricPrompt.ERROR_USER_CANCELED || errorCode == BiometricPrompt.ERROR_CANCELED ||
                     errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
                 if (!cancelled) onProblem(errString.toString())
+                onStopped()
             }
         })
         val info = BiometricPrompt.PromptInfo.Builder()
@@ -94,6 +96,6 @@ object AppLock {
             .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
             .build()
         runCatching { prompt.authenticate(info) }
-            .onFailure { onProblem("O Android não conseguiu abrir a verificação. Tente de novo.") }
+            .onFailure { onProblem("O Android não conseguiu abrir a verificação. Tente de novo."); onStopped() }
     }
 }

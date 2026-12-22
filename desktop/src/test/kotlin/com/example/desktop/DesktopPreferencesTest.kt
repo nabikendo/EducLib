@@ -1,0 +1,42 @@
+package com.example.desktop
+
+import java.nio.file.Files
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DesktopPreferencesTest {
+    private val dir = Files.createTempDirectory("educlib-prefs")
+
+    @Test fun everythingStartsOff_andChoicesSurviveRestart() {
+        val first = DesktopPreferences(dir)
+        assertFalse(first.welcomeDone || first.overdueNotice || first.dailyCopy || first.updateCheck)
+        first.overdueNotice = true
+        first.welcomeDone = true
+        first.updateCheck = true
+        first.updateCheck = false
+        val again = DesktopPreferences(dir)
+        assertTrue(again.overdueNotice && again.welcomeDone)
+        assertFalse(again.updateCheck || again.dailyCopy)
+    }
+
+    @Test fun damagedFile_doesNotStopTheApp() {
+        Files.writeString(dir.resolve("preferencias.properties"), "aviso_atrasos=\\u12")
+        assertFalse(DesktopPreferences(dir).overdueNotice)
+    }
+
+    @Test fun oneCopyPerDay_andOldOnesLeave_butOtherFilesStay() {
+        val start = LocalDate.of(2026, 12, 1)
+        val mine = Files.createDirectories(DailyCopies.folder(dir)).resolve("biblioteca-antes-da-reforma.json")
+        Files.writeString(mine, "minha")
+        repeat(10) { assertTrue(DailyCopies.run(dir, "dia $it", start.plusDays(it.toLong()))) }
+        assertFalse(DailyCopies.run(dir, "outra", start.plusDays(9)))
+        val names = Files.list(DailyCopies.folder(dir)).use { f -> f.map { it.fileName.toString() }.toList() }.sorted()
+        assertEquals(DailyCopies.KEEP + 1, names.size)
+        assertTrue("biblioteca-2026-12-10.json" in names && "biblioteca-2026-12-03.json" !in names)
+        assertEquals("dia 9", Files.readString(DailyCopies.folder(dir).resolve("biblioteca-2026-12-10.json")))
+        assertEquals("minha", Files.readString(mine))
+    }
+}

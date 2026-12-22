@@ -1,0 +1,58 @@
+package com.example.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.LocalDate
+import java.util.Properties
+
+/** O que a pessoa escolheu na apresentação e em Ajustes. Fica ao lado da biblioteca, em `preferencias.properties`. */
+class DesktopPreferences(private val dataDir: Path) {
+    private val file = dataDir.resolve("preferencias.properties")
+    private val values = Properties().apply {
+        if (Files.isRegularFile(file)) runCatching { Files.newBufferedReader(file).use { load(it) } }
+    }
+
+    var welcomeDone by flag("apresentacao_concluida")
+    var overdueNotice by flag("aviso_atrasos")
+    var dailyCopy by flag("copia_diaria")
+    var updateCheck by flag("procurar_atualizacao")
+
+    private fun flag(key: String) = object : kotlin.properties.ReadWriteProperty<Any?, Boolean> {
+        private var state by mutableStateOf(values.getProperty(key) == "sim")
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Boolean) {
+            values.setProperty(key, if (value) "sim" else "nao")
+            Files.createDirectories(dataDir)
+            val staging = dataDir.resolve("preferencias.tmp")
+            Files.newBufferedWriter(staging).use { values.store(it, null) }
+            Files.move(staging, file, StandardCopyOption.REPLACE_EXISTING)
+            state = value
+        }
+    }
+}
+
+/** Cópia diária da biblioteca na pasta `copias`, guardando as mais recentes. */
+object DailyCopies {
+    const val KEEP = 7
+    private val pattern = Regex("biblioteca-\\d{4}-\\d{2}-\\d{2}\\.json")
+
+    fun folder(dataDir: Path): Path = dataDir.resolve("copias")
+
+    /** Devolve true se criou a cópia de hoje. Só apaga arquivos que têm exatamente o nome que ela mesma usa. */
+    fun run(dataDir: Path, json: String, today: LocalDate = LocalDate.now()): Boolean {
+        val folder = Files.createDirectories(folder(dataDir))
+        val target = folder.resolve("biblioteca-$today.json")
+        if (Files.exists(target)) return false
+        val staging = folder.resolve("copia.tmp")
+        Files.writeString(staging, json)
+        Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING)
+        Files.list(folder).use { files ->
+            files.filter { pattern.matches(it.fileName.toString()) }.toList()
+        }.sortedByDescending { it.fileName.toString() }.drop(KEEP).forEach { Files.deleteIfExists(it) }
+        return true
+    }
+}

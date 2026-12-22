@@ -516,6 +516,7 @@ fun EducDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        AppKeyboardHost(dialog = true) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = LibrarySurface,
@@ -564,6 +565,7 @@ fun EducDialog(
                     content = actions
                 )
             }
+        }
         }
     }
 }

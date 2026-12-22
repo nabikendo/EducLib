@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AppShortcut
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Notifications
@@ -100,7 +101,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { PRAZOS, APARENCIA, ICONE, ORIENTACAO, SEGURANCA, BACKUP, IMPORTAR, ATUALIZACAO }
+private enum class SettingsPage { PRAZOS, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, IMPORTAR, ATUALIZACAO }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -325,6 +326,14 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 )
                 SettingsDivider()
                 SettingsRow(
+                    icon = Icons.Outlined.Keyboard,
+                    title = "Teclado",
+                    value = KeyboardSettings.theme.label,
+                    selected = current == SettingsPage.TECLADO,
+                    onClick = { open(SettingsPage.TECLADO) }
+                )
+                SettingsDivider()
+                SettingsRow(
                     icon = Icons.Outlined.AppShortcut,
                     title = "Ícone do app",
                     value = iconChoice.titulo,
@@ -445,6 +454,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             )
             SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
             SettingsPage.APARENCIA -> ThemePage()
+            SettingsPage.TECLADO -> KeyboardPage()
             SettingsPage.SEGURANCA -> SecurityPage()
             SettingsPage.ATUALIZACAO -> UpdatePage()
         }
@@ -626,8 +636,23 @@ private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.BACKUP -> "Cópia de segurança"
     SettingsPage.IMPORTAR -> "Importar planilha"
     SettingsPage.APARENCIA -> "Tema"
+    SettingsPage.TECLADO -> "Teclado"
     SettingsPage.SEGURANCA -> "Bloqueio do app"
     SettingsPage.ATUALIZACAO -> "Atualizações"
+}
+
+@Composable
+private fun KeyboardPage() {
+    val context = LocalContext.current
+    var sample by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.example.keyboard.KeyboardThemePicker(KeyboardSettings.theme) { KeyboardSettings.set(context, it) }
+        EducField(label = "Experimente aqui", value = sample, onValueChange = { sample = it }, placeholder = "Toque e escreva")
+        Text(
+            "Vale só dentro do EducLib. O teclado de máquina não tem voz nem sugestões; segure uma vogal para ver os acentos. Nas senhas, continua valendo o do aparelho.",
+            style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
 }
 
 /** Atualização dentro do app: procura no GitHub, baixa, confere a assinatura e abre o instalador. */

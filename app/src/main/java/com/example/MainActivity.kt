@@ -45,6 +45,7 @@ class MainActivity : FragmentActivity() {
         )
       )
       com.example.ui.theme.Appearance.load(this)
+      com.example.ui.KeyboardSettings.load(this)
       com.example.security.AppLock.load(this)
       com.example.security.AppLock.protectWindow(this)
       com.example.ui.Welcome.load(this)

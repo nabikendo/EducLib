@@ -17,8 +17,10 @@ class DesktopPreferencesTest {
         first.welcomeDone = true
         first.updateCheck = true
         first.updateCheck = false
+        first.keyboard = com.example.keyboard.KeyboardTheme.EBANO
         val again = DesktopPreferences(dir)
         assertTrue(again.overdueNotice && again.welcomeDone)
+        assertEquals(com.example.keyboard.KeyboardTheme.EBANO, again.keyboard)
         assertFalse(again.updateCheck || again.dailyCopy)
     }
 

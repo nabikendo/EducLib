@@ -92,4 +92,31 @@ class WelcomeTest {
         rule.waitForIdle()
         assertEquals(1, finished)
     }
+
+    /** O app inteiro: pular a apresentação tem de levar ao Acervo na hora, e ela não volta. */
+    @Test fun skipAll_goesStraightToTheCatalog() {
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        assertEquals(2, Welcome.pending(context).size)
+        Welcome.load(context)
+        assertTrue(Welcome.visible)
+        val database = androidx.room.Room.inMemoryDatabaseBuilder(context, com.example.data.AppDatabase::class.java).build()
+        val model = LibraryViewModel(com.example.data.LibraryRepository(database))
+        rule.setContent { LibraryApp(model) }
+        rule.onNodeWithText("Pular tudo").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.waitForIdle()
+        rule.onNodeWithText("Pular tudo").assertDoesNotExist()
+        rule.onNodeWithText("Seu acervo está vazio").assertExists()
+        assertFalse(Welcome.visible)
+        Welcome.load(context)
+        assertFalse(Welcome.visible)
+    }
+
+    @Test fun skipAll_leavesAtOnce_andOnlyOnce() {
+        var finished = 0
+        rule.setContent { MyApplicationTheme { WelcomeDeck(listOf(card("A"), card("B"), card("C")), { true }, { finished++ }) } }
+        rule.onNodeWithText("Pular tudo").performClick()
+        rule.waitForIdle()
+        assertEquals(1, finished)
+    }
 }

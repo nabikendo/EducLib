@@ -44,6 +44,8 @@ dependencies {
     implementation("androidx.room:room-common:2.7.0")
     implementation("com.squareup.moshi:moshi-kotlin:1.15.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+    // QR das carteirinhas e código de barras das etiquetas; a mesma versão que o app Android usa.
+    implementation("com.google.zxing:core:3.4.1")
     testImplementation(kotlin("test-junit"))
 }
 

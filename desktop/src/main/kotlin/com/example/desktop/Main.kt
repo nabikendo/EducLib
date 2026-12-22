@@ -87,7 +87,19 @@ import com.example.desktop.update.JdkUpdateHttp
 import com.example.desktop.update.SemVer
 import com.example.desktop.update.UpdateCheck
 import com.example.map.locateBook
+import com.example.ui.DeckCard
+import com.example.ui.WelcomeDeck
 import com.example.ui.isFuzzyMatch
+import com.example.ui.theme.StatusBorrowedAmberText
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.Role
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryForestDeep
 import com.example.ui.theme.LibraryInk
@@ -150,7 +162,7 @@ fun main() {
         ) {
             MaterialTheme(colorScheme = EducLibColors) {
                 startup.fold(
-                    onSuccess = { App(it, dataDir) },
+                    onSuccess = { DesktopRoot(it, dataDir) },
                     onFailure = { e ->
                         Box(Modifier.fillMaxSize().background(LibraryPaper).padding(32.dp)) {
                             Text("Não foi possível abrir os dados da biblioteca.\n\n${e.message}\n\nPasta: $dataDir", color = LibraryInk)
@@ -162,16 +174,63 @@ fun main() {
     }
 }
 
-private enum class Section(val label: String) { BOOKS("Acervo"), READERS("Leitores"), LOANS("Empréstimos"), SHELVES("Estantes"), SETTINGS("Backup") }
+private enum class Section(val label: String) { BOOKS("Acervo"), READERS("Leitores"), LOANS("Empréstimos"), SHELVES("Estantes"), SETTINGS("Ajustes") }
+
+/** Mostra a apresentação na primeira abertura e, depois, o app com o que foi ligado nela. */
+@Composable
+fun DesktopRoot(store: LibraryStore, dataDir: Path) {
+    val prefs = remember { DesktopPreferences(dataDir) }
+    if (prefs.welcomeDone) {
+        App(store, dataDir, prefs)
+        return
+    }
+    val cards = remember {
+        listOf(
+            DeckCard(
+                "atrasos", Icons.Outlined.Schedule, StatusBorrowedAmberText, "Avisar dos atrasos",
+                "Ao abrir o EducLib, um aviso diz quantos livros estão atrasados e leva direto a eles.",
+                "Ligar aviso", "Aviso ligado", "Não foi possível salvar esta escolha. Tente de novo em Ajustes."
+            ),
+            DeckCard(
+                "copia", Icons.Outlined.Inventory2, LibraryForest, "Guardar uma cópia por dia",
+                "A primeira abertura do dia salva a biblioteca na pasta de cópias, com as ${DailyCopies.KEEP} mais recentes. O arquivo não tem senha.",
+                "Ligar cópia diária", "Cópia diária ligada", "Não foi possível gravar na pasta de cópias. Confira o espaço e a permissão da pasta."
+            ),
+            DeckCard(
+                "atualizacao", Icons.Outlined.SystemUpdateAlt, LibraryTerracotta, "Procurar versões novas",
+                "Ao abrir, o EducLib pergunta ao GitHub se há versão nova. Nada é baixado nem instalado sem você pedir.",
+                "Ligar", "Busca ligada", "Não foi possível salvar esta escolha. Tente de novo em Ajustes."
+            )
+        )
+    }
+    WelcomeDeck(
+        cards = cards,
+        onAccept = { card ->
+            runCatching {
+                when (card.id) {
+                    "atrasos" -> prefs.overdueNotice = true
+                    "copia" -> {
+                        withContext(Dispatchers.IO) { DailyCopies.run(dataDir, store.exportJson()) }
+                        prefs.dailyCopy = true
+                    }
+                    else -> prefs.updateCheck = true
+                }
+            }.isSuccess
+        },
+        // Se não der para gravar, a apresentação volta na próxima vez, mas o app abre mesmo assim.
+        onFinished = { runCatching { prefs.welcomeDone = true } }
+    )
+}
 
 @Composable
-fun App(store: LibraryStore, dataDir: Path) {
+fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
     val data by store.data.collectAsState()
     var section by remember { mutableStateOf(Section.BOOKS) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var mapBookId by remember { mutableStateOf<Int?>(null) }
     var showMap by remember { mutableStateOf(false) }
+    var openOverdue by remember { mutableStateOf(false) }
 
     /** Executa uma ação da loja e mostra o erro (regra de negócio ou disco) sem derrubar o app. */
     fun act(success: String? = null, block: () -> Unit) {
@@ -185,6 +244,33 @@ fun App(store: LibraryStore, dataDir: Path) {
         if (message != null) scope.launch { snackbar.showSnackbar(message) }
     }
 
+    LaunchedEffect(Unit) {
+        if (prefs.dailyCopy) {
+            val failed = withContext(Dispatchers.IO) { runCatching { DailyCopies.run(dataDir, store.exportJson()) }.isFailure }
+            if (failed) snackbar.showSnackbar("A cópia de hoje não foi salva. Confira o espaço em disco.", withDismissAction = true)
+        }
+        if (prefs.overdueNotice) {
+            val now = System.currentTimeMillis()
+            val late = store.data.value.loans.count { it.returnDate == null && it.dueDate < now }
+            if (late > 0) {
+                val answer = snackbar.showSnackbar(
+                    if (late == 1) "1 empréstimo está atrasado." else "$late empréstimos estão atrasados.",
+                    actionLabel = "Ver", duration = SnackbarDuration.Long
+                )
+                if (answer == SnackbarResult.ActionPerformed) { openOverdue = true; section = Section.LOANS }
+            }
+        }
+        if (prefs.updateCheck) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { DesktopUpdateChecker(JdkUpdateHttp(), SemVer.parse(AppVersion.NAME)!!, InstallerPlatform.current()).check() }.getOrNull()
+            }
+            if (result is UpdateCheck.Available) {
+                val answer = snackbar.showSnackbar("A versão ${result.update.version} está disponível.", actionLabel = "Ver", duration = SnackbarDuration.Long)
+                if (answer == SnackbarResult.ActionPerformed) section = Section.SETTINGS
+            }
+        }
+    }
+
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = LibraryPaper) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
             NavigationRail(containerColor = Color.White) {
@@ -193,7 +279,7 @@ fun App(store: LibraryStore, dataDir: Path) {
                 Section.entries.forEach { s ->
                     NavigationRailItem(
                         selected = section == s,
-                        onClick = { section = s },
+                        onClick = { section = s; openOverdue = false },
                         label = { Text(s.label) },
                         icon = {
                             Icon(
@@ -214,9 +300,9 @@ fun App(store: LibraryStore, dataDir: Path) {
                 when (section) {
                     Section.BOOKS -> BooksScreen(data, store, ::act, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, ::act)
-                    Section.LOANS -> LoansScreen(data, store, ::act)
+                    Section.LOANS -> LoansScreen(data, store, ::act, startOverdue = openOverdue)
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, onOpenMap = { mapBookId = null; showMap = true })
-                    Section.SETTINGS -> SettingsScreen(store, dataDir, ::act)
+                    Section.SETTINGS -> SettingsScreen(store, dataDir, ::act, prefs)
                 }
             }
         }
@@ -526,8 +612,8 @@ private fun ReaderEditor(borrower: BorrowerEntity, store: LibraryStore, act: Act
 private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico") }
 
 @Composable
-private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act) {
-    var filter by remember { mutableStateOf(LoanFilter.ACTIVE) }
+private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, startOverdue: Boolean = false) {
+    var filter by remember(startOverdue) { mutableStateOf(if (startOverdue) LoanFilter.OVERDUE else LoanFilter.ACTIVE) }
     var query by remember { mutableStateOf("") }
     var returning by remember { mutableStateOf<LoanEntity?>(null) }
     val now = System.currentTimeMillis()
@@ -655,12 +741,21 @@ private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOp
 // ==================================================================== Backup e configurações
 
 @Composable
-private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act) {
+private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: DesktopPreferences) {
     var pending by remember { mutableStateOf<Pair<File, com.example.data.BackupPayload>?>(null) }
     var student by remember { mutableStateOf(store.studentLoanDays.toString()) }
     var teacher by remember { mutableStateOf(store.teacherLoanDays.toString()) }
     Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Backup e configurações", "Os dados ficam só neste computador, em $dataDir")
+        ScreenHeader("Ajustes", "Os dados ficam só neste computador, em $dataDir")
+        RowCard {
+            Column {
+                Text("Ao abrir o EducLib", fontWeight = FontWeight.Bold)
+                PreferenceRow("Avisar dos atrasos", null, prefs.overdueNotice) { act(null) { prefs.overdueNotice = it } }
+                PreferenceRow("Guardar uma cópia por dia", "Em ${DailyCopies.folder(dataDir)}", prefs.dailyCopy) { act(null) { prefs.dailyCopy = it } }
+                PreferenceRow("Procurar versões novas", null, prefs.updateCheck) { act(null) { prefs.updateCheck = it } }
+                TextButton(onClick = { act(null) { prefs.welcomeDone = false } }) { Text("Rever apresentação") }
+            }
+        }
         UpdateCard(dataDir)
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -717,6 +812,20 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act) {
             onConfirm = { act("Backup importado.") { store.importBackup(payload) }; pending = null },
             onDismiss = { pending = null }
         )
+    }
+}
+
+@Composable
+private fun PreferenceRow(title: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            if (note != null) Text(note, fontSize = 12.sp, color = LibraryMuted)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

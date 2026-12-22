@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.AppShortcut
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SaveAlt
@@ -380,6 +381,15 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 )
             }
             SettingsGroup(title = "Sobre") {
+                val left = remember(returnRemindersEnabled, com.example.security.AppLock.enabled) { Welcome.pending(context).size }
+                SettingsRow(
+                    icon = Icons.Outlined.Style,
+                    title = "Rever apresentação",
+                    subtitle = if (left == 0) "Você já ligou tudo" else null,
+                    showChevron = left > 0,
+                    onClick = if (left > 0) ({ Welcome.reopen() }) else null
+                )
+                SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.SystemUpdate,
                     title = "Atualizações",

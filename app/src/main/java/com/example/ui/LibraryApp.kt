@@ -100,6 +100,8 @@ fun LibraryApp(viewModel: LibraryViewModel) {
         val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         if (com.example.security.AppLock.locked) {
             LockScreen()
+        } else if (Welcome.visible) {
+            WelcomeScreen()
         } else saved.SaveableStateProvider("app") {
             AppUpdatePrompt()
             MainLibraryAppContent(viewModel)

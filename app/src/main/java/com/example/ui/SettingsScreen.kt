@@ -159,16 +159,47 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
-    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
-    var pendingRestorePreview by remember { mutableStateOf<com.example.data.BackupPreview?>(null) }
-    var isRestoringBackup by remember { mutableStateOf(false) }
-    var pendingPortableBackup by remember { mutableStateOf<Uri?>(null) }
+    var pendingImport by remember { mutableStateOf<Pair<ImportSource, ImportPreview>?>(null) }
+    var isImporting by remember { mutableStateOf(false) }
+    var missingPhotos by remember { mutableStateOf<List<com.example.data.PortableMediaBackup.MissingPhoto>>(emptyList()) }
+    var saveWithoutMissing by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var allowMissingPhotos by remember { mutableStateOf(false) }
     var askingNewPassword by remember { mutableStateOf(false) }
     // A senha fica só na memória, e só até o arquivo ser gravado.
     var newBackupPassword by remember { mutableStateOf<String?>(null) }
     var sealedBackup by remember { mutableStateOf<Uri?>(null) }
     var unsealProblem by remember { mutableStateOf<String?>(null) }
     var workingOnBackup by remember { mutableStateOf(false) }
+    // Apaga a versão aberta de uma cópia protegida assim que ela deixa de ser necessária. Só o temporário
+    // do app: alguns gerenciadores de arquivos entregam a cópia da pessoa também como file://.
+    fun forgetImport(source: ImportSource) {
+        (source as? ImportSource.Zip)?.uri?.takeIf { it.scheme == "file" }?.path?.let { com.example.data.BackupManager.forgetTemporary(context, java.io.File(it)) }
+        pendingImport = null
+    }
+    fun openImport(source: ImportSource) {
+        workingOnBackup = true
+        viewModel.previewImport(context, source) { preview, problem ->
+            workingOnBackup = false
+            if (preview != null) pendingImport = source to preview else {
+                forgetImport(source)
+                Toast.makeText(context, problem ?: "Este arquivo não é uma cópia compatível.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    // Confere as fotos antes de escolher onde salvar, para perguntar o que fazer com as que faltam.
+    fun checkPhotosThen(save: () -> Unit) {
+        workingOnBackup = true
+        allowMissingPhotos = false
+        viewModel.findMissingPhotos(context) { missing ->
+            workingOnBackup = false
+            if (missing.isEmpty()) save() else { missingPhotos = missing; saveWithoutMissing = { allowMissingPhotos = true; save() } }
+        }
+    }
+    fun savedMessage(missing: Int?, saved: String, problem: String?) = when {
+        missing == null -> "A cópia não foi salva. ${problem.orEmpty()}"
+        missing == 0 -> saved
+        else -> "Cópia parcial salva, sem ${if (missing == 1) "1 foto" else "$missing fotos"}."
+    }
     val exportProtectedLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -178,9 +209,9 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             Toast.makeText(context, "A cópia não foi gravada. Crie a senha de novo.", Toast.LENGTH_LONG).show()
         } else if (uri != null && password != null) {
             workingOnBackup = true
-            viewModel.exportProtectedBackup(context, uri, password) { success, reason ->
+            viewModel.exportProtectedBackup(context, uri, password, allowMissingPhotos) { missing, reason ->
                 workingOnBackup = false
-                Toast.makeText(context, if (success) "Cópia protegida salva." else "A cópia não foi salva. ${reason.orEmpty()}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, savedMessage(missing, "Cópia protegida salva.", reason), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -188,10 +219,8 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     val exportPortableLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
-        if (uri != null) viewModel.exportPortableBackup(context, uri) { success, problem ->
-            val message = if (success) "Backup com fotos salvo. Guarde o arquivo em local privado: ele contém dados e imagens de leitores."
-            else "Falha ao exportar backup com fotos. ${problem.orEmpty()}"
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        if (uri != null) viewModel.exportPortableBackup(context, uri, allowMissingPhotos) { missing, problem ->
+            Toast.makeText(context, savedMessage(missing, "Cópia com fotos salva. Guarde-a em local privado: ela tem dados e imagens de leitores.", problem), Toast.LENGTH_LONG).show()
         }
     }
     val selectBackupFileLauncher = rememberLauncherForActivityResult(
@@ -208,7 +237,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 return@rememberLauncherForActivityResult
             }
             if (start != null && start[0] == 'P'.code.toByte() && start[1] == 'K'.code.toByte()) {
-                pendingPortableBackup = uri
+                openImport(ImportSource.Zip(uri))
                 return@rememberLauncherForActivityResult
             }
             try {
@@ -216,13 +245,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 if (inputAsString.isNullOrBlank()) {
                     Toast.makeText(context, "O arquivo está vazio ou não pôde ser lido.", Toast.LENGTH_LONG).show()
                 } else {
-                    val preview = viewModel.previewBackup(inputAsString)
-                    if (preview.isValid) {
-                        pendingRestoreJson = inputAsString
-                        pendingRestorePreview = preview
-                    } else {
-                        Toast.makeText(context, preview.problem ?: "Este arquivo não é um backup compatível.", Toast.LENGTH_LONG).show()
-                    }
+                    openImport(ImportSource.Json(inputAsString))
                 }
             } catch (e: IllegalArgumentException) {
                 Toast.makeText(context, e.message ?: "O arquivo é grande demais para importar.", Toast.LENGTH_LONG).show()
@@ -402,15 +425,6 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 )
             }
             SettingsGroup(title = "Sobre") {
-                val left = remember(returnRemindersEnabled, com.example.security.AppLock.enabled) { Welcome.pending(context).size }
-                SettingsRow(
-                    icon = Icons.Outlined.Style,
-                    title = "Rever apresentação",
-                    subtitle = if (left == 0) "Você já ligou tudo" else null,
-                    showChevron = left > 0,
-                    onClick = if (left > 0) ({ Welcome.reopen() }) else null
-                )
-                SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.SystemUpdate,
                     title = "Atualizações",
@@ -464,8 +478,8 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         }
                     }
                 },
-                onSavePortable = { exportPortableLauncher.launch("EducLib_com_fotos.edulib.zip") },
-                onSaveProtected = { askingNewPassword = true },
+                onSavePortable = { checkPhotosThen { exportPortableLauncher.launch("EducLib_com_fotos.edulib.zip") } },
+                onSaveProtected = { checkPhotosThen { askingNewPassword = true } },
                 onRestore = { selectBackupFileLauncher.launch("*/*") },
                 working = workingOnBackup
             )
@@ -527,7 +541,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
-    // --- confirmações de restauração (texto e comportamento inalterados) ---
+    // --- diálogos de cópia e importação ---
     if (askingNewPassword) NewPasswordDialog(
         onDismiss = { askingNewPassword = false },
         onConfirm = { password ->
@@ -547,100 +561,31 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 unsealProblem = null
                 viewModel.openProtectedBackup(context, uri, password) { file, reason ->
                     workingOnBackup = false
-                    if (file != null) { sealedBackup = null; pendingPortableBackup = Uri.fromFile(file) } else unsealProblem = reason
+                    if (file != null) { sealedBackup = null; openImport(ImportSource.Zip(Uri.fromFile(file))) } else unsealProblem = reason
                 }
             }
         )
     }
-    // Apaga a versão aberta de uma cópia protegida assim que ela deixa de ser necessária.
-    val forgetPortable: () -> Unit = {
-        pendingPortableBackup?.takeIf { it.scheme == "file" }?.path?.let { java.io.File(it).delete() }
-        pendingPortableBackup = null
+    saveWithoutMissing?.let { save ->
+        MissingPhotosDialog(missingPhotos, onDismiss = { saveWithoutMissing = null }, onContinue = { saveWithoutMissing = null; save() })
     }
-    pendingPortableBackup?.let { uri ->
-        AlertDialog(
-            onDismissRequest = { if (!isRestoringBackup) forgetPortable() },
-            title = { Text("Restaurar esta cópia?") },
-            text = { Text("Os livros, leitores, empréstimos e fotos deste aparelho serão substituídos pelos da cópia. Se precisar deles, salve uma cópia antes.") },
-            confirmButton = {
-                Button(
-                    enabled = !isRestoringBackup,
-                    onClick = {
-                        isRestoringBackup = true
-                        viewModel.restorePortableBackup(context, uri) { success, problem ->
-                            isRestoringBackup = false
-                            forgetPortable()
-                            val message = if (success) "Cópia restaurada."
-                            else "Falha na restauração; confira o arquivo. ${problem.orEmpty()}"
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                        }
+    pendingImport?.let { (source, preview) ->
+        ImportDialog(
+            preview = preview,
+            working = isImporting,
+            onDismiss = { forgetImport(source) },
+            onConfirm = { replace, preferIncoming ->
+                isImporting = true
+                viewModel.importBackup(context, source, replace, preferIncoming) { success, problem ->
+                    isImporting = false
+                    forgetImport(source)
+                    val message = when {
+                        !success -> "Não foi possível importar. Os dados daqui não mudaram. ${problem.orEmpty()}"
+                        replace -> "Dados substituídos pelos da cópia."
+                        else -> "Cópia juntada aos dados daqui."
                     }
-                ) { Text(if (isRestoringBackup) "Restaurando…" else "Substituir e restaurar") }
-            },
-            dismissButton = {
-                TextButton(onClick = forgetPortable, enabled = !isRestoringBackup) { Text("Cancelar") }
-            }
-        )
-    }
-
-    pendingRestorePreview?.let { preview ->
-        val createdAtText = preview.createdAt?.let {
-            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
-        }
-        AlertDialog(
-            onDismissRequest = {
-                if (!isRestoringBackup) {
-                    pendingRestorePreview = null
-                    pendingRestoreJson = null
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
-            },
-            title = { Text("Confira antes de restaurar") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (createdAtText != null) Text("Cópia criada: $createdAtText")
-                    Text("Livros: ${preview.bookCount}  •  Empréstimos: ${preview.loanCount}")
-                    if (!preview.isLegacy) {
-                        Text("Leitores: ${preview.borrowerCount}  •  Reservas: ${preview.reservationCount}  •  Estantes: ${preview.shelfCount}")
-                        Text("Ao confirmar, os registros da biblioteca neste aparelho serão substituídos. Senhas e configurações ficam como estão.")
-                    } else {
-                        Text("Este backup antigo substitui apenas livros e empréstimos. Leitores, reservas, estantes e configurações atuais serão mantidos.")
-                    }
-                    Text("Fotos e capas não estão incluídas. O arquivo pode conter nomes, turmas e telefones de leitores; guarde-o com cuidado.")
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val json = pendingRestoreJson ?: return@Button
-                        isRestoringBackup = true
-                        viewModel.restoreBackup(context, json) { success ->
-                            isRestoringBackup = false
-                            pendingRestorePreview = null
-                            pendingRestoreJson = null
-                            Toast.makeText(
-                                context,
-                                if (success) "Cópia restaurada com segurança." else "Não foi possível restaurar. Seus dados anteriores foram mantidos.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    },
-                    enabled = !isRestoringBackup
-                ) {
-                    if (isRestoringBackup) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(if (isRestoringBackup) "Restaurando…" else "Restaurar agora")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        pendingRestorePreview = null
-                        pendingRestoreJson = null
-                    },
-                    enabled = !isRestoringBackup
-                ) { Text("Cancelar") }
             }
         )
     }
@@ -913,7 +858,12 @@ private fun AutoCopyGroup() {
             subtitle = when {
                 !enabled -> null
                 problem != null -> "A última não foi salva: $problem"
-                last != null -> "Última: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ROOT).format(java.util.Date(last))
+                last != null -> "Última: " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ROOT).format(java.util.Date(last)) +
+                    when (val missing = com.example.security.AutoCopy.lastMissingPhotos(context)) {
+                        0 -> ""
+                        1 -> ", sem 1 foto que não pôde ser lida"
+                        else -> ", sem $missing fotos que não puderam ser lidas"
+                    }
                 else -> null
             },
             showChevron = false,
@@ -944,7 +894,7 @@ private fun BackupPage(
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.FileUpload,
-                title = "Restaurar uma cópia",
+                title = "Importar uma cópia",
                 showChevron = false,
                 onClick = if (working) null else onRestore,
                 modifier = Modifier.testTag("restore_backup_button")
@@ -953,7 +903,7 @@ private fun BackupPage(
         AutoCopyGroup()
         SettingsGroup(
             title = "Sem senha",
-            footer = "Quem tiver um destes arquivos lê nomes, turmas e telefones dos leitores. O EducLib do computador abre só o arquivo .json."
+            footer = "Quem tiver um destes arquivos lê nomes, turmas e telefones dos leitores."
         ) {
             SettingsRow(
                 icon = Icons.Outlined.SaveAlt,

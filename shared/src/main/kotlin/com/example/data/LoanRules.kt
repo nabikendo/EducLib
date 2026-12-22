@@ -64,7 +64,7 @@ fun LoanEntity.applyReturn(requestedQuantity: Int, returnDate: Long): ReturnOutc
     return if (returned == quantity) {
         ReturnOutcome(copy(returnDate = returnDate), null, returned)
     } else {
-        ReturnOutcome(copy(quantity = quantity - returned), copy(id = 0, quantity = returned, returnDate = returnDate), returned)
+        ReturnOutcome(copy(quantity = quantity - returned), copy(id = 0, uid = "", quantity = returned, returnDate = returnDate), returned)
     }
 }
 

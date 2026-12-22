@@ -11,6 +11,10 @@ import com.example.data.duplicateRefusal
 import com.example.data.linkLoans
 import com.example.data.linkReservations
 import com.example.data.BackupFormat
+import com.example.data.BackupMerge
+import com.example.data.MergeReport
+import com.example.data.stampedSince
+import com.example.data.withIdentity
 import com.example.data.BackupPayload
 import com.example.data.BackupSnapshot
 import com.example.data.BookEntity
@@ -52,6 +56,8 @@ data class LibraryData(
     fun toSnapshot() = BackupSnapshot(books, loans, borrowers, reservations, shelves, positions, suggestions)
 
     companion object {
+        fun from(s: BackupSnapshot) = LibraryData(s.books, s.loans, s.borrowers, s.reservations, s.shelves, s.shelfPositions, s.weeklySuggestions)
+
         fun from(payload: BackupPayload) = LibraryData(
             books = payload.books.orEmpty(),
             loans = payload.loans.orEmpty(),
@@ -88,6 +94,13 @@ class LibraryStore(
 
     init {
         loadSettings()
+        // Arquivos de versões anteriores não têm identificadores: grava já, para que não mudem a cada abertura.
+        val loaded = _data.value
+        val identified = LibraryData.from(loaded.toSnapshot().withIdentity())
+        if (identified != loaded) {
+            save(identified)
+            _data.value = identified
+        }
     }
 
     private fun load(): LibraryData {
@@ -137,7 +150,8 @@ class LibraryStore(
     /** Volta ao estado anterior; false se algo mudou depois. */
     fun undo(step: UndoStep): Boolean {
         if (!step.stillApplies(_data.value.toSnapshot())) return false
-        commit { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations) }
+        // Sem marcar como edição nova: os registros voltam a ser exatamente os de antes.
+        replaceWith { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations) }
         return true
     }
 
@@ -151,7 +165,12 @@ class LibraryStore(
 
     /** Aplica a mudança e grava; se a gravação falhar, nada muda em memória. */
     @Synchronized
-    private fun commit(change: (LibraryData) -> LibraryData) {
+    private fun commit(change: (LibraryData) -> LibraryData) = replaceWith { current ->
+        LibraryData.from(change(current).toSnapshot().stampedSince(current.toSnapshot(), clock()))
+    }
+
+    @Synchronized
+    private fun replaceWith(change: (LibraryData) -> LibraryData) {
         val next = change(_data.value)
         save(next)
         _data.value = next
@@ -375,11 +394,35 @@ class LibraryStore(
     fun importBackup(payload: BackupPayload) {
         BackupFormat.validate(payload)?.let { throw StoreException(it) }
         val version = payload.formatVersion ?: 1
-        commit { cur ->
-            if (version >= BackupFormat.CURRENT_FORMAT_VERSION) LibraryData.from(payload).sanitized()
-            else cur.copy(books = payload.books.orEmpty(), loans = payload.loans.orEmpty()).sanitized()
+        replaceWith { cur ->
+            val next = if (version >= BackupFormat.CURRENT_FORMAT_VERSION) LibraryData.from(payload)
+            else cur.copy(books = payload.books.orEmpty(), loans = payload.loans.orEmpty())
+            LibraryData.from(next.sanitized().toSnapshot().withIdentity())
         }
     }
+
+    /** O que aconteceria ao juntar a cópia, sem gravar nada. */
+    fun previewMerge(payload: BackupPayload): MergeReport =
+        BackupMerge.merge(_data.value.toSnapshot(), payload.withoutPhotos(), preferIncoming = false, now = clock()).report
+
+    /** Junta a cópia aos dados deste computador sem apagar nada; veja [BackupMerge]. */
+    fun mergeBackup(payload: BackupPayload, preferIncoming: Boolean) = mergeBackup(OpenedCopy(payload, emptyMap(), emptyMap()), preferIncoming)
+
+    /** As fotos da cópia só entram onde o registro dela venceu ou onde não havia foto. */
+    fun mergeBackup(copy: OpenedCopy, preferIncoming: Boolean) {
+        val before = _data.value
+        val merged = BackupMerge.merge(before.toSnapshot(), copy.payload.withoutPhotos(), preferIncoming, clock())
+        replaceWith { LibraryData.from(merged.snapshot).sanitized() }
+        fun PhotoFolder.take(photos: Map<Int, ByteArray>, ids: Map<Int, Int>, won: Set<Int>, known: Set<Int>) {
+            // Um número novo pode ter ficado com a foto de um cadastro excluído.
+            ids.values.filter { it !in known }.forEach(::remove)
+            photos.forEach { (id, bytes) -> ids[id]?.let { if (it in won || find(it) == null) save(it, bytes) } }
+        }
+        covers.take(copy.covers, merged.bookIds, merged.booksFromCopy, before.books.map { it.id }.toSet())
+        readerPhotos.take(copy.readers, merged.readerIds, merged.readersFromCopy, before.borrowers.map { it.id }.toSet())
+    }
+
+    private fun BackupPayload.withoutPhotos() = copy(books = books?.map { it.copy(photoPath = null) })
 
     /** Fotos de outro aparelho não existem aqui; vínculos de posição órfãos são descartados. */
     private fun LibraryData.sanitized(): LibraryData {

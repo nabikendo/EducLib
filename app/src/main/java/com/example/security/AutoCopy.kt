@@ -45,6 +45,9 @@ object AutoCopy {
     fun lastSuccess(context: Context): Long? = prefs(context).getLong("ultima", 0).takeIf { it > 0 }
     fun lastProblem(context: Context): String? = prefs(context).getString("problema", null)
 
+    /** Fotos que não puderam ser lidas na última cópia, que saiu sem elas. */
+    fun lastMissingPhotos(context: Context): Int = prefs(context).getInt("fotos_faltando", 0)
+
     fun fileName(now: Long): String = "EducLib_semanal_${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(now))}.educlib"
 
     /** Só entram arquivos com exatamente o nome que o app usa: nada mais da pasta é tocado. */
@@ -75,9 +78,11 @@ object AutoCopy {
     internal suspend fun run(context: Context, now: Long = System.currentTimeMillis()): String? = withContext(Dispatchers.IO) {
         val tree = prefs(context).getString("pasta", null)?.let(Uri::parse) ?: return@withContext "A pasta não está mais escolhida."
         val open = File.createTempFile("restore_", ".zip", context.cacheDir)
+        var missing = 0
         val problem = runCatching {
             val password = unseal(prefs(context).getString("senha", null) ?: error("Escolha a senha de novo."))
-            open.outputStream().use { PortableMediaBackup.write(context, LibraryRepository(AppDatabase.getDatabase(context)).createBackupSnapshot(), it) }
+            // Uma foto perdida não pode deixar a biblioteca sem cópia: sai sem ela, e Ajustes avisa.
+            missing = open.outputStream().use { PortableMediaBackup.write(context, LibraryRepository(AppDatabase.getDatabase(context)).createBackupSnapshot(), it, allowMissing = true) }.size
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val name = fileName(now)
             children(context, tree).filter { it.second == name }.forEach { DocumentsContract.deleteDocument(context.contentResolver, it.first) }
@@ -91,7 +96,7 @@ object AutoCopy {
         }.exceptionOrNull()
         open.delete()
         val text = problem?.let { if (it is SecurityException) "O EducLib perdeu o acesso à pasta. Escolha de novo." else it.message ?: "Não foi possível gravar a cópia." }
-        prefs(context).edit().apply { if (text == null) putLong("ultima", now).remove("problema") else putString("problema", text) }.apply()
+        prefs(context).edit().apply { if (text == null) putLong("ultima", now).putInt("fotos_faltando", missing).remove("problema") else putString("problema", text) }.apply()
         text
     }
 

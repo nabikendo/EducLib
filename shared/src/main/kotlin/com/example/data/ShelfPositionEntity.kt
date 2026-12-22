@@ -18,8 +18,10 @@ import androidx.room.PrimaryKey
     indices = [Index(value = ["shelfId"])]
 )
 data class ShelfPositionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
     val shelfId: Int,
     val accessibilityLevel: Int, // 1 = Baixa (muito alto/baixo), 2 = Média, 3 = Alta (olhos)
-    val coordinate: String // ex: Identificação como "Fileira 2, Prateleira 3"
-)
+    val coordinate: String, // ex: Identificação como "Fileira 2, Prateleira 3"
+    override val uid: String = "",
+    override val updatedAt: Long = 0
+) : Tracked

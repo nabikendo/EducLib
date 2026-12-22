@@ -2,7 +2,7 @@
 
 O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
 
-Versões atuais: **Android 17.0.0** (`versionCode` 34) e **computador 1.5.0**.
+Versões atuais: **Android 17.1.0** (`versionCode` 35) e **computador 1.6.0**.
 
 ## Estrutura do repositório
 
@@ -20,12 +20,12 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 
 - Cadastro e consulta local de livros, leitores e empréstimos.
 - Busca e filtros rápidos para encontrar livros e acompanhar devoluções.
-- Backup JSON com prévia antes da restauração e leitura de backups legados v1.
-- Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores; restauração substitui os cadastros somente após confirmação.
+- Backup JSON com leitura de backups legados v1. Ao importar, o app mostra o que será incluído, atualizado ou está diferente nos dois lados e **junta** a cópia aos dados do aparelho; substituir tudo é uma escolha à parte.
+- Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores. Se uma foto não puder mais ser lida, o app avisa e permite salvar uma cópia parcial, que leva a lista do que faltou.
 - Cópia protegida (`.educlib`): o mesmo conteúdo do ZIP, trancado com senha (AES-256-GCM, chave por PBKDF2-HMAC-SHA256 com 210.000 iterações).
 - Bloqueio opcional do app com a digital, o rosto ou o PIN do Android.
 - Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
-- Apresentação em cartões na primeira abertura, para ligar lembretes, bloqueio, câmera ou, no computador, aviso de atrasos, cópia diária e busca de versões novas.
+- No Android, o app abre direto no acervo; lembretes e bloqueio são ligados em Ajustes, e a câmera só é pedida na hora de ler um código. No computador, a primeira abertura apresenta aviso de atrasos, cópia diária e busca de versões novas.
 - Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas).
 - Estantes em livro pop-up, com busca que mostra em que prateleira o livro está.
 - Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros com a câmera.
@@ -59,11 +59,11 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 **Instalação:** baixe os instaladores na release **EducLib Desktop** da página [Releases](https://github.com/nabikendo/EducLib/releases). Essa release é criada pelo workflow *Release Desktop* a partir de uma tag `desktop-vX.Y.Z`; se ainda não aparecer na página, o instalador não foi publicado e pode ser gerado conforme as instruções de desenvolvimento abaixo.
 
 - **Windows:** execute o `.msi` (ou o `.exe`). A instalação é só para o usuário atual e não pede senha de administrador.
-- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.5.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
+- **Zorin OS / Ubuntu / Debian:** abra o `.deb` com o instalador de programas ou rode `sudo apt install ./EducLib-Desktop-1.6.0-Linux-amd64.deb`. O EducLib aparece no menu, em *Educação*.
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 
-**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido, e a versão anterior fica em `biblioteca.json.bak`. Não há sincronização automática: para levar os dados do celular ao computador, exporte o backup JSON no Android e use *Backup → Importar backup* no computador; para o caminho inverso, use *Exportar backup* e restaure no celular. A importação substitui todos os dados do destino. Fotos de capas e leitores não vão pelo JSON.
+**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido, e a versão anterior fica em `biblioteca.json.bak`. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
 
 **Desenvolvimento:** com JDK 17+ e Gradle 9, dentro de `desktop/`:
 
@@ -81,7 +81,7 @@ gradle test
 
 Os registros do acervo ficam no armazenamento local do aplicativo. O projeto não exige conta, não sincroniza o acervo em nuvem e não envia dados pessoais da biblioteca a serviços de IA. Há duas funções opcionais que usam internet: o verificador consulta a API pública do GitHub para procurar releases e, quando a pessoa inicia a busca de capa, o app consulta provedores de livros usando o ISBN informado. Nomes de leitores, turmas, telefones e histórico de empréstimos não são enviados por essas consultas.
 
-A exportação de backup é uma ação explícita; o backup automático do Android está desativado. O JSON pode conter dados pessoais, como nomes, turmas e telefones, e não inclui fotos locais; sua tela de restauração mostra uma prévia das contagens. O ZIP portátil inclui as fotografias locais de livros e leitores, além dos registros; ambos os formatos devem ser guardados/compartilhados somente em local privado. Antes da restauração ZIP, o app pede confirmação e informa que o arquivo pode conter dados pessoais e fotos, sem criptografia. Para guardar ou enviar uma cópia, prefira a **protegida** (`.educlib`): sem a senha ela não abre, e a senha não pode ser recuperada. A busca de livros envia às bases só o texto digitado, ou o ISBN, o título e o autor do livro; nunca dados de leitores. As capas escolhidas ficam gravadas no aparelho. Fotos novas são regravadas sem metadados, como a localização. O ZIP valida manifesto, índice de mídia, caminhos e limites de tamanho; exportação falha explicitamente se uma foto local cadastrada estiver inacessível, em vez de omiti-la silenciosamente. Consulte [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) para o contrato versionado de dados e os cuidados de interoperabilidade futura.
+A exportação de backup é uma ação explícita; o backup automático do Android está desativado. O JSON pode conter dados pessoais, como nomes, turmas e telefones, e não inclui fotos locais; sua tela de restauração mostra uma prévia das contagens. O ZIP portátil inclui as fotografias locais de livros e leitores, além dos registros; ambos os formatos devem ser guardados/compartilhados somente em local privado. Antes da restauração ZIP, o app pede confirmação e informa que o arquivo pode conter dados pessoais e fotos, sem criptografia. Para guardar ou enviar uma cópia, prefira a **protegida** (`.educlib`): sem a senha ela não abre, e a senha não pode ser recuperada. A busca de livros envia às bases só o texto digitado, ou o ISBN, o título e o autor do livro; nunca dados de leitores. As capas escolhidas ficam gravadas no aparelho. Fotos novas são regravadas sem metadados, como a localização. O ZIP valida manifesto, índice de mídia, caminhos e limites de tamanho; se uma foto local cadastrada estiver inacessível, a exportação só continua com a confirmação da pessoa, e o arquivo fica marcado como parcial. Consulte [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) para o contrato versionado de dados e os cuidados de interoperabilidade futura.
 
 ## Requisitos de desenvolvimento
 
@@ -101,7 +101,7 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **17.0.0** (`versionCode` 34). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **17.1.0** (`versionCode` 35). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
 

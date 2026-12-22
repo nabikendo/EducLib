@@ -29,8 +29,8 @@ interface ReservationDao {
     @Query("SELECT * FROM reservations WHERE id = :id LIMIT 1")
     suspend fun getReservationById(id: Int): ReservationEntity?
 
-    @Query("UPDATE reservations SET status = :status WHERE id = :id")
-    suspend fun updateReservationStatus(id: Int, status: String): Int
+    @Query("UPDATE reservations SET status = :status, updatedAt = :now WHERE id = :id")
+    suspend fun updateReservationStatus(id: Int, status: String, now: Long): Int
 
     @Query("DELETE FROM reservations WHERE bookId = :bookId")
     suspend fun deleteReservationsForBook(bookId: Int)

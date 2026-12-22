@@ -13,7 +13,7 @@ import androidx.room.PrimaryKey
  */
 @Entity(tableName = "shelves")
 data class ShelfEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
     val name: String,
     /** Centro da base da estante na planta, em metros. */
     val mapX: Double? = null,
@@ -28,8 +28,10 @@ data class ShelfEntity(
     /** Quantidade de colunas/módulos lado a lado; a coluna 1 é a da esquerda olhando de frente. */
     val columnCount: Int = 1,
     /** Origem das medidas: "" (padrão), "manual" ou "ar". */
-    val layoutSource: String = ""
-) {
+    val layoutSource: String = "",
+    override val uid: String = "",
+    override val updatedAt: Long = 0
+) : Tracked {
     /**
      * Garante que a grade da estante comporte a célula informada. Sem isso, "Coluna 2" numa estante de
      * 1 coluna era descartada pelo mapa e o destaque cobria a prateleira inteira.

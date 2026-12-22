@@ -5,7 +5,7 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "books")
 data class BookEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
     val title: String,
     val author: String,
     val isbn: String = "",
@@ -27,5 +27,7 @@ data class BookEntity(
     val textoJustificativa: String? = null,
     val posicaoEstanteId: Int? = null,
     /** Número de páginas; nulo quando não informado. */
-    val pageCount: Int? = null
-)
+    val pageCount: Int? = null,
+    override val uid: String = "",
+    override val updatedAt: Long = 0
+) : Tracked

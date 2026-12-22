@@ -93,4 +93,30 @@ class LibraryStoreBackupTest {
 
         assertTrue(restored.data.value.books.all { it.posicaoEstanteId == null })
     }
+
+    @Test
+    fun mergeKeepsWhatIsHereAndUsesTheNewestEdit() {
+        val a = storeA()
+        val id = a.saveBook(book("Comum"))
+        a.saveBook(book("Só no A"))
+        val b = storeB()
+        b.saveBook(book("Só no B"))
+        b.mergeBackup(BackupFormat.fromJson(a.exportJson())!!, preferIncoming = false)
+        assertEquals(setOf("Comum", "Só no A", "Só no B"), b.data.value.books.map { it.title }.toSet())
+
+        val later = LibraryStore(dirA.resolve("biblioteca.json")) { now + 1 }
+        later.saveBook(later.data.value.books.first { it.id == id }.copy(location = "Sala 2"))
+        b.mergeBackup(BackupFormat.fromJson(later.exportJson())!!, preferIncoming = false)
+        assertEquals("Sala 2", b.data.value.books.first { it.title == "Comum" }.location)
+        assertTrue(b.previewMerge(BackupFormat.fromJson(later.exportJson())!!).changesNothing)
+    }
+
+    @Test
+    fun fileFromAnOlderVersionGetsIdentifiersThatDoNotChange() {
+        val file = dirA.resolve("biblioteca.json")
+        Files.writeString(file, """{"formatVersion":2,"books":[{"id":1,"title":"L","author":"A","isbn":"","genre":"G","year":1,"location":"","totalQuantity":1,"availableQuantity":1}],"loans":[],"borrowers":[],"reservations":[],"shelves":[],"shelfPositions":[],"weeklySuggestions":[]}""")
+        val uid = storeA().data.value.books.single().uid
+        assertTrue(uid.isNotBlank())
+        assertEquals(uid, storeA().data.value.books.single().uid)
+    }
 }

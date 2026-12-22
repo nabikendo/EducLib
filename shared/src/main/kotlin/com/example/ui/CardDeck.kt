@@ -198,6 +198,7 @@ fun WelcomeDeck(
             TextButton(
                 onClick = onFinished, enabled = !busy && index < cards.lastIndex,
                 modifier = Modifier.padding(top = 20.dp).heightIn(min = 48.dp).graphicsLayer { alpha = if (index < cards.lastIndex) 1f else 0f }
+                    .then(if (index < cards.lastIndex) Modifier else Modifier.clearAndSetSemantics {})
             ) { Text("Pular tudo", color = LibraryMuted) }
         }
     }

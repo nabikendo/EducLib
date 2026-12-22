@@ -97,6 +97,7 @@ import java.util.*
 @Composable
 fun LibraryApp(viewModel: LibraryViewModel) {
     MyApplicationTheme {
+        AppKeyboardHost {
         // Guarda o que estava aberto: bloquear no meio de um cadastro não pode apagar o que foi digitado.
         val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         if (com.example.security.AppLock.locked) {
@@ -106,6 +107,7 @@ fun LibraryApp(viewModel: LibraryViewModel) {
         } else saved.SaveableStateProvider("app") {
             AppUpdatePrompt()
             MainLibraryAppContent(viewModel)
+        }
         }
     }
 }

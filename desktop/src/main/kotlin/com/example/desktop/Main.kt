@@ -170,14 +170,16 @@ fun main() {
     val dataDir = defaultDataDir()
     val startup = runCatching { LibraryStore(dataDir.resolve("biblioteca.json")) }
     application {
+        val physical = remember { PhysicalKeys() }
         Window(
+            onPreviewKeyEvent = { physical.handle(it); false },
             onCloseRequest = ::exitApplication,
             title = "EducLib — Biblioteca Escolar",
             state = rememberWindowState(width = 1280.dp, height = 820.dp)
         ) {
             MaterialTheme(colorScheme = EducLibColors) {
                 startup.fold(
-                    onSuccess = { DesktopRoot(it, dataDir) },
+                    onSuccess = { DesktopRoot(it, dataDir, physical) },
                     onFailure = { e ->
                         Box(Modifier.fillMaxSize().background(LibraryPaper).padding(32.dp)) {
                             Text("Não foi possível abrir os dados da biblioteca.\n\n${e.message}\n\nPasta: $dataDir", color = LibraryInk)
@@ -193,10 +195,10 @@ private enum class Section(val label: String) { BOOKS("Acervo"), READERS("Leitor
 
 /** Mostra a apresentação na primeira abertura e, depois, o app com o que foi ligado nela. */
 @Composable
-fun DesktopRoot(store: LibraryStore, dataDir: Path) {
+internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalKeys = remember { PhysicalKeys() }) {
     val prefs = remember { DesktopPreferences(dataDir) }
     if (prefs.welcomeDone) {
-        App(store, dataDir, prefs)
+        DesktopKeyboardHost(prefs.keyboard, physical) { App(store, dataDir, prefs) }
         return
     }
     val cards = remember {
@@ -458,6 +460,7 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
 
     AlertDialog(
         onDismissRequest = onClose,
+        modifier = Modifier.padding(bottom = LocalKeyboardSpace.current),
         title = { Text(if (book.id == 0) "Novo livro" else "Editar livro") },
         text = {
             Column(Modifier.widthIn(min = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -510,6 +513,7 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
     val borrower = state.borrower(data.borrowers)
     AlertDialog(
         onDismissRequest = onClose,
+        modifier = Modifier.padding(bottom = LocalKeyboardSpace.current),
         title = { Text("Emprestar") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
@@ -537,6 +541,7 @@ private fun ReturnDialog(data: LibraryData, store: LibraryStore, act: Act, onClo
     var problem by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
+        modifier = Modifier.padding(bottom = LocalKeyboardSpace.current),
         title = { Text("Devolver") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
@@ -810,6 +815,7 @@ private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, s
     val found = if (query.trim().length < 2) emptyList() else data.books.filter { b -> here.none { it.id == b.id } && (isFuzzyMatch(query, b.title) || isFuzzyMatch(query, b.author)) }.take(5)
     AlertDialog(
         onDismissRequest = onClose,
+        modifier = Modifier.padding(bottom = LocalKeyboardSpace.current),
         title = { Text("${shelf.name} · ${describeShelfCell(cell, shelf.columnCount)}") },
         text = {
             Column(Modifier.widthIn(min = 420.dp).verticalScroll(rememberScrollState())) {
@@ -860,6 +866,13 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
             }
         }
         UpdateCard(dataDir)
+        RowCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Teclado na tela", fontWeight = FontWeight.Bold)
+                Text("Para computadores com toque. As teclas também afundam quando você digita no teclado de verdade.", fontSize = 13.sp, color = LibraryMuted)
+                com.example.keyboard.KeyboardThemePicker(prefs.keyboard) { choice -> act(null) { prefs.keyboard = choice } }
+            }
+        }
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Trocar dados com o celular", fontWeight = FontWeight.Bold)

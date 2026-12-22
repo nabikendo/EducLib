@@ -3,6 +3,7 @@ package com.example.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.keyboard.KeyboardTheme
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -21,15 +22,24 @@ class DesktopPreferences(private val dataDir: Path) {
     var dailyCopy by flag("copia_diaria")
     var updateCheck by flag("procurar_atualizacao")
 
+    private var keyboardState by mutableStateOf(runCatching { KeyboardTheme.valueOf(values.getProperty("teclado")) }.getOrDefault(KeyboardTheme.SISTEMA))
+    var keyboard: KeyboardTheme
+        get() = keyboardState
+        set(value) { store("teclado", value.name); keyboardState = value }
+
+    private fun store(key: String, value: String) {
+        values.setProperty(key, value)
+        Files.createDirectories(dataDir)
+        val staging = dataDir.resolve("preferencias.tmp")
+        Files.newBufferedWriter(staging).use { values.store(it, null) }
+        Files.move(staging, file, StandardCopyOption.REPLACE_EXISTING)
+    }
+
     private fun flag(key: String) = object : kotlin.properties.ReadWriteProperty<Any?, Boolean> {
         private var state by mutableStateOf(values.getProperty(key) == "sim")
         override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state
         override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Boolean) {
-            values.setProperty(key, if (value) "sim" else "nao")
-            Files.createDirectories(dataDir)
-            val staging = dataDir.resolve("preferencias.tmp")
-            Files.newBufferedWriter(staging).use { values.store(it, null) }
-            Files.move(staging, file, StandardCopyOption.REPLACE_EXISTING)
+            store(key, if (value) "sim" else "nao")
             state = value
         }
     }

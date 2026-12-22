@@ -41,6 +41,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import com.example.data.renewals
 import com.example.data.WeeklySuggestionEntity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1049,40 +1050,7 @@ fun CatalogTab(
     }
     }
 
-    showDialogForLoanBook?.let { book ->
-        LoanBookDialog(
-            book = book,
-            viewModel = viewModel,
-            onDismiss = { showDialogForLoanBook = null },
-            onConfirmLoan = { borrowerName, borrowerClass, loanQty, onResult ->
-                viewModel.loanBook(
-                    context,
-                    book.id,
-                    borrowerName,
-                    borrowerClass,
-                    loanQty,
-                    onRefusal = { outcome ->
-                        val message = when (outcome) {
-                            is LoanOutcome.BlockedByPenalty -> {
-                                val until = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
-                                    .format(java.util.Date(outcome.blockedUntil))
-                                "Empréstimo recusado: leitor bloqueado por atraso até $until."
-                            }
-                            LoanOutcome.NoCopies -> "Não há exemplares suficientes disponíveis."
-                            else -> "Não foi possível registrar o empréstimo."
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                    }
-                ) { success ->
-                    if (success) {
-                        Toast.makeText(context, "Empréstimo registrado. Boa leitura!", Toast.LENGTH_SHORT).show()
-                        showDialogForLoanBook = null
-                    }
-                    onResult(success)
-                }
-            }
-        )
-    }
+    showDialogForLoanBook?.let { book -> LendDialog(viewModel, book) { showDialogForLoanBook = null } }
 
     showBookDetailsDialog?.let { book ->
         BookDetailsDialog(
@@ -1319,268 +1287,6 @@ private fun bookSpineTone(title: String, author: String = ""): Color {
     return BookSpineTones[(mixed % BookSpineTones.size).toInt()]
 }
 
-// --- FORM DIALOG FOR NEW LOANS ---
-@Composable
-fun LoanBookDialog(
-    book: BookEntity,
-    viewModel: LibraryViewModel,
-    onDismiss: () -> Unit,
-    onConfirmLoan: (String, String, Int, (Boolean) -> Unit) -> Unit
-) {
-    var borrowerName by remember { mutableStateOf("") }
-    var borrowerClass by remember { mutableStateOf("") }
-    var quantityToLoan by remember { mutableStateOf(1) }
-    var errorText by remember { mutableStateOf("") }
-    var showQuickRegisterDialog by remember { mutableStateOf(false) }
-    var isSubmittingLoan by remember { mutableStateOf(false) }
-
-    val allBorrowersList by viewModel.allBorrowers.collectAsStateWithLifecycle()
-    val allLoansList by viewModel.loans.collectAsStateWithLifecycle()
-    val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
-    val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
-
-    val filteredBorrowers = remember(borrowerName, allBorrowersList) {
-        if (borrowerName.isBlank()) {
-            allBorrowersList.take(4)
-        } else {
-            val qNorm = borrowerName.normalizeForSearch()
-            allBorrowersList.filter {
-                it.name.normalizeForSearch().contains(qNorm) ||
-                    it.identifier.normalizeForSearch().contains(qNorm) ||
-                    it.classRoom.normalizeForSearch().contains(qNorm)
-            }.take(5)
-        }
-    }
-
-    val matchedBorrower = remember(borrowerName, allBorrowersList) {
-        val bnNorm = borrowerName.normalizeForSearch()
-        allBorrowersList.find { it.name.normalizeForSearch() == bnNorm }
-    }
-
-    val borrowerOverdueLoans = remember(matchedBorrower, allLoansList) {
-        if (matchedBorrower == null) emptyList()
-        else allLoansList.filter { 
-            it.borrowerName == matchedBorrower.name && it.returnDate == null && it.calculatedIsOverdue() 
-        }
-    }
-
-    var dropdownExpanded by remember { mutableStateOf(false) }
-
-    // Reset quantity if borrower is not a Professor
-    LaunchedEffect(matchedBorrower) {
-        if (matchedBorrower?.type != "Professor") {
-            quantityToLoan = 1
-        }
-    }
-
-    val confirmLoan: () -> Unit = {
-                            val isBlockedByPenalidadeCurrent = matchedBorrower != null && matchedBorrower.blockedUntil != null && matchedBorrower.blockedUntil > System.currentTimeMillis()
-                            if (borrowerName.isBlank()) {
-                                errorText = "Por favor, selecione um leitor cadastrado."
-                            } else if (matchedBorrower == null) {
-                                errorText = "Empréstimo bloqueado: O leitor precisa estar cadastrado."
-                            } else if (borrowerOverdueLoans.isNotEmpty() || isBlockedByPenalidadeCurrent) {
-                                errorText = "Empréstimo bloqueado: O leitor possui livros em atraso ou está sob penalidade."
-                            } else if (matchedBorrower.type == "Professor" && quantityToLoan <= 0) {
-                                errorText = "A quantidade de livros deve ser maior que zero."
-                            } else if (matchedBorrower.type == "Professor" && quantityToLoan > book.availableQuantity) {
-                                errorText = "A quantidade de livros selecionada (${quantityToLoan}) excede o saldo disponível (${book.availableQuantity})."
-                            } else if (book.availableQuantity <= 0) {
-                                errorText = "Erro: Não há exemplares desse livro disponíveis."
-                            } else {
-                                val finalClass = if (matchedBorrower.type == "Aluno") {
-                                    "Aluno - ${matchedBorrower.classRoom.ifBlank { matchedBorrower.identifier }}"
-                                } else {
-                                    "Prof - ${matchedBorrower.classRoom.ifBlank { "Sem Turma" }}"
-                                }
-                                val finalQty = if (matchedBorrower.type == "Professor") quantityToLoan else 1
-                                isSubmittingLoan = true
-                                onConfirmLoan(matchedBorrower.name, finalClass, finalQty) { success ->
-                                    if (!success) isSubmittingLoan = false
-                                }
-                            }
-                        }
-
-    EducDialog(
-        onDismiss = onDismiss,
-        title = "Emprestar livro",
-        subtitle = "${book.title} · ${if (book.availableQuantity == 1) "1 disponível" else "${book.availableQuantity} disponíveis"}",
-        actions = {
-            TextButton(onClick = onDismiss) { Text("Cancelar", color = ThemeSecondaryText) }
-            Button(
-                onClick = confirmLoan,
-                enabled = !isSubmittingLoan,
-                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
-                shape = EducShapes.control,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                if (isSubmittingLoan) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(if (isSubmittingLoan) "Registrando…" else "Emprestar")
-            }
-        }
-    ) {
-        EducField(
-            label = "Leitor",
-            value = borrowerName,
-            onValueChange = {
-                borrowerName = it
-                errorText = ""
-            },
-            placeholder = "Nome, turma ou matrícula",
-            container = LibraryPaper,
-            modifier = Modifier.testTag("borrower_name_input")
-        )
-
-        // Sugestões: uma lista só, sem menu suspenso duplicado.
-        if (filteredBorrowers.isNotEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LibraryPaper)
-            ) {
-                filteredBorrowers.forEachIndexed { index, candidate ->
-                    val picked = matchedBorrower?.id == candidate.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (picked) LibrarySage else Color.Transparent)
-                            .clickable {
-                                borrowerName = candidate.name
-                                borrowerClass = if (candidate.type == "Aluno") {
-                                    "Aluno - ${candidate.classRoom.ifBlank { candidate.identifier }}"
-                                } else {
-                                    "Prof - ${candidate.classRoom.ifBlank { "Sem Turma" }}"
-                                }
-                                errorText = ""
-                            }
-                            .semantics { selected = picked }
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BorrowerAvatar(photoUri = candidate.photoUri, name = candidate.name, size = 36.dp, borderWidth = 1.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(candidate.name, style = MaterialTheme.typography.bodyLarge, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${candidate.type} · ${candidate.classRoom.ifBlank { candidate.identifier }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ThemeSecondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (picked) Icon(Icons.Outlined.Check, contentDescription = "Selecionado", tint = ThemePurplePrimary, modifier = Modifier.size(20.dp))
-                    }
-                    if (index < filteredBorrowers.lastIndex) {
-                        HorizontalDivider(modifier = Modifier.padding(start = 60.dp), thickness = 0.5.dp, color = ThemeBorder)
-                    }
-                }
-            }
-        }
-
-        if (matchedBorrower != null) {
-            val isBlockedByPenalidade = matchedBorrower.blockedUntil != null && matchedBorrower.blockedUntil > System.currentTimeMillis()
-
-            if (borrowerOverdueLoans.isNotEmpty() || isBlockedByPenalidade) {
-                EducNotice(
-                    danger = true,
-                    icon = if (isBlockedByPenalidade) Icons.Outlined.Block else Icons.Outlined.Warning,
-                    text = if (isBlockedByPenalidade) {
-                        val dateFormatBlock = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
-                        "Leitor bloqueado por atraso até ${dateFormatBlock.format(java.util.Date(matchedBorrower.blockedUntil!!))}."
-                    } else {
-                        "Este leitor tem ${borrowerOverdueLoans.size} livro(s) em atraso. Regularize antes de um novo empréstimo."
-                    }
-                )
-            }
-
-            val daysToReturn = if (matchedBorrower.type == "Professor") teacherDays else studentDays
-            val returnByTimestamp = System.currentTimeMillis() + (daysToReturn * 24L * 60 * 60 * 1000)
-            val formattedReturnBy = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(returnByTimestamp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Outlined.Event, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Devolver até $formattedReturnBy ($daysToReturn dias)",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = ThemeOnBackground
-                )
-            }
-
-            if (matchedBorrower.type == "Professor") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Exemplares", style = MaterialTheme.typography.bodyLarge, color = ThemeOnBackground)
-                        Text("Disponíveis: ${book.availableQuantity}", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
-                    }
-                    IconButton(
-                        onClick = { if (quantityToLoan > 1) quantityToLoan-- },
-                        enabled = quantityToLoan > 1,
-                        colors = IconButtonDefaults.iconButtonColors(containerColor = LibrarySurfaceAlt, contentColor = ThemeOnBackground),
-                        modifier = Modifier.size(44.dp)
-                    ) { Icon(Icons.Outlined.Remove, contentDescription = "Diminuir exemplares") }
-                    Text(
-                        "$quantityToLoan",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = ThemeOnBackground,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.width(44.dp)
-                    )
-                    IconButton(
-                        onClick = { if (quantityToLoan < book.availableQuantity) quantityToLoan++ },
-                        enabled = quantityToLoan < book.availableQuantity,
-                        colors = IconButtonDefaults.iconButtonColors(containerColor = LibrarySurfaceAlt, contentColor = ThemeOnBackground),
-                        modifier = Modifier.size(44.dp)
-                    ) { Icon(Icons.Outlined.Add, contentDescription = "Aumentar exemplares") }
-                }
-            }
-        } else if (allBorrowersList.isEmpty() || borrowerName.isNotBlank()) {
-            EducNotice(
-                danger = true,
-                icon = Icons.Outlined.Warning,
-                text = if (allBorrowersList.isEmpty()) "Ainda não há leitores cadastrados."
-                else "\"$borrowerName\" não está cadastrado."
-            )
-            OutlinedButton(
-                onClick = { showQuickRegisterDialog = true },
-                shape = EducShapes.control,
-                border = BorderStroke(1.dp, ThemePurplePrimary),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("quick_register_borrower_button")
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, tint = ThemePurplePrimary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (borrowerName.isNotBlank()) "Cadastrar \"$borrowerName\"" else "Cadastrar leitor",
-                    color = ThemePurplePrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        if (errorText.isNotEmpty()) {
-            EducNotice(text = errorText, danger = true)
-        }
-    }
-
-    if (showQuickRegisterDialog) {
-        AddEditBorrowerDialog(
-            borrowerToEdit = null,
-            viewModel = viewModel,
-            onDismiss = { showQuickRegisterDialog = false },
-            prefilledName = borrowerName
-        )
-    }
-}
-
 // --- TAB 2: CIRCULATION/LOANS ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1597,6 +1303,10 @@ fun LoansTab(viewModel: LibraryViewModel) {
     // "Todos", "Pendentes", "Atrasados", "Reservas"
     var loanFilter by rememberSaveable { mutableStateOf("Pendentes") }
     var loanSearchQuery by rememberSaveable { mutableStateOf("") }
+    val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
+    val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
+    var lending by remember { mutableStateOf(false) }
+    var receiving by remember { mutableStateOf(false) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
     var showWhatsAppDialogForLoan by remember { mutableStateOf<LoanEntity?>(null) }
 
@@ -1617,6 +1327,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
         }
     }
 
+    if (lending) LendDialog(viewModel) { lending = false }
+    if (receiving) ReturnDialog(viewModel) { receiving = false }
     LazyVerticalGrid(
         columns = gridCells,
         contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
@@ -1641,6 +1353,20 @@ fun LoansTab(viewModel: LibraryViewModel) {
                     }
                 }
             )
+        }
+
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { lending = true }, shape = EducShapes.control,
+                    modifier = Modifier.weight(1f).widthIn(max = 260.dp).heightIn(min = 50.dp).testTag("abrir_emprestar")
+                ) { Text("Emprestar") }
+                FilledTonalButton(
+                    onClick = { receiving = true }, enabled = loans.any { it.returnDate == null }, shape = EducShapes.control,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
+                    modifier = Modifier.weight(1f).widthIn(max = 260.dp).heightIn(min = 50.dp).testTag("abrir_devolver")
+                ) { Text("Devolver") }
+            }
         }
 
         // 3. Search Bar
@@ -1731,7 +1457,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         message = when (loanFilter) {
                             "Atrasados" -> "Todos os leitores estão em dia."
                             "Pendentes" -> "Os empréstimos em aberto aparecem aqui."
-                            else -> "Faça o primeiro empréstimo a partir do Acervo."
+                            else -> "Toque em Emprestar para registrar o primeiro."
                         }
                     )
                 }
@@ -1742,6 +1468,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                     val matchingBorrower = allBorrowers.find { it.name.lowercase() == loan.borrowerName.lowercase() }
                     LoanCard(
                         loan = loan,
+                        renewalCount = loan.renewals(studentDays, teacherDays),
                         book = matchingBook,
                         borrower = matchingBorrower,
                         borrowerPhone = borrowerPhone,
@@ -1841,6 +1568,7 @@ internal fun loanClassLabel(borrowerClass: String): String = when {
 @Composable
 fun LoanCard(
     loan: LoanEntity,
+    renewalCount: Int,
     book: BookEntity? = null,
     borrower: BorrowerEntity? = null,
     borrowerPhone: String? = null,
@@ -1858,11 +1586,6 @@ fun LoanCard(
         ((System.currentTimeMillis() - loan.dueDate) / (24L * 60 * 60 * 1000)).toInt().coerceAtLeast(1)
     }
 
-    val ONE_WEEK_MS = 7L * 24 * 60 * 60 * 1000
-    val renewalCount = java.lang.Math.max(
-        0,
-        java.lang.Math.round((loan.dueDate - loan.loanDate).toDouble() / ONE_WEEK_MS - 1.0).toInt()
-    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),

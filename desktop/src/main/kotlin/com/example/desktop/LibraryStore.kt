@@ -1,5 +1,7 @@
 package com.example.desktop
 
+import com.example.desk.DeskItem
+import com.example.desk.deskRefusal
 import com.example.data.BackupFormat
 import com.example.data.BackupPayload
 import com.example.data.BackupSnapshot
@@ -15,7 +17,6 @@ import com.example.data.afterReturn
 import com.example.data.applyReturn
 import com.example.data.bookDeletionRefusal
 import com.example.data.loanDueDate
-import com.example.data.loanRefusal
 import com.example.data.penaltyBlockedUntil
 import com.example.data.DAY_MS
 import com.example.data.DEFAULT_STUDENT_LOAN_DAYS
@@ -201,51 +202,58 @@ class LibraryStore(
 
     // ---------------------------------------------------------------- Empréstimos
 
-    fun lend(bookId: Int, borrowerId: Int, quantity: Int = 1) {
+    fun lend(bookId: Int, borrowerId: Int, quantity: Int = 1) = lendAll(listOf(DeskItem(bookId, quantity)), borrowerId)
+
+    /** Empresta vários livros numa gravação só: se um for recusado, nenhum sai. */
+    fun lendAll(items: List<DeskItem>, borrowerId: Int) {
         val now = clock()
         val d = _data.value
-        val book = d.books.firstOrNull { it.id == bookId }
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: throw StoreException("Leitor não encontrado.")
-        loanRefusal(book, quantity, borrower, d.loans, now)?.let { throw StoreException(it) }
-        book!!
+        deskRefusal(items, borrower, d.books, d.loans, now)?.let { throw StoreException(it) }
         val borrowerClass = borrower.loanClassLabel()
-        commit { cur ->
-            val loan = LoanEntity(
-                id = nextId(cur.loans) { it.id },
-                bookId = book.id,
-                bookTitle = book.title,
-                bookAuthor = book.author,
-                borrowerName = borrower.name,
-                borrowerClass = borrowerClass,
-                loanDate = now,
-                dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays),
-                quantity = quantity
-            )
-            cur.copy(
-                loans = cur.loans + loan,
-                books = cur.books.map { if (it.id == book.id) it.afterLoan(quantity, now) else it }
-            )
+        commit { start ->
+            items.fold(start) { cur, item ->
+                val book = cur.books.first { it.id == item.bookId }
+                val loan = LoanEntity(
+                    id = nextId(cur.loans) { it.id },
+                    bookId = book.id,
+                    bookTitle = book.title,
+                    bookAuthor = book.author,
+                    borrowerName = borrower.name,
+                    borrowerClass = borrowerClass,
+                    loanDate = now,
+                    dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays),
+                    quantity = item.quantity
+                )
+                cur.copy(loans = cur.loans + loan, books = cur.books.map { if (it.id == book.id) it.afterLoan(item.quantity, now) else it })
+            }
         }
     }
 
-    fun returnLoan(loanId: Int, quantity: Int = -1) {
+    fun returnLoan(loanId: Int, quantity: Int = -1) = commitReturns(listOf(loanId to quantity))
+
+    /** Devolve vários empréstimos inteiros numa gravação só. */
+    fun returnAll(loanIds: List<Int>) = commitReturns(loanIds.distinct().map { it to -1 })
+
+    private fun commitReturns(returns: List<Pair<Int, Int>>) {
         val now = clock()
-        val d = _data.value
-        val loan = d.loans.firstOrNull { it.id == loanId } ?: throw StoreException("Empréstimo não encontrado.")
-        val outcome = loan.applyReturn(quantity, now) ?: throw StoreException("Este empréstimo já foi devolvido.")
-        commit { cur ->
-            var loans = cur.loans.map { if (it.id == loanId) outcome.updatedLoan else it }
-            outcome.returnedRecord?.let { loans = loans + it.copy(id = nextId(loans) { l -> l.id }) }
-            val borrowers = cur.borrowers.map { b ->
+        if (returns.isEmpty()) throw StoreException("Escolha pelo menos um livro.")
+        commit { start -> returns.fold(start) { cur, (id, quantity) -> cur.afterReturn(id, quantity, now) } }
+    }
+
+    private fun LibraryData.afterReturn(loanId: Int, quantity: Int, now: Long): LibraryData {
+        val loan = loans.firstOrNull { it.id == loanId } ?: throw StoreException("Empréstimo não encontrado.")
+        val outcome = loan.applyReturn(quantity, now) ?: throw StoreException("“${loan.bookTitle}” já foi devolvido.")
+        var updated = loans.map { if (it.id == loanId) outcome.updatedLoan else it }
+        outcome.returnedRecord?.let { updated = updated + it.copy(id = nextId(updated) { l -> l.id }) }
+        return copy(
+            loans = updated,
+            books = books.map { if (it.id == loan.bookId) it.afterReturn(outcome.returnedQuantity) else it },
+            borrowers = borrowers.map { b ->
                 if (b.name != loan.borrowerName) b
                 else penaltyBlockedUntil(loan, now, b.blockedUntil, now)?.let { b.copy(blockedUntil = it) } ?: b
             }
-            cur.copy(
-                loans = loans,
-                books = cur.books.map { if (it.id == loan.bookId) it.afterReturn(outcome.returnedQuantity) else it },
-                borrowers = borrowers
-            )
-        }
+        )
     }
 
     fun renewLoan(loanId: Int) {

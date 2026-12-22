@@ -1,0 +1,108 @@
+package com.example.desk
+
+import com.example.data.BookEntity
+import com.example.data.BorrowerEntity
+import com.example.data.Isbn
+import com.example.data.LoanEntity
+import com.example.data.loanRefusal
+import com.example.print.bookCode
+import com.example.print.borrowerCode
+import com.example.ui.isFuzzyMatch
+import com.example.ui.normalizeForSearch
+
+/** Um livro do balcão e quantos exemplares dele. */
+data class DeskItem(val bookId: Int, val quantity: Int = 1)
+
+/**
+ * Por que este empréstimo não pode ser feito, ou null se pode. Confere todos os livros antes de gravar
+ * qualquer um: ou saem todos, ou não sai nenhum.
+ */
+fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<BookEntity>, loans: List<LoanEntity>, now: Long): String? {
+    if (borrower == null) return "Leitor não encontrado."
+    if (items.isEmpty()) return "Escolha pelo menos um livro."
+    if (items.distinctBy { it.bookId }.size != items.size) return "O mesmo livro aparece duas vezes."
+    return items.firstNotNullOfOrNull { item -> loanRefusal(books.firstOrNull { it.id == item.bookId }, item.quantity, borrower, loans, now) }
+}
+
+/** O que um código lido no balcão representa. */
+sealed interface Scanned {
+    data class Reader(val borrower: BorrowerEntity) : Scanned
+    data class Title(val book: BookEntity) : Scanned
+    /** Mais de um cadastro tem este código: escolher por conta própria emprestaria no nome errado. */
+    data class Ambiguous(val what: String) : Scanned
+    data object Unknown : Scanned
+}
+
+/** Carteirinha ou livro? O ISBN decide primeiro; depois a matrícula ou o nome; por fim, a etiqueta sem ISBN. */
+fun readCode(code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>): Scanned {
+    val text = code.trim()
+    if (text.isEmpty()) return Scanned.Unknown
+    Isbn.toIsbn13(text)?.let { isbn ->
+        val found = books.filter { Isbn.toIsbn13(it.isbn) == isbn }
+        if (found.size == 1) return Scanned.Title(found.single())
+        if (found.size > 1) return Scanned.Ambiguous("Mais de um livro tem este ISBN. Escolha pelo título.")
+    }
+    val readers = borrowers.filter { borrowerCode(it).equals(text, ignoreCase = true) }
+    if (readers.size == 1) return Scanned.Reader(readers.single())
+    if (readers.size > 1) return Scanned.Ambiguous("Mais de um leitor tem este código. Escolha pelo nome.")
+    val titles = books.filter { bookCode(it).let { c -> !c.isIsbn && c.text.equals(text, ignoreCase = true) } }
+    return when (titles.size) {
+        0 -> Scanned.Unknown
+        1 -> Scanned.Title(titles.single())
+        else -> Scanned.Ambiguous("Mais de um livro tem esta etiqueta. Escolha pelo título.")
+    }
+}
+
+/** Uma opção do campo de etiquetas: um leitor, um livro ou um empréstimo. */
+data class TokenOption(
+    val id: Int,
+    val title: String,
+    val detail: String = "",
+    /** Aviso curto, como "Bloqueado" ou "Atrasado". */
+    val alert: String? = null,
+    val enabled: Boolean = true,
+    val keywords: String = ""
+)
+
+/** Combina com a busca: começo de palavra primeiro, depois o resto, na ordem original. */
+internal fun filterOptions(query: String, options: List<TokenOption>, max: Int = 60): List<TokenOption> {
+    val q = query.trim()
+    if (q.isEmpty()) return options.take(max)
+    val plain = q.normalizeForSearch()
+    fun rank(o: TokenOption): Int {
+        val title = o.title.normalizeForSearch()
+        return when {
+            title.startsWith(plain) -> 0
+            title.split(' ').any { it.startsWith(plain) } -> 1
+            title.contains(plain) -> 2
+            (o.detail + " " + o.keywords).normalizeForSearch().contains(plain) -> 3
+            q.length >= 4 && isFuzzyMatch(q, o.title) -> 4
+            else -> 9
+        }
+    }
+    return options.map { it to rank(it) }.filter { it.second < 9 }.sortedBy { it.second }.map { it.first }.take(max)
+}
+
+/** Trecho do título que casou com a busca, para realçar. Vale também sem os acentos. */
+internal fun matchRange(query: String, title: String): IntRange? {
+    val q = query.trim().normalizeForSearch()
+    if (q.isEmpty()) return null
+    val plain = title.map { c -> c.toString().normalizeForSearch().firstOrNull() ?: c }.joinToString("")
+    val at = plain.indexOf(q)
+    return if (at < 0) null else at until (at + q.length)
+}
+
+fun readerOptions(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, now: Long): List<TokenOption> {
+    val late = loans.filter { it.returnDate == null && now > it.dueDate }.map { it.borrowerName }.toSet()
+    return borrowers.sortedBy { it.name.normalizeForSearch() }.map { b ->
+        TokenOption(
+            b.id, b.name, "${b.type} · ${b.classRoom.ifBlank { b.identifier }.ifBlank { "sem turma" }}",
+            alert = when { b.blockedUntil != null && b.blockedUntil > now -> "Bloqueado"; b.name in late -> "Com atraso"; else -> null },
+            keywords = b.identifier
+        )
+    }
+}
+
+fun bookOptions(books: List<BookEntity>): List<TokenOption> = books.sortedWith(compareBy({ it.availableQuantity <= 0 }, { it.title.normalizeForSearch() })).map { b ->
+    TokenOption(b.id, b.title, b.author, alert = if (b.availableQuantity <= 0) "Emprestado" else null, enabled = b.availableQuantity > 0, keywords = b.isbn)
+}

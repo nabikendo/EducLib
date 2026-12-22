@@ -70,4 +70,13 @@ class LoanRulesTest {
         assertNull(BackupFormat.validate(payload(emptyList(), listOf(ReservationEntity(id = 1, bookId = 9, bookTitle = "X", borrowerName = "Ana", borrowerClass = "7º A")))))
         assertTrue(BackupFormat.validate(payload(listOf(loan())))!!.contains("não corresponde"))
     }
+
+    @Test
+    fun teacherTermIsNotARenewal() {
+        fun loan(cls: String, days: Long) = LoanEntity(bookId = 1, bookTitle = "", bookAuthor = "", borrowerName = "", borrowerClass = cls, loanDate = 0, dueDate = days * DAY_MS)
+        assertEquals(0, loan("Prof - Sem Turma", 15).renewals(7, 15))
+        assertEquals(2, loan("Prof - Sem Turma", 29).renewals(7, 15))
+        assertEquals(1, loan("Aluno - 8º A", 14).renewals(7, 15))
+        assertEquals(0, loan("Aluno - 8º A", 10).renewals(7, 15))
+    }
 }

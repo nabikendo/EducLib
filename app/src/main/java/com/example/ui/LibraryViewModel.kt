@@ -34,6 +34,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     val borrowerSearchQuery: StateFlow<String> = _borrowerSearchQuery.asStateFlow()
 
     // Reactive lists from Database
+    /** O acervo inteiro, sem a busca da tela Acervo. Balcão e Estantes não podem depender do que foi digitado lá. */
+    val allBooks: StateFlow<List<BookEntity>> = repository.allBooks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val books: StateFlow<List<BookEntity>> = combine(
         repository.allBooks,
         repository.allShelves,
@@ -340,23 +344,20 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     // --- Loan Operations ---
-    fun loanBook(
-        context: Context,
-        bookId: Int,
-        borrowerName: String,
-        borrowerClass: String,
-        quantity: Int = 1,
-        onRefusal: (LoanOutcome) -> Unit = {},
-        onResult: (Boolean) -> Unit
-    ) {
+    /** Empresta tudo ou nada. [onResult] recebe o motivo da recusa, ou null se deu certo. */
+    fun lendAll(context: Context, items: List<com.example.desk.DeskItem>, borrowerId: Int, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            val outcome = repository.createLoanOutcome(bookId, borrowerName, borrowerClass, quantity)
-            val success = outcome is LoanOutcome.Created
-            if (!success) onRefusal(outcome)
-            onResult(success)
-            if (success) {
-                triggerAutoBackup(context)
-            }
+            val refusal = runCatching { repository.lendAll(items, borrowerId) }.getOrElse { "Não foi possível registrar o empréstimo. Nada foi alterado." }
+            onResult(refusal)
+            if (refusal == null) triggerAutoBackup(context)
+        }
+    }
+
+    fun returnAll(context: Context, loanIds: List<Int>, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val done = runCatching { repository.returnAll(loanIds) }.getOrDefault(false)
+            onResult(done)
+            if (done) triggerAutoBackup(context)
         }
     }
 

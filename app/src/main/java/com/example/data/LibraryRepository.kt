@@ -132,6 +132,39 @@ class LibraryRepository(
     }
 
     /**
+     * Empresta vários livros a um leitor numa transação só. Devolve o motivo da recusa, ou null se todos
+     * foram registrados. As regras são as mesmas do desktop ([deskRefusal]).
+     */
+    suspend fun lendAll(items: List<com.example.desk.DeskItem>, borrowerId: Int): String? = database.withTransaction {
+        val now = clock()
+        val borrower = borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.id == borrowerId }
+        val books = items.mapNotNull { bookDao.getBookById(it.bookId) }
+        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now)?.let { return@withTransaction it }
+        borrower!!
+        val borrowerClass = borrower.loanClassLabel()
+        val dueDate = loanDueDate(borrowerClass, now, getStudentLoanDays(), getTeacherLoanDays())
+        items.forEach { item ->
+            val book = books.first { it.id == item.bookId }
+            loanDao.insertLoan(
+                LoanEntity(
+                    bookId = book.id, bookTitle = book.title, bookAuthor = book.author, borrowerName = borrower.name,
+                    borrowerClass = borrowerClass, loanDate = now, dueDate = dueDate, quantity = item.quantity
+                )
+            )
+            bookDao.updateBook(book.afterLoan(item.quantity, now))
+        }
+        null
+    }
+
+    /** Devolve vários empréstimos inteiros. Se um deles já tiver sido devolvido, nenhum é alterado. */
+    suspend fun returnAll(loanIds: List<Int>): Boolean = database.withTransaction {
+        val ids = loanIds.distinct()
+        if (ids.isEmpty() || ids.any { id -> loanDao.getLoanById(id)?.takeIf { it.returnDate == null } == null }) return@withTransaction false
+        ids.forEach { check(returnLoan(it)) }
+        true
+    }
+
+    /**
      * Marks a borrowed book as returned (fully or partially).
      */
     suspend fun returnLoan(

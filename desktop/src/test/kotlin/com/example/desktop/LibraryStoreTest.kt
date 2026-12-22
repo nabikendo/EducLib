@@ -7,6 +7,7 @@ import com.example.data.BorrowerEntity
 import com.example.data.DAY_MS
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
+import com.example.desk.DeskItem
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.AfterTest
@@ -145,5 +146,28 @@ class LibraryStoreTest {
         val error = assertFailsWith<StoreException> { store() }
         assertNotNull(error.message)
         assertTrue(Files.readString(dir.resolve("biblioteca.json")).startsWith("{ isto"))
+    }
+
+    @Test
+    fun severalBooksGoTogetherOrNotAtAll() {
+        val s = store()
+        val a = s.saveBook(book()); val b = s.saveBook(book(1).copy(title = "Iracema")); val c = s.saveBook(book(1).copy(title = "Sagarana"))
+        val ana = s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", classRoom = "7º A"))
+        val rui = s.saveBorrower(BorrowerEntity(name = "Rui", type = "Professor", identifier = "História"))
+        s.lend(c, rui)
+        val before = s.data.value
+        assertFailsWith<StoreException> { s.lendAll(listOf(DeskItem(a), DeskItem(b), DeskItem(c)), ana) }
+        assertEquals(before, s.data.value)
+
+        s.lendAll(listOf(DeskItem(a), DeskItem(b)), ana)
+        val mine = s.data.value.loans.filter { it.borrowerName == "Ana" }.map { it.id }
+        assertEquals(2, mine.toSet().size)
+        assertEquals(listOf(1, 0, 0), listOf(a, b, c).map { id -> s.data.value.books.first { it.id == id }.availableQuantity })
+
+        assertFailsWith<StoreException> { s.returnAll(mine + 999) }
+        assertEquals(3, s.data.value.loans.count { it.returnDate == null })
+        s.returnAll(mine)
+        assertEquals(1, s.data.value.loans.count { it.returnDate == null })
+        assertEquals(s.data.value, store().data.value)
     }
 }

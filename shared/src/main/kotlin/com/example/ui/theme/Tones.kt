@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -48,4 +49,20 @@ fun contrastRatio(a: Color, b: Color): Double {
     val la = luminance(a)
     val lb = luminance(b)
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+
+/**
+ * A mesma cor, escurecida ou clareada só o necessário para ter contraste [min] com todos os [others].
+ * Serve para as cores do papel de parede: o Android não garante que elas sejam legíveis aqui.
+ */
+fun Color.readableWith(others: List<Color>, min: Double = 4.5): Color {
+    fun worst(c: Color) = others.minOf { contrastRatio(c, it) }
+    if (worst(this) >= min) return this
+    // Vai para o lado que mais contrasta com o conjunto.
+    val target = if (worst(Color.Black) >= worst(Color.White)) Color.Black else Color.White
+    for (step in 1..50) {
+        val candidate = lerp(this, target, step / 50f)
+        if (worst(candidate) >= min) return candidate
+    }
+    return target
 }

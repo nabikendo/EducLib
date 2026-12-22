@@ -87,21 +87,27 @@ object Appearance {
         } else base
     }
 
-    /** Leva os papéis de cor do Material You para os nomes que as telas usam. */
-    private fun fromScheme(base: EducPalette, s: ColorScheme) = base.copy(
-        accent = s.primary,
-        onAccent = s.onPrimary,
-        accentDeep = s.onSecondaryContainer,
-        accentSoft = s.secondaryContainer,
-        accentSoftStrong = s.primaryContainer,
-        paper = s.surfaceContainer,
-        surface = if (base.isDark) s.surfaceContainerHigh else s.surfaceContainerLowest,
-        surfaceAlt = s.surfaceContainerHighest,
-        ink = s.onSurface,
-        muted = s.onSurfaceVariant,
-        outline = s.outlineVariant,
-        controlOutline = s.outline,
-        terracotta = s.tertiary,
-        apricot = s.tertiaryContainer
-    )
+    /** Leva os papéis de cor do Material You para os nomes que as telas usam, garantindo a leitura. */
+    internal fun fromScheme(base: EducPalette, s: ColorScheme): EducPalette {
+        val paper = s.surfaceContainer
+        val surface = if (base.isDark) s.surfaceContainerHigh else s.surfaceContainerLowest
+        val surfaceAlt = s.surfaceContainerHighest
+        val accent = s.primary.readableWith(listOf(s.onPrimary, surface, paper))
+        return base.copy(
+            accent = accent,
+            onAccent = s.onPrimary,
+            accentDeep = s.onSecondaryContainer.readableWith(listOf(s.secondaryContainer, s.primaryContainer)),
+            accentSoft = s.secondaryContainer,
+            accentSoftStrong = s.primaryContainer,
+            paper = paper,
+            surface = surface,
+            surfaceAlt = surfaceAlt,
+            ink = s.onSurface.readableWith(listOf(surface, paper, surfaceAlt), min = 7.0),
+            muted = s.onSurfaceVariant.readableWith(listOf(surface, paper, surfaceAlt)),
+            outline = s.outlineVariant,
+            controlOutline = s.outline.readableWith(listOf(surface), min = 3.0),
+            terracotta = s.tertiary.readableWith(listOf(surface, paper)),
+            apricot = s.tertiaryContainer
+        )
+    }
 }

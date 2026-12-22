@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
@@ -513,14 +514,16 @@ fun EducDialog(
 ) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = LibrarySurface,
             shadowElevation = 6.dp,
+            // O diálogo encolhe e sobe com o teclado: os botões do rodapé nunca ficam atrás dele.
             modifier = modifier
-                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .widthIn(max = maxWidth)
                 .fillMaxWidth()
                 .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.88f).dp)

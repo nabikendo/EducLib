@@ -20,7 +20,7 @@ object ImageStorageHelper {
             val input = context.contentResolver.openInputStream(uri)
                 ?: error("Não foi possível abrir a imagem selecionada.")
             input.use { source ->
-                targetFile.outputStream().use { target -> source.copyTo(target) }
+                targetFile.writeBytes(com.example.data.SafeImage.reencode(source) ?: error("O arquivo escolhido não é uma imagem que o app consiga ler."))
             }
             targetFile.absolutePath
         } catch (exception: Exception) {

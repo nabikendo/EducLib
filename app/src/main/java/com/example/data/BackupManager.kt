@@ -20,14 +20,14 @@ object BackupManager {
 
     fun validate(payload: BackupPayload): String? = BackupFormat.validate(payload)
 
-    fun readBackupText(context: Context, uri: Uri): String? =
+    fun readText(context: Context, uri: Uri): String? =
         context.contentResolver.openInputStream(uri)?.use { input ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
-                require(output.size() + count <= MAX_BACKUP_BYTES) { "O arquivo de backup é maior que 10 MB." }
+                require(output.size() + count <= MAX_BACKUP_BYTES) { "O arquivo é maior que 10 MB." }
                 output.write(buffer, 0, count)
             }
             output.toString(Charsets.UTF_8.name())
@@ -46,7 +46,7 @@ object BackupManager {
     }
 
     fun getShareIntent(context: Context, snapshot: BackupSnapshot): Intent? = runCatching {
-        val file = File(context.cacheDir, "EducLib_backup_v2.json")
+        val file = SharedFiles.file(context, "EducLib_backup_v2.json")
         file.writeText(toJson(snapshot))
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         Intent(Intent.ACTION_SEND).apply {
@@ -64,13 +64,10 @@ object BackupManager {
         val sb = StringBuilder()
         sb.append("ID,Titulo,Autor,Genero,Ano,Quantidade Total,Quantidade Disponivel,Localizacao\n")
         books.forEach { book ->
-            val title = book.title.replace(",", " ").replace("\"", "")
-            val author = book.author.replace(",", " ").replace("\"", "")
-            val genre = book.genre.replace(",", " ")
-            val location = book.location.replace(",", " ")
-            sb.append("${book.id},\"$title\",\"$author\",\"$genre\",${book.year},${book.totalQuantity},${book.availableQuantity},\"$location\"\n")
+            sb.append("${book.id},${csvCell(book.title)},${csvCell(book.author)},${csvCell(book.genre)},")
+            sb.append("${book.year},${book.totalQuantity},${book.availableQuantity},${csvCell(book.location)}\n")
         }
-        val file = File(context.cacheDir, "acervo_livros.csv")
+        val file = SharedFiles.file(context, "acervo_livros.csv")
         file.writeText(sb.toString())
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         Intent(Intent.ACTION_SEND).apply {

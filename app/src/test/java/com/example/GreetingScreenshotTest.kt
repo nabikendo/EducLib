@@ -1,51 +1,128 @@
 package com.example
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
-import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.example.data.AppDatabase
+import com.example.data.BookEntity
 import com.example.data.LibraryRepository
-import com.example.ui.LibraryApp
+import com.example.ui.AppIconChoices
+import com.example.ui.AppIconGallery
 import com.example.ui.LibraryViewModel
-import com.example.ui.SetupPasswordScreen
+import com.example.ui.LockScreen
+import com.example.ui.MainLibraryAppContent
+import com.example.ui.theme.AppMode
+import com.example.ui.theme.AppStyle
+import com.example.ui.theme.Appearance
+import com.example.ui.theme.EducAccent
+import com.example.ui.theme.LibraryPaper
 import com.example.ui.theme.MyApplicationTheme
-import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
+/** Abre as telas principais em cada tema. Falha se alguma quebrar; as imagens saem em build/telas. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
-class GreetingScreenshotTest {
-
-  @get:Rule val composeTestRule = createComposeRule()
-
-  @Test
-  fun greeting_screenshot() {
-    composeTestRule.setContent { MyApplicationTheme { SetupPasswordScreen {} } }
-
-    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/greeting.png")
-  }
-
-  @Test
-  fun app_main_screen_screenshot() {
-    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    val database = AppDatabase.getDatabase(context)
-    val repository = LibraryRepository(database)
-    val viewModel = LibraryViewModel(repository)
-
-    composeTestRule.setContent {
-      MyApplicationTheme {
-        LibraryApp(viewModel = viewModel)
-      }
+@Config(qualifiers = "w411dp-h891dp-xhdpi", sdk = [35])
+class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppMode, private val accent: EducAccent) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}-{2}")
+        fun themes() = listOf(
+            arrayOf<Any>(AppStyle.VIDRO, AppMode.CLARO, EducAccent.VERDE),
+            arrayOf<Any>(AppStyle.VIDRO, AppMode.ESCURO, EducAccent.AZUL),
+            arrayOf<Any>(AppStyle.EXPRESSIVE, AppMode.CLARO, EducAccent.AMEIXA),
+            arrayOf<Any>(AppStyle.EXPRESSIVE, AppMode.ESCURO, EducAccent.TERRACOTA)
+        )
     }
 
-    composeTestRule.onRoot().captureRoboImage(filePath = "src/test/screenshots/main_app.png")
-  }
-}
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/telas/$style-$mode-$name.png")
+    }
+
+    private fun theme() {
+        Appearance.setStyle(rule.activity, style)
+        Appearance.setMode(rule.activity, mode)
+        Appearance.setAccent(rule.activity, accent)
+        // Sem esta conferência o teste passava desenhando quatro vezes o tema padrão.
+        org.junit.Assert.assertEquals(mode == AppMode.ESCURO, com.example.ui.theme.EducColors.current.isDark)
+        org.junit.Assert.assertEquals(style to accent, Appearance.style to Appearance.accent)
+    }
+
+    private fun openApp() {
+        theme()
+        val repository = LibraryRepository(androidx.room.Room.inMemoryDatabaseBuilder(rule.activity, AppDatabase::class.java).build())
+        runBlocking {
+            listOf(
+                "Capitães da Areia" to "Jorge Amado", "Dom Casmurro" to "Machado de Assis", "Vidas Secas" to "Graciliano Ramos",
+                "A Hora da Estrela" to "Clarice Lispector", "Quarto de Despejo" to "Carolina Maria de Jesus", "O Cortiço" to "Aluísio Azevedo",
+                "Iracema" to "José de Alencar", "Sagarana" to "Guimarães Rosa"
+            ).forEach { (t, a) ->
+                repository.insertBook(BookEntity(title = t, author = a, genre = "Romance", year = 1937, location = "Corredor B", photoPath = null, totalQuantity = 3, availableQuantity = 2))
+            }
+        }
+        val model = LibraryViewModel(repository)
+        rule.setContent { MyApplicationTheme { MainLibraryAppContent(model) } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Dom Casmurro", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun phone() {
+        openApp()
+        shot("acervo")
+        rule.onAllNodesWithText("Ajustes").onFirst().performClick()
+        shot("ajustes")
+        rule.onNodeWithText("Tema").performClick()
+        shot("tema")
+        // Trocar de estilo não pode tirar a pessoa da tela Tema.
+        val other = AppStyle.entries.first { it != style }
+        rule.onAllNodesWithText(other.label).onFirst().performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(other, Appearance.style)
+        rule.onNodeWithText("Terracota").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w1100dp-h700dp-hdpi") fun tablet() {
+        openApp()
+        shot("tablet-acervo")
+        rule.onAllNodesWithText("Ajustes").onFirst().performClick()
+        shot("tablet-ajustes")
+    }
+
+    @Test fun iconsAndLock() {
+        theme()
+        rule.setContent {
+            MyApplicationTheme {
+                Column(Modifier.fillMaxSize().background(LibraryPaper).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    AppIconGallery(AppIconChoices.Opcao.ESTANTE) {}
+                }
+            }
+        }
+        shot("icones")
+    }
+
+    @Test fun lock() {
+        theme()
+        rule.setContent { MyApplicationTheme { LockScreen() } }
+        shot("bloqueio")
+    }
+}

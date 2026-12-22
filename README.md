@@ -2,7 +2,7 @@
 
 O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
 
-Versões atuais: **Android 16.9.2** (`versionCode` 30) e **computador 1.3.1**.
+Versões atuais: **Android 16.10.0** (`versionCode` 31) e **computador 1.3.1**.
 
 ## Estrutura do repositório
 
@@ -22,6 +22,9 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Busca e filtros rápidos para encontrar livros e acompanhar devoluções.
 - Backup JSON com prévia antes da restauração e leitura de backups legados v1.
 - Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores; restauração substitui os cadastros somente após confirmação.
+- Cópia protegida (`.educlib`): o mesmo conteúdo do ZIP, trancado com senha (AES-256-GCM, chave por PBKDF2-HMAC-SHA256 com 210.000 iterações).
+- Bloqueio opcional do app com a digital, o rosto ou o PIN do Android.
+- Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
 - Lembretes locais de devolução, opcionais e configuráveis pela pessoa usuária.
 - Widget de tela inicial com contagens de devoluções atrasadas e próximas.
 - Interface em português brasileiro, com navegação lateral para tablets, Split View no acervo e transição compartilhada de capas; respeita o tamanho de fonte do sistema.
@@ -69,7 +72,7 @@ gradle test
 
 Os registros do acervo ficam no armazenamento local do aplicativo. O projeto não exige conta, não sincroniza o acervo em nuvem e não envia dados pessoais da biblioteca a serviços de IA. Há duas funções opcionais que usam internet: o verificador consulta a API pública do GitHub para procurar releases e, quando a pessoa inicia a busca de capa, o app consulta provedores de livros usando o ISBN informado. Nomes de leitores, turmas, telefones e histórico de empréstimos não são enviados por essas consultas.
 
-A exportação de backup é uma ação explícita; o backup automático do Android está desativado. O JSON pode conter dados pessoais, como nomes, turmas e telefones, e não inclui fotos locais; sua tela de restauração mostra uma prévia das contagens. O ZIP portátil inclui as fotografias locais de livros e leitores, além dos registros; ambos os formatos devem ser guardados/compartilhados somente em local privado. Antes da restauração ZIP, o app pede confirmação e informa que o arquivo pode conter dados pessoais e fotos, sem criptografia. O ZIP valida manifesto, índice de mídia, caminhos e limites de tamanho; exportação falha explicitamente se uma foto local cadastrada estiver inacessível, em vez de omiti-la silenciosamente. Consulte [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) para o contrato versionado de dados e os cuidados de interoperabilidade futura.
+A exportação de backup é uma ação explícita; o backup automático do Android está desativado. O JSON pode conter dados pessoais, como nomes, turmas e telefones, e não inclui fotos locais; sua tela de restauração mostra uma prévia das contagens. O ZIP portátil inclui as fotografias locais de livros e leitores, além dos registros; ambos os formatos devem ser guardados/compartilhados somente em local privado. Antes da restauração ZIP, o app pede confirmação e informa que o arquivo pode conter dados pessoais e fotos, sem criptografia. Para guardar ou enviar uma cópia, prefira a **protegida** (`.educlib`): sem a senha ela não abre, e a senha não pode ser recuperada. A busca de livros envia às bases só o texto digitado, ou o ISBN, o título e o autor do livro; nunca dados de leitores. As capas escolhidas ficam gravadas no aparelho. Fotos novas são regravadas sem metadados, como a localização. O ZIP valida manifesto, índice de mídia, caminhos e limites de tamanho; exportação falha explicitamente se uma foto local cadastrada estiver inacessível, em vez de omiti-la silenciosamente. Consulte [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) para o contrato versionado de dados e os cuidados de interoperabilidade futura.
 
 ## Requisitos de desenvolvimento
 
@@ -89,7 +92,7 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **16.9.2** (`versionCode` 30). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **16.10.0** (`versionCode` 31). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Silhueta para os ícones temáticos. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M29,33h50a4,4 0 0 1 4,4v34a4,4 0 0 1 -4,4h-50a4,4 0 0 1 -4,-4v-34a4,4 0 0 1 4,-4z M33,43h42v3h-42z M33,51h30v3h-30z M54,64a3.6,3.6 0 1 0 0.01,0z" />
+</vector>

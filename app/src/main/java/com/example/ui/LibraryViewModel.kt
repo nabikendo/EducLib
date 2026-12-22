@@ -26,25 +26,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     private val _teacherLoanDays = MutableStateFlow(15L)
     val teacherLoanDays: StateFlow<Long> = _teacherLoanDays.asStateFlow()
 
-    // Login/Security states (restored proper secure startup flow)
-    private val _isPasswordSet = MutableStateFlow<Boolean?>(null)
-    val isPasswordSet: StateFlow<Boolean?> = _isPasswordSet.asStateFlow()
-
-    private val _isLoggedIn = MutableStateFlow(false)
-    val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
-
-    private val _userEmail = MutableStateFlow<String?>(null)
-    val userEmail: StateFlow<String?> = _userEmail.asStateFlow()
-
-    private val _userName = MutableStateFlow<String?>(null)
-    val userName: StateFlow<String?> = _userName.asStateFlow()
-
-    private val _userPhotoUrl = MutableStateFlow<String?>(null)
-    val userPhotoUrl: StateFlow<String?> = _userPhotoUrl.asStateFlow()
-
-    private val _loginMethod = MutableStateFlow<String?>(null)
-    val loginMethod: StateFlow<String?> = _loginMethod.asStateFlow()
-
     // Search query
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -132,7 +113,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
-        checkIfPasswordConfigured()
         viewModelScope.launch {
             _studentLoanDays.value = repository.getStudentLoanDays()
             _teacherLoanDays.value = repository.getTeacherLoanDays()
@@ -145,148 +125,6 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                     // We need a Context, will trigger backup when lists are modified in methods
                 }
         }
-    }
-
-    private fun checkIfPasswordConfigured() {
-        viewModelScope.launch {
-            val masterPassword = repository.getMasterPassword()
-            val userEmail = repository.getUserEmail()
-            val userPassword = repository.getUserPassword()
-            val googleEmail = repository.getGoogleEmail()
-
-            val hasConfig = !masterPassword.isNullOrBlank() || 
-                             (!userEmail.isNullOrBlank() && !userPassword.isNullOrBlank()) || 
-                             !googleEmail.isNullOrBlank()
-            
-            _isPasswordSet.value = hasConfig
-
-            if (hasConfig) {
-                _userEmail.value = repository.getUserEmail() ?: repository.getGoogleEmail()
-                _userName.value = repository.getUserName() ?: ""
-                _userPhotoUrl.value = repository.getUserPhotoUrl() ?: ""
-                _loginMethod.value = repository.getLoginMethod() ?: "master_password"
-            }
-        }
-    }
-
-    fun registerMasterPassword(password: String) {
-        viewModelScope.launch {
-            if (password.isNotBlank()) {
-                repository.setMasterPassword(password)
-                repository.setLoginMethod("master_password")
-                _isPasswordSet.value = true
-                _isLoggedIn.value = true
-                _loginMethod.value = "master_password"
-                _userName.value = "Administrador"
-            }
-        }
-    }
-
-    fun registerEmailAndPassword(email: String, password: String, name: String) {
-        viewModelScope.launch {
-            if (email.isNotBlank() && password.isNotBlank()) {
-                repository.setUserEmail(email)
-                repository.setUserPassword(password)
-                repository.setUserName(name)
-                repository.setLoginMethod("email")
-                
-                _userEmail.value = email
-                _userName.value = name
-                _loginMethod.value = "email"
-                _isPasswordSet.value = true
-                _isLoggedIn.value = true
-            }
-        }
-    }
-
-    fun registerViaGoogle(email: String, name: String, photoUrl: String?) {
-        viewModelScope.launch {
-            if (email.isNotBlank()) {
-                repository.setGoogleEmail(email)
-                repository.setUserName(name)
-                repository.setUserPhotoUrl(photoUrl ?: "")
-                repository.setLoginMethod("google")
-                
-                _userEmail.value = email
-                _userName.value = name
-                _userPhotoUrl.value = photoUrl ?: ""
-                _loginMethod.value = "google"
-                _isPasswordSet.value = true
-                _isLoggedIn.value = true
-            }
-        }
-    }
-
-    suspend fun login(password: String): Boolean {
-        val matchesUser = repository.verifyUserPassword(password)
-        val matchesMaster = !matchesUser && repository.verifyMasterPassword(password)
-        return if (matchesUser || matchesMaster) {
-            _isLoggedIn.value = true
-            _loginMethod.value = if (matchesUser) "email" else "master_password"
-            repository.setLoginMethod(_loginMethod.value ?: "master_password")
-            true
-        } else {
-            false
-        }
-    }
-
-    suspend fun loginWithEmail(email: String, password: String): Boolean {
-        val userEmail = repository.getUserEmail()
-        return if (!userEmail.isNullOrBlank() && userEmail.equals(email, ignoreCase = true) && repository.verifyUserPassword(password)) {
-            _isLoggedIn.value = true
-            _userEmail.value = userEmail
-            _userName.value = repository.getUserName() ?: ""
-            _loginMethod.value = "email"
-            repository.setLoginMethod("email")
-            true
-        } else {
-            // Support fallback to master password if they input email and password
-            if (email.contains("@") && repository.verifyMasterPassword(password)) {
-                repository.setUserEmail(email)
-                repository.setUserPassword(password)
-                repository.setUserName("Administrador")
-                repository.setLoginMethod("email")
-                
-                _isLoggedIn.value = true
-                _userEmail.value = email
-                _userName.value = "Administrador"
-                _loginMethod.value = "email"
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    suspend fun loginWithGoogle(email: String, name: String, photoUrl: String?): Boolean {
-        repository.setGoogleEmail(email)
-        repository.setUserName(name)
-        repository.setUserPhotoUrl(photoUrl ?: "")
-        repository.setLoginMethod("google")
-        
-        _isLoggedIn.value = true
-        _userEmail.value = email
-        _userName.value = name
-        _userPhotoUrl.value = photoUrl ?: ""
-        _loginMethod.value = "google"
-        _isPasswordSet.value = true
-        return true
-    }
-
-    suspend fun changePassword(oldPw: String, newPw: String): Boolean {
-        return if (repository.verifyMasterPassword(oldPw) && newPw.isNotBlank()) {
-            repository.setMasterPassword(newPw)
-            true
-        } else if (repository.verifyUserPassword(oldPw) && newPw.isNotBlank()) {
-            repository.setUserPassword(newPw)
-            true
-        } else {
-            false
-        }
-    }
-
-    fun logout() {
-        _isLoggedIn.value = false
     }
 
     fun searchBooks(query: String) {
@@ -623,6 +461,40 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    /** Cópia com fotos, trancada com senha. O zip aberto só existe no cache do app, e só durante a gravação. */
+    fun exportProtectedBackup(context: Context, uri: android.net.Uri, password: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val open = java.io.File.createTempFile("restore_", ".zip", context.cacheDir)
+                try {
+                    runCatching {
+                        open.outputStream().use { com.example.data.PortableMediaBackup.write(context, repository.createBackupSnapshot(), it) }
+                        val output = context.contentResolver.openOutputStream(uri) ?: error("Não foi possível abrir o arquivo de destino.")
+                        output.buffered().use { out -> open.inputStream().use { com.example.data.BackupCrypto.encrypt(password, it, out) } }
+                    }
+                } finally {
+                    open.delete()
+                }
+            }
+            onResult(result.isSuccess, result.exceptionOrNull()?.localizedMessage)
+        }
+    }
+
+    /** Abre uma cópia protegida para um arquivo temporário privado. Quem recebe o arquivo deve apagá-lo. */
+    fun openProtectedBackup(context: Context, uri: android.net.Uri, password: String, onResult: (java.io.File?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val open = java.io.File.createTempFile("restore_", ".zip", context.cacheDir)
+                runCatching {
+                    val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o arquivo.")
+                    input.buffered().use { sealed -> open.outputStream().buffered().use { com.example.data.BackupCrypto.decrypt(password, sealed, it) } }
+                    open
+                }.onFailure { open.delete() }
+            }
+            onResult(result.getOrNull(), result.exceptionOrNull()?.localizedMessage)
+        }
+    }
+
     fun restorePortableBackup(context: Context, uri: android.net.Uri, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -727,7 +599,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                         val yearStr = if (yearIdx != -1) columns.getOrNull(yearIdx)?.trim()?.removeSurrounding("\"") else null
                         val year = yearStr?.toIntOrNull() ?: java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
                         val qtyStr = if (quantityIdx != -1) columns.getOrNull(quantityIdx)?.trim()?.removeSurrounding("\"") else null
-                        val totalQty = qtyStr?.toIntOrNull() ?: 1
+                        val totalQty = (qtyStr?.toIntOrNull() ?: 1).coerceIn(1, 9999)
                         val location = if (locationIdx != -1) columns.getOrNull(locationIdx)?.trim()?.removeSurrounding("\"")?.ifBlank { "Geral" } ?: "Geral" else "Geral"
 
                         val book = com.example.data.BookEntity(

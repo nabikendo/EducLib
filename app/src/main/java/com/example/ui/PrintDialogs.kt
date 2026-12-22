@@ -1,0 +1,259 @@
+package com.example.ui
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.pdf.PdfDocument
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.example.data.BookEntity
+import com.example.data.BorrowerEntity
+import com.example.data.SharedFiles
+import com.example.data.isBlocked
+import com.example.print.*
+import com.example.ui.theme.LibraryMuted
+import com.example.ui.theme.LibraryOutline
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Transforma os desenhos compartilhados em imagem para enviar e em PDF para imprimir. */
+internal class Printing(private val context: Context, private val measurer: TextMeasurer) {
+    suspend fun share(name: String, chooser: String, draw: (TextMeasurer) -> ImageBitmap) {
+        val file = withContext(Dispatchers.IO) {
+            SharedFiles.file(context, name).also { f ->
+                f.outputStream().use { draw(measurer).asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(chooser, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, chooser))
+    }
+
+    suspend fun print(job: String, kind: SheetKind, total: Int, draw: DrawScope.(Int, TextMeasurer) -> Unit) {
+        val file = withContext(Dispatchers.IO) { writePdf(SharedFiles.file(context, "impressao.pdf"), kind, total) { draw(it, measurer) } }
+        val manager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+        manager.print(job, FilePrintDocumentAdapter(file), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setMinMargins(PrintAttributes.Margins.NO_MARGINS).build())
+    }
+}
+
+/** Uma folha por vez na memória; a anterior é liberada antes de desenhar a próxima. */
+internal fun writePdf(target: File, kind: SheetKind, total: Int, draw: DrawScope.(Int) -> Unit): File {
+    val pdf = PdfDocument()
+    try {
+        (0 until total).chunked(kind.perPage).forEachIndexed { index, items ->
+            val page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
+            val bitmap = renderSheet(kind, items.size) { draw(items[it]) }.asAndroidBitmap()
+            page.canvas.drawBitmap(bitmap, null, Rect(0, 0, 595, 842), Paint(Paint.FILTER_BITMAP_FLAG))
+            pdf.finishPage(page)
+            bitmap.recycle()
+        }
+        target.outputStream().use(pdf::writeTo)
+    } finally {
+        pdf.close()
+    }
+    return target
+}
+
+@Composable
+internal fun rememberPrinting(): Printing {
+    val context = LocalContext.current
+    val fonts = LocalFontFamilyResolver.current
+    return remember(context, fonts) { Printing(context, TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, 64)) }
+}
+
+/** Foto guardada no aparelho, reduzida ao que a carteirinha usa. Avatares desenhados e endereços ficam de fora. */
+private fun ticketPhoto(path: String?): ImageBitmap? {
+    if (path.isNullOrBlank() || path.startsWith("avatar:") || path.startsWith("http")) return null
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, size)
+    if (size.outWidth <= 0) return null
+    var sample = 1
+    while (minOf(size.outWidth, size.outHeight) / (sample * 2) >= 400) sample *= 2
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+}
+
+@Composable
+private fun PrintActions(onDismiss: () -> Unit, busy: Boolean, onPrint: () -> Unit, onShare: () -> Unit) {
+    TextButton(onClick = onDismiss) { Text("Fechar", color = LibraryMuted) }
+    OutlinedButton(onClick = onPrint, enabled = !busy, shape = EducShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("Imprimir") }
+    Button(onClick = onShare, enabled = !busy, shape = EducShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("Enviar") }
+}
+
+/** Executa uma impressão ou envio e mostra o problema, se houver, sem fechar o diálogo. */
+@Composable
+private fun rememberJob(): Pair<Boolean, (suspend () -> Unit) -> Unit> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    return busy to { work ->
+        if (!busy) {
+            busy = true
+            scope.launch {
+                try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                    Toast.makeText(context, "Não foi possível gerar o arquivo. Confira o espaço livre e tente de novo.", Toast.LENGTH_LONG).show()
+                } finally { busy = false }
+            }
+        }
+    }
+}
+
+@Composable
+fun CarteirinhaDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
+    val printing = rememberPrinting()
+    val (busy, run) = rememberJob()
+    val info by produceState<TicketInfo?>(null, borrower) {
+        value = withContext(Dispatchers.IO) { ticketOf(borrower, runCatching { ticketPhoto(borrower.photoUri) }.getOrNull()) }
+    }
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Carteirinha",
+        maxWidth = 460.dp,
+        actions = {
+            PrintActions(
+                onDismiss, busy || info == null,
+                onPrint = { info?.let { t -> run { printing.print("Carteirinha do EducLib", SheetKind.TICKETS, 1) { _, m -> drawTicket(t, m) } } } },
+                onShare = { info?.let { t -> run { printing.share("carteirinha.png", "Enviar carteirinha") { m -> renderTicketImage(t, m) } } } }
+            )
+        }
+    ) {
+        if (borrower.isBlocked(System.currentTimeMillis())) EducNotice(text = "Leitor bloqueado por atraso.", danger = true, icon = Icons.Outlined.Block)
+        Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            info?.let { AnimatedTicket(it, width = 230.dp) }
+        }
+    }
+}
+
+/** Várias de uma vez: as carteirinhas da lista que a pessoa está vendo, 6 por folha A4. */
+@Composable
+fun PrintTicketsDialog(borrowers: List<BorrowerEntity>, onDismiss: () -> Unit) = BatchDialog(
+    title = "Imprimir carteirinhas", count = borrowers.size, one = "carteirinha", many = "carteirinhas", kind = SheetKind.TICKETS,
+    note = "Entram os leitores que aparecem na lista agora. Para uma turma só, busque pela turma antes. As fotos não saem nesta impressão.",
+    onDismiss = onDismiss
+) { printing ->
+    val infos = withContext(Dispatchers.Default) { borrowers.map { ticketOf(it) } }
+    printing.print("Carteirinhas do EducLib", SheetKind.TICKETS, infos.size) { i, m -> drawTicket(infos[i], m) }
+}
+
+@Composable
+fun PrintLabelsDialog(books: List<BookEntity>, onDismiss: () -> Unit) = BatchDialog(
+    title = "Imprimir etiquetas", count = books.size, one = "etiqueta", many = "etiquetas", kind = SheetKind.LABELS,
+    note = "Entram os livros que aparecem na lista agora. A folha segue a medida de 24 etiquetas adesivas (63,5 × 33,9 mm); imprima em tamanho real, sem ajustar à página.",
+    onDismiss = onDismiss
+) { printing ->
+    val infos = withContext(Dispatchers.Default) { books.map(::labelOf) }
+    printing.print("Etiquetas do EducLib", SheetKind.LABELS, infos.size) { i, m -> drawLabel(infos[i], m) }
+}
+
+@Composable
+private fun BatchDialog(title: String, count: Int, one: String, many: String, kind: SheetKind, note: String, onDismiss: () -> Unit, work: suspend (Printing) -> Unit) {
+    val printing = rememberPrinting()
+    val (busy, run) = rememberJob()
+    val pages = (count + kind.perPage - 1) / kind.perPage
+    EducDialog(
+        onDismiss = onDismiss, title = title, maxWidth = 460.dp,
+        subtitle = "$count ${if (count == 1) one else many} em $pages ${if (pages == 1) "folha" else "folhas"} A4",
+        actions = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = LibraryMuted) }
+            Button(onClick = { run { work(printing) } }, enabled = !busy && count > 0, shape = EducShapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
+                if (busy) EducLoading(size = 18.dp) else Text("Imprimir")
+            }
+        }
+    ) { Text(note, style = MaterialTheme.typography.bodyMedium, color = LibraryMuted) }
+}
+
+@Composable
+fun FichaEtiquetaDialog(book: BookEntity, onDismiss: () -> Unit) {
+    val printing = rememberPrinting()
+    val (busy, run) = rememberJob()
+    var tab by remember { mutableStateOf("Etiqueta") }
+    val label = remember(book) { labelOf(book) }
+    EducDialog(
+        onDismiss = onDismiss, title = "Etiqueta e ficha", subtitle = book.title, maxWidth = 560.dp,
+        actions = {
+            if (tab == "Etiqueta") PrintActions(
+                onDismiss, busy,
+                onPrint = { run { printing.print("Etiqueta do EducLib", SheetKind.LABELS, 1) { _, m -> drawLabel(label, m) } } },
+                onShare = { run { printing.share("etiqueta.png", "Enviar etiqueta") { m -> renderLabelImage(label, m) } } }
+            ) else TextButton(onClick = onDismiss) { Text("Fechar", color = LibraryMuted) }
+        }
+    ) {
+        EducFilterRow(options = listOf("Etiqueta", "Ficha catalográfica"), selected = tab, onSelect = { tab = it })
+        if (tab == "Etiqueta") {
+            BookLabel(label, Modifier.fillMaxWidth().border(0.5.dp, LibraryOutline, RoundedCornerShape(10.dp)))
+            Text(
+                (if (label.code.isIsbn) "O código de barras é o ISBN. " else "Sem ISBN válido, o código leva o começo do título. ") +
+                    "Recorte na linha tracejada para colar a parte da esquerda na lombada.",
+                style = MaterialTheme.typography.bodySmall, color = LibraryMuted
+            )
+        } else CatalogCard(book, label)
+        Text(
+            "A CDD vem do gênero e a notação de autor é simplificada: são sugestões para conferir, não a classificação oficial.",
+            style = MaterialTheme.typography.bodySmall, color = LibraryMuted
+        )
+    }
+}
+
+/** A ficha é papel: fundo branco e texto preto, também no modo escuro. */
+@Composable
+private fun CatalogCard(book: BookEntity, label: LabelInfo) {
+    val ink = Color(0xFF111111)
+    val author = remember(book.author) {
+        val parts = book.author.trim().split(" ")
+        if (parts.size > 1) "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}" else book.author.uppercase()
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).border(0.5.dp, LibraryOutline, RoundedCornerShape(12.dp)).padding(18.dp)
+    ) {
+        HorizontalDivider(color = ink, thickness = 1.dp)
+        Row(Modifier.padding(vertical = 12.dp)) {
+            Column(Modifier.width(64.dp)) {
+                Text(label.cdd, style = MaterialTheme.typography.labelLarge, color = ink)
+                Text(label.notation, style = MaterialTheme.typography.labelLarge, color = ink)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(author, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
+                Text("${book.title} / ${book.author}. — ${book.year}.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                if (book.isbn.isNotBlank()) Text("ISBN ${book.isbn.trim()}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.SansSerif, color = ink)
+                Text("1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
+            }
+        }
+        HorizontalDivider(color = ink, thickness = 1.dp)
+    }
+}

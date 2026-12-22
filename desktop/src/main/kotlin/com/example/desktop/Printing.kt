@@ -1,0 +1,190 @@
+package com.example.desktop
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.example.data.BookEntity
+import com.example.data.BorrowerEntity
+import com.example.print.*
+import com.example.ui.theme.LibraryMuted
+import com.example.ui.theme.LibraryOutline
+import java.awt.FileDialog
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.awt.print.Book
+import java.awt.print.PageFormat
+import java.awt.print.Pageable
+import java.awt.print.Paper
+import java.awt.print.Printable
+import java.awt.print.PrinterJob
+import java.io.File
+import javax.imageio.ImageIO
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** As folhas A4 prontas para a impressora. O Java pede a mesma página várias vezes; só a última fica na memória. */
+internal fun sheetsOf(kind: SheetKind, total: Int, draw: DrawScope.(Int) -> Unit): Pageable {
+    val pages = (0 until total).chunked(kind.perPage)
+    val format = PageFormat().apply {
+        paper = Paper().apply {
+            setSize(PAGE_WIDTH_MM / 25.4 * 72, PAGE_HEIGHT_MM / 25.4 * 72)
+            setImageableArea(0.0, 0.0, width, height)
+        }
+    }
+    var last: Pair<Int, BufferedImage>? = null
+    val printable = Printable { graphics, page, index ->
+        val items = pages.getOrNull(index) ?: return@Printable Printable.NO_SUCH_PAGE
+        val image = last?.takeIf { it.first == index }?.second
+            ?: renderSheet(kind, items.size) { draw(items[it]) }.toAwtImage().also { last = index to it }
+        (graphics as Graphics2D).run {
+            setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            drawImage(image, 0, 0, page.width.toInt(), page.height.toInt(), null)
+        }
+        Printable.PAGE_EXISTS
+    }
+    return Book().apply { append(printable, format, pages.size) }
+}
+
+internal class DesktopPrinting(private val measurer: TextMeasurer) {
+    /** Devolve false se a pessoa cancelou na janela da impressora. */
+    suspend fun print(name: String, kind: SheetKind, total: Int, draw: DrawScope.(Int, TextMeasurer) -> Unit): Boolean {
+        val job = PrinterJob.getPrinterJob()
+        job.jobName = name
+        job.setPageable(sheetsOf(kind, total) { draw(it, measurer) })
+        if (!job.printDialog()) return false
+        withContext(Dispatchers.IO) { job.print() }
+        return true
+    }
+
+    /** Devolve o arquivo salvo, ou null se a pessoa cancelou. */
+    suspend fun save(suggested: String, draw: (TextMeasurer) -> ImageBitmap): File? {
+        val dialog = FileDialog(null as java.awt.Frame?, "Salvar imagem", FileDialog.SAVE).apply { file = "$suggested.png"; isVisible = true }
+        val name = dialog.file ?: return null
+        val target = File(dialog.directory, if (name.endsWith(".png", ignoreCase = true)) name else "$name.png")
+        withContext(Dispatchers.IO) { check(ImageIO.write(draw(measurer).toAwtImage(), "png", target)) { "Este computador não gravou o PNG." } }
+        return target
+    }
+}
+
+/** Nome de arquivo aceito no Windows e no Linux. */
+internal fun fileName(prefix: String, name: String): String =
+    "$prefix-" + java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        .lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "sem-nome" }
+
+/** Estado comum dos diálogos: o que está acontecendo e a última mensagem. */
+private class JobState(private val scope: kotlinx.coroutines.CoroutineScope) {
+    var busy by mutableStateOf(false)
+    var message by mutableStateOf<String?>(null)
+    fun run(work: suspend () -> String?) {
+        if (busy) return
+        busy = true
+        message = null
+        scope.launch {
+            message = try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                "Não deu certo: ${e.message ?: "a impressora ou o disco recusou o arquivo"}."
+            }
+            busy = false
+        }
+    }
+}
+
+@Composable
+private fun rememberTools(): Pair<DesktopPrinting, JobState> {
+    val fonts = LocalFontFamilyResolver.current
+    val scope = rememberCoroutineScope()
+    return remember(fonts) { DesktopPrinting(TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, 64)) to JobState(scope) }
+}
+
+@Composable
+private fun PrintDialog(title: String, job: JobState, onDismiss: () -> Unit, onSave: (() -> Unit)?, onPrint: () -> Unit, content: @Composable ColumnScope.() -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = {
+        Column(Modifier.widthIn(min = 380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            content()
+            job.message?.let { Text(it, color = LibraryMuted, modifier = Modifier.padding(top = 12.dp)) }
+        }
+    },
+    confirmButton = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onSave != null) OutlinedButton(onClick = onSave, enabled = !job.busy) { Text("Salvar imagem") }
+            Button(onClick = onPrint, enabled = !job.busy) { Text(if (job.busy) "Enviando…" else "Imprimir") }
+        }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
+)
+
+private const val SENT = "Enviado para a impressora."
+
+@Composable
+internal fun TicketDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
+    val (printing, job) = rememberTools()
+    val info = remember(borrower) { ticketOf(borrower) }
+    PrintDialog(
+        "Carteirinha", job, onDismiss,
+        onSave = { job.run { printing.save(fileName("carteirinha", borrower.name)) { renderTicketImage(info, it) }?.let { "Imagem salva em ${it.path}." } } },
+        onPrint = { job.run { if (printing.print("Carteirinha do EducLib", SheetKind.TICKETS, 1) { _, m -> drawTicket(info, m) }) SENT else null } }
+    ) { AnimatedTicket(info, 210.dp, Modifier.padding(vertical = 8.dp)) }
+}
+
+@Composable
+internal fun LabelDialog(book: BookEntity, onDismiss: () -> Unit) {
+    val (printing, job) = rememberTools()
+    val info = remember(book) { labelOf(book) }
+    PrintDialog(
+        "Etiqueta", job, onDismiss,
+        onSave = { job.run { printing.save(fileName("etiqueta", book.title)) { renderLabelImage(info, it) }?.let { "Imagem salva em ${it.path}." } } },
+        onPrint = { job.run { if (printing.print("Etiqueta do EducLib", SheetKind.LABELS, 1) { _, m -> drawLabel(info, m) }) SENT else null } }
+    ) {
+        BookLabel(info, Modifier.fillMaxWidth().border(1.dp, LibraryOutline, RoundedCornerShape(8.dp)))
+        Text(
+            (if (info.code.isIsbn) "O código de barras é o ISBN. " else "Sem ISBN válido, o código leva o começo do título. ") +
+                "A CDD e a notação de autor são sugestões: confira antes de colar.",
+            style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(top = 10.dp)
+        )
+    }
+}
+
+@Composable
+internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, books: List<BookEntity>, onDismiss: () -> Unit) {
+    val (printing, job) = rememberTools()
+    val cards = kind == SheetKind.TICKETS
+    val count = if (cards) borrowers.size else books.size
+    val pages = (count + kind.perPage - 1) / kind.perPage
+    PrintDialog(
+        if (cards) "Imprimir carteirinhas" else "Imprimir etiquetas", job, onDismiss, onSave = null,
+        onPrint = {
+            job.run {
+                val sent = if (cards) {
+                    val infos = withContext(Dispatchers.Default) { borrowers.map { ticketOf(it) } }
+                    printing.print("Carteirinhas do EducLib", kind, count) { i, m -> drawTicket(infos[i], m) }
+                } else {
+                    val infos = withContext(Dispatchers.Default) { books.map(::labelOf) }
+                    printing.print("Etiquetas do EducLib", kind, count) { i, m -> drawLabel(infos[i], m) }
+                }
+                if (sent) SENT else null
+            }
+        }
+    ) {
+        Text(
+            "$count ${if (cards) "carteirinha(s)" else "etiqueta(s)"} em $pages folha(s) A4. " +
+                (if (cards) "Entram os leitores que aparecem na lista; busque por uma turma para imprimir só a dela."
+                else "Entram os livros que aparecem na lista. A medida é a das folhas de 24 etiquetas (63,5 × 33,9 mm); imprima em tamanho real."),
+            color = LibraryMuted
+        )
+    }
+}

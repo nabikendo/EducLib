@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +34,7 @@ fun LibraryWelcomeHeader(
     hasSearch: Boolean,
     onAddBook: (() -> Unit)? = null,
     onOpenShelves: (() -> Unit)? = null,
+    onPrintLabels: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val countLabel = when {
@@ -55,6 +57,15 @@ fun LibraryWelcomeHeader(
                         Icon(
                             androidx.compose.material.icons.Icons.Outlined.GridView,
                             contentDescription = "Estantes",
+                            tint = com.example.ui.theme.LibraryMuted
+                        )
+                    }
+                }
+                if (onPrintLabels != null) {
+                    androidx.compose.material3.IconButton(onClick = onPrintLabels, modifier = Modifier.size(48.dp).testTag("print_labels_button")) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Outlined.Print,
+                            contentDescription = "Imprimir etiquetas",
                             tint = com.example.ui.theme.LibraryMuted
                         )
                     }

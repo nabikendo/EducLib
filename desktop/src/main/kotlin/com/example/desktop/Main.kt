@@ -93,6 +93,7 @@ import com.example.ui.isFuzzyMatch
 import com.example.ui.theme.StatusBorrowedAmberText
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material3.SnackbarDuration
@@ -360,6 +361,8 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, onShow
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
     var deleting by remember { mutableStateOf<BookEntity?>(null) }
+    var labeling by remember { mutableStateOf<BookEntity?>(null) }
+    var printingAll by remember { mutableStateOf(false) }
     val positionsById = remember(data.positions) { data.positions.associateBy { it.id } }
     val shelvesById = remember(data.shelves) { data.shelves.associateBy { it.id } }
     val filtered = remember(query, data.books) {
@@ -369,13 +372,14 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, onShow
 
     Column {
         ScreenHeader("Acervo", "${data.books.size} títulos · ${data.books.sumOf { it.availableQuantity }} exemplares disponíveis") {
+            if (filtered.isNotEmpty()) OutlinedButton(onClick = { printingAll = true }, modifier = Modifier.padding(end = 8.dp)) { Text("Imprimir etiquetas") }
             Button(onClick = { editing = BookEntity(title = "", author = "", genre = "", year = 0, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1) }) {
                 Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("Novo livro")
             }
         }
         SearchField(query, { query = it }, "Buscar por título, autor ou ISBN")
         Spacer(Modifier.height(12.dp))
-        if (filtered.isEmpty()) Text(if (data.books.isEmpty()) "Nenhum livro cadastrado. Cadastre o primeiro ou importe um backup do celular em Backup." else "Nada encontrado.", color = LibraryMuted)
+        if (filtered.isEmpty()) Text(if (data.books.isEmpty()) "Nenhum livro cadastrado. Cadastre o primeiro ou importe um backup do celular em Ajustes." else "Nada encontrado.", color = LibraryMuted)
         LazyColumn {
             items(filtered, key = { it.id }) { book ->
                 val loc = locateBook(book, positionsById)
@@ -399,6 +403,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, onShow
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
                         TextButton(onClick = { lending = book }, enabled = book.availableQuantity > 0) { Text("Emprestar") }
+                        IconButton(onClick = { labeling = book }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Etiqueta") }
                         IconButton(onClick = { onShowOnMap(book.id) }) { Icon(Icons.Outlined.ViewInAr, contentDescription = "Ver no mapa 3D") }
                         IconButton(onClick = { editing = book }) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
                         IconButton(onClick = { deleting = book }) { Icon(Icons.Outlined.Delete, contentDescription = "Excluir") }
@@ -409,6 +414,8 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, onShow
     }
 
     editing?.let { book -> BookEditor(book, data, store, act) { editing = null } }
+    labeling?.let { LabelDialog(it) { labeling = null } }
+    if (printingAll) PrintAllDialog(com.example.print.SheetKind.LABELS, emptyList(), filtered) { printingAll = false }
     lending?.let { book -> LendDialog(book, data, store, act) { lending = null } }
     deleting?.let { book ->
         ConfirmDialog(
@@ -535,10 +542,13 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BorrowerEntity?>(null) }
     var deleting by remember { mutableStateOf<BorrowerEntity?>(null) }
+    var card by remember { mutableStateOf<BorrowerEntity?>(null) }
+    var printingAll by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val filtered = data.borrowers.filter { query.isBlank() || isFuzzyMatch(query, it.name) || isFuzzyMatch(query, it.classRoom) }.sortedBy { it.name.lowercase() }
     Column {
         ScreenHeader("Leitores", "${data.borrowers.size} cadastrados") {
+            if (filtered.isNotEmpty()) OutlinedButton(onClick = { printingAll = true }, modifier = Modifier.padding(end = 8.dp)) { Text("Imprimir carteirinhas") }
             Button(onClick = { editing = BorrowerEntity(name = "", type = "Aluno", identifier = "") }) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("Novo leitor") }
         }
         SearchField(query, { query = it }, "Buscar por nome ou turma")
@@ -558,6 +568,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act) {
                             if (b.isBlocked(now)) Text("Bloqueado por atraso até ${b.blockedUntil!!.asDate()}", fontSize = 12.sp, color = StatusOverdueRedText)
                         }
                         if (b.isBlocked(now)) TextButton(onClick = { act("Bloqueio removido.") { store.clearBlock(b.id) } }) { Text("Desbloquear") }
+                        IconButton(onClick = { card = b }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Carteirinha") }
                         IconButton(onClick = { editing = b }) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
                         IconButton(onClick = { deleting = b }) { Icon(Icons.Outlined.Delete, contentDescription = "Excluir") }
                     }
@@ -565,6 +576,8 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act) {
             }
         }
     }
+    card?.let { TicketDialog(it) { card = null } }
+    if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList()) { printingAll = false }
     editing?.let { b -> ReaderEditor(b, store, act) { editing = null } }
     deleting?.let { b ->
         ConfirmDialog("Excluir ${b.name}?", "O histórico de empréstimos é mantido.", "Excluir",

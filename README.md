@@ -2,7 +2,7 @@
 
 O **EducLib** é um aplicativo livre (licença [GPL-3.0](LICENSE)) para organizar o acervo e os empréstimos de uma biblioteca escolar e localizar cada livro nas estantes com um mapa 3D. Existe para **Android** e para **computadores com Windows ou Linux** (inclusive Zorin OS). Foi desenvolvido em Kotlin, Jetpack Compose/Compose Multiplatform e Room. Abre sem conta ou senha obrigatória e mantém os registros no próprio aparelho.
 
-Versões atuais: **Android 17.1.0** (`versionCode` 35) e **computador 1.6.0**.
+Versões atuais: **Android 17.1.1** (`versionCode` 36) e **computador 1.6.0**.
 
 ## Estrutura do repositório
 
@@ -65,17 +65,17 @@ Os instaladores trazem o próprio Java, então não é preciso instalar mais nad
 
 **Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido, e a versão anterior fica em `biblioteca.json.bak`. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
 
-**Desenvolvimento:** com JDK 17+ e Gradle 9, dentro de `desktop/`:
+**Desenvolvimento:** com JDK 17+, dentro de `desktop/` (o Gradle Wrapper da raiz baixa o Gradle certo na primeira vez; no Windows use `..\gradlew.bat`):
 
 ```bash
-gradle run
+../gradlew run
 ```
 
 ```bash
-gradle test
+../gradlew test
 ```
 
-`gradle packageDeb` gera o `.deb` no Linux; `gradle packageMsi packageExe` gera os instaladores no Windows. Para publicar, atualize `version` em `desktop/build.gradle.kts` e envie para a `main` uma tag `desktop-vX.Y.Z` igual à versão: o workflow *Release Desktop* gera os instaladores no Windows e no Ubuntu 22.04 e cria a release, sem marcá-la como a mais recente, para não interferir na atualização do app Android. O código sem dependência de Android (entidades, formato de backup, regras de empréstimo, busca e mapa 3D) fica em [`shared/`](shared) e é compilado pelos dois apps.
+`../gradlew packageDeb` gera o `.deb` no Linux; `../gradlew packageMsi packageExe` gera os instaladores no Windows. Para publicar, atualize `version` em `desktop/build.gradle.kts` e envie para a `main` uma tag `desktop-vX.Y.Z` igual à versão: o workflow *Release Desktop* gera os instaladores no Windows e no Ubuntu 22.04 e cria a release, sem marcá-la como a mais recente, para não interferir na atualização do app Android. O código sem dependência de Android (entidades, formato de backup, regras de empréstimo, busca e mapa 3D) fica em [`shared/`](shared) e é compilado pelos dois apps.
 
 ## Privacidade e backup
 
@@ -86,22 +86,22 @@ A exportação de backup é uma ação explícita; o backup automático do Andro
 ## Requisitos de desenvolvimento
 
 - Android Studio com suporte a JDK 17.
-- Android SDK 36.1 para compilar a configuração atual.
+- Android SDK 37 para compilar a configuração atual (`compileSdk` 37).
 - Android 7.0 (API 24) ou superior para instalar o app.
 
-Abra a pasta do repositório no Android Studio, aguarde a sincronização do Gradle e execute em um emulador ou dispositivo. Pela linha de comando, com Gradle instalado, use `gradle assembleDebug`.
+Abra a pasta do repositório no Android Studio, aguarde a sincronização do Gradle e execute em um emulador ou dispositivo. Pela linha de comando, use o Gradle Wrapper do repositório, que baixa a versão certa do Gradle: `./gradlew assembleDebug` (no Windows, `gradlew.bat assembleDebug`).
 
-Para rodar os testes de unidade (backup, integridade das estantes, geometria do mapa 3D e lembretes):
+Para rodar todos os testes de unidade (os mesmos que o CI e o workflow de release rodam):
 
 ```bash
-gradle testDebugUnitTest
+./gradlew testDebugUnitTest
 ```
 
 A varredura com RA só pode ser testada em um aparelho físico compatível com ARCore; emuladores não reproduzem a câmera e a profundidade reais.
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **17.1.0** (`versionCode` 35). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **17.1.1** (`versionCode` 36). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
 

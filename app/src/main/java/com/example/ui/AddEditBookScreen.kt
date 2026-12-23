@@ -1,0 +1,438 @@
+package com.example.ui
+
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.BookEntity
+import com.example.ui.theme.*
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.*
+
+// --- SCREEN: ADD & EDIT BOOK ---
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AddEditBookScreen(
+    bookToEdit: BookEntity?,
+    viewModel: LibraryViewModel,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var title by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.title ?: "") }
+    var author by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.author ?: "") }
+    var year by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.year?.toString() ?: "") }
+    var location by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.location ?: "") }
+    var totalQuantity by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.totalQuantity?.toString() ?: "1") }
+    var selectedGenre by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.genre ?: "Literatura Clássica") }
+    var pages by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.pageCount?.toString() ?: "") }
+    var audience by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.publicoAlvo ?: "Geral") }
+    var workType by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.tipoObra ?: "Literário") }
+    var photoPathByUri by rememberSaveable(bookToEdit?.id) { mutableStateOf<String?>(bookToEdit?.photoPath) }
+    
+    var isbnToSearch by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.isbn ?: "") }
+    var showFinder by rememberSaveable { mutableStateOf(false) }
+    var isSearchingCovers by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var coverOptions by remember { mutableStateOf<List<com.example.network.CoverOption>>(emptyList()) }
+    var searchNote by remember { mutableStateOf<String?>(null) }
+
+    var dropdownExpanded by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf("") }
+
+    val genres = listOf(
+        "Ficção Científica",
+        "Literatura Clássica",
+        "História",
+        "Poesia",
+        "Didáticos",
+        "Romance",
+        "Mistério",
+        "Outros"
+    )
+
+    // Photo picker launcher
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val localPath = ImageStorageHelper.saveImageToInternalStorage(context, uri)
+            if (localPath != null) {
+                photoPathByUri = localPath
+                Toast.makeText(context, "Foto adicionada localmente!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Ao editar, a busca só completa o que está vazio: o que a pessoa escreveu vale mais.
+    val fillFrom: (com.example.network.BookMatch) -> Unit = { match ->
+        val editing = bookToEdit != null
+        if (!editing || title.isBlank()) title = match.title
+        if (match.authors.isNotBlank() && (!editing || author.isBlank())) author = match.authors
+        if (match.year != null && (!editing || year.isBlank())) year = match.year.toString()
+        if (match.pages != null && (!editing || pages.isBlank())) pages = match.pages.toString()
+        if (match.isbn13 != null && (!editing || isbnToSearch.isBlank())) isbnToSearch = match.isbn13
+        if (!editing) com.example.network.genreFromSubjects(match.subjects)?.let { selectedGenre = it }
+        coverOptions = match.covers
+        errorText = ""
+        showFinder = false
+        scope.launch {
+            if (!editing || photoPathByUri.isNullOrBlank()) {
+                for (option in match.covers) {
+                    val file = com.example.network.CoverStore.fetch(context, option.url) ?: continue
+                    photoPathByUri = file.absolutePath
+                    break
+                }
+            }
+        }
+    }
+    val searchCovers: () -> Unit = {
+        isSearchingCovers = true
+        searchNote = null
+        scope.launch {
+            coverOptions = com.example.network.BookSearch.covers(isbnToSearch, title, author)
+            if (coverOptions.isEmpty()) searchNote = "Nenhuma capa encontrada. Confira a internet, o título e o ISBN."
+            isSearchingCovers = false
+        }
+    }
+    if (showFinder) BookFinderDialog(onPick = fillFrom, onDismiss = { showFinder = false })
+
+    val saveBook: () -> Unit = {
+                    val parsedYear = year.toIntOrNull()
+                    val parsedTotal = totalQuantity.toIntOrNull()
+
+                    if (title.isBlank() || author.isBlank() || location.isBlank() || parsedYear == null || parsedTotal == null) {
+                        errorText = "Falta preencher: " + listOfNotNull(
+                            "título".takeIf { title.isBlank() }, "autor".takeIf { author.isBlank() },
+                            "ano".takeIf { parsedYear == null }, "exemplares".takeIf { parsedTotal == null },
+                            "onde fica".takeIf { location.isBlank() }
+                        ).joinToString(", ") + "."
+                    } else if (parsedTotal <= 0) {
+                        errorText = "A quantidade total deve ser maior que zero."
+                    } else if (!saving) {
+                        saving = true
+                        scope.launch {
+                        val storedCover = com.example.network.CoverStore.keep(context, photoPathByUri)
+                        if (bookToEdit == null) {
+                            viewModel.addBook(
+                                context = context,
+                                title = title,
+                                author = author,
+                                isbn = isbnToSearch,
+                                genre = selectedGenre,
+                                year = parsedYear,
+                                location = location,
+                                photoPath = storedCover,
+                                totalQuantity = parsedTotal,
+                                pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
+                                audience = audience,
+                                workType = workType
+                            )
+                            Toast.makeText(context, "Livro cadastrado.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.updateBook(
+                                context = context,
+                                book = bookToEdit,
+                                title = title,
+                                author = author,
+                                isbn = isbnToSearch,
+                                genre = selectedGenre,
+                                year = parsedYear,
+                                location = location,
+                                photoPath = storedCover,
+                                totalQuantity = parsedTotal,
+                                pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
+                                audience = audience,
+                                workType = workType
+                            )
+                            Toast.makeText(context, "Livro atualizado.", Toast.LENGTH_SHORT).show()
+                        }
+                        onBack()
+                        }
+                    }
+                }
+
+    val pickCover = {
+        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    // Capa: a foto escolhida ou, sem foto, a lombada colorida que o Acervo usa para este livro.
+    val coverPicker: @Composable (Modifier) -> Unit = { modifier ->
+        val path = photoPathByUri
+        val tone = if (title.isBlank()) LibrarySurfaceAlt else bookSpineTone(title, author)
+        Box(
+            modifier = modifier
+                .aspectRatio(3f / 4f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(tone)
+                .clickable(onClickLabel = "Escolher capa", onClick = pickCover)
+        ) {
+            if (!path.isNullOrEmpty()) {
+                AsyncImage(
+                    model = if (path.startsWith("http")) path else File(path),
+                    contentDescription = "Capa selecionada",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Text(
+                    text = "Alterar",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            } else {
+                val ink = if (title.isBlank()) ThemeSecondaryText else Color.White
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Outlined.AddAPhoto, contentDescription = null, tint = ink, modifier = Modifier.size(28.dp))
+                    Text("Adicionar capa", style = MaterialTheme.typography.labelLarge, color = ink, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+
+    val finderButton: @Composable () -> Unit = {
+        FilledTonalButton(
+            onClick = { showFinder = true },
+            shape = EducShapes.control,
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("open_book_finder")
+        ) {
+            Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (bookToEdit == null) "Buscar e preencher" else "Buscar dados")
+        }
+    }
+    val isbnSection: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val wrongIsbn = isbnToSearch.isNotBlank() && !com.example.data.Isbn.isValid(isbnToSearch)
+            EducField(
+                label = "ISBN",
+                value = isbnToSearch,
+                onValueChange = { isbnToSearch = it.uppercase().filter { ch -> ch.isDigit() || ch == '-' || ch == 'X' }.take(17) },
+                placeholder = "Opcional",
+                supportingText = if (wrongIsbn) "Este número não confere com um ISBN." else null
+            )
+            OutlinedButton(
+                onClick = searchCovers,
+                enabled = !isSearchingCovers && (title.isNotBlank() || com.example.data.Isbn.isValid(isbnToSearch)),
+                shape = EducShapes.control,
+                border = BorderStroke(1.dp, ThemeBorder),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                if (isSearchingCovers) EducLoading(size = 18.dp) else Text("Ver outras capas", maxLines = 1)
+            }
+            searchNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText) }
+            if (coverOptions.isNotEmpty()) CoverStrip(coverOptions, photoPathByUri) { photoPathByUri = it }
+        }
+    }
+
+    val identityFields: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            EducField(
+                label = "Título",
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Ex.: Dom Casmurro",
+                modifier = Modifier.testTag("book_title_input")
+            )
+            EducField(
+                label = "Autor",
+                value = author,
+                onValueChange = { author = it },
+                placeholder = "Ex.: Machado de Assis",
+                modifier = Modifier.testTag("book_author_input")
+            )
+        }
+    }
+
+    val detailFields: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Gênero", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("book_genre_selector")
+                ) {
+                    genres.forEach { g ->
+                        EducFilterPill(label = g, selected = selectedGenre == g, onClick = { selectedGenre = g })
+                    }
+                }
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Público", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    com.example.data.BookAudiences.all.forEach { a ->
+                        EducFilterPill(label = com.example.data.BookAudiences.label(a), selected = audience == a, onClick = { audience = a })
+                    }
+                }
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Tipo", style = MaterialTheme.typography.labelLarge, color = ThemeSecondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    com.example.data.BookWorkTypes.all.forEach { t ->
+                        EducFilterPill(label = t, selected = workType == t, onClick = { workType = t })
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    EducField(
+                        label = "Ano",
+                        value = year,
+                        onValueChange = { year = it.filter { ch -> ch.isDigit() }.take(4) },
+                        placeholder = "1899",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        modifier = Modifier.testTag("book_year_input")
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    EducField(
+                        label = "Páginas",
+                        value = pages,
+                        onValueChange = { pages = it.filter { ch -> ch.isDigit() }.take(5) },
+                        placeholder = "Opcional",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        modifier = Modifier.testTag("book_pages_input")
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    EducField(
+                        label = "Exemplares",
+                        value = totalQuantity,
+                        onValueChange = { totalQuantity = it.filter { ch -> ch.isDigit() }.take(4) },
+                        placeholder = "1",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        modifier = Modifier.testTag("book_qty_input")
+                    )
+                }
+            }
+            EducField(
+                label = "Onde fica",
+                value = location,
+                onValueChange = { location = it },
+                placeholder = "Ex.: Corredor B, estante 4",
+                modifier = Modifier.testTag("book_location_input")
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 760.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .verticalScrollWithKeyboard(rememberScrollState())
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = ThemePurplePrimary)
+                }
+                Text(
+                    text = if (bookToEdit == null) "Novo livro" else "Editar livro",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = ThemeOnBackground,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
+                )
+                Button(
+                    onClick = saveBook,
+                    enabled = !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                    shape = EducShapes.control,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("submit_book_form_button")
+                ) {
+                    Text("Salvar")
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            if (wide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        coverPicker(Modifier.fillMaxWidth())
+                        finderButton()
+                        isbnSection()
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        identityFields()
+                        detailFields()
+                    }
+                }
+            } else {
+                finderButton()
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                    coverPicker(Modifier.width(112.dp))
+                    Box(modifier = Modifier.weight(1f)) { identityFields() }
+                }
+                Spacer(Modifier.height(20.dp))
+                detailFields()
+                Spacer(Modifier.height(20.dp))
+                isbnSection()
+            }
+
+            if (errorText.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(top = 20.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StatusOverdueRedBg)
+                        .padding(12.dp)
+                ) {
+                    Icon(Icons.Outlined.Warning, contentDescription = null, tint = StatusOverdueRedText, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(errorText, style = MaterialTheme.typography.bodyMedium, color = StatusOverdueRedText)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(112.dp))
+        }
+    }
+}

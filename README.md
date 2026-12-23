@@ -120,9 +120,8 @@ Nunca grave esses valores no código, em issues ou em arquivos versionados.
 ### Publicar uma nova versão
 
 1. Incremente `versionCode` e atualize `versionName` em `app/build.gradle.kts`.
-2. Envie as alterações verificadas para `main`.
-3. Crie e envie uma tag igual à versão, com prefixo `v` (exemplo: `v16.6.1`).
-4. O workflow `Release Android APK` exige que o commit da tag esteja em `main`, executa os testes, compila e assina o APK e compara package, `versionName`, `versionCode` crescente e SHA-256 do certificado com a última release publicada antes de criar/anexar o artefato. A tag precisa corresponder a `versionName`; o workflow falha se os segredos de assinatura não estiverem configurados ou se qualquer verificação falhar.
+2. Mescle as alterações verificadas na `main`. **Mesclar uma mudança de `versionName` na `main` publica a versão:** o workflow `Release Android APK` cria sozinho a tag `vX.Y.Z` e a release, se ainda não existirem. Para publicar de novo uma versão que já existe, ou se o workflow não rodar, também dá para enviar a tag manualmente (exemplo: `v16.6.1`) ou usar *Run workflow* em Actions a partir da `main`.
+3. O workflow exige que o commit esteja em `main`, executa os testes, compila e assina o APK e compara package, `versionName`, `versionCode` crescente e SHA-256 do certificado com a última release publicada antes de criar a release e anexar o artefato. A tag precisa corresponder a `versionName`; o workflow falha se os segredos de assinatura não estiverem configurados ou se qualquer verificação falhar.
 
 O verificador de atualização procura um APK anexado à release mais recente. Releases sem arquivo `.apk` não geram aviso de atualização.
 

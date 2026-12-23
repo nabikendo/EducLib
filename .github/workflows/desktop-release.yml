@@ -74,6 +74,8 @@ jobs:
     defaults:
       run:
         working-directory: desktop
+        # bash também no Windows (Git Bash), para usar o mesmo ../gradlew nos dois sistemas.
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -84,15 +86,13 @@ jobs:
           distribution: 'temurin'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.9.1'
       - name: Run desktop tests
-        run: gradle test --stacktrace
+        run: ../gradlew test --stacktrace
       - name: Install AppImage tooling
         if: matrix.artifact == 'linux'
         run: sudo apt-get install -y desktop-file-utils
       - name: Build installers
-        run: gradle ${{ matrix.tasks }} --stacktrace
+        run: ../gradlew ${{ matrix.tasks }} --stacktrace
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

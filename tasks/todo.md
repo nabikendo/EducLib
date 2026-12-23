@@ -2,7 +2,7 @@
 
 ## Estado em 2026-12-23
 
-- Android **17.1.0** (`versionCode` 35) e computador **1.6.0** publicados juntos na release `v17.1.0`.
+- Android **17.1.1** (`versionCode` 36), com as correções da análise do repositório, e computador **1.6.0** (publicado na release `v17.1.0`).
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.

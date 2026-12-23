@@ -91,7 +91,7 @@ A exportação de backup é uma ação explícita; o backup automático do Andro
 
 Abra a pasta do repositório no Android Studio, aguarde a sincronização do Gradle e execute em um emulador ou dispositivo. Pela linha de comando, use o Gradle Wrapper do repositório, que baixa a versão certa do Gradle: `./gradlew assembleDebug` (no Windows, `gradlew.bat assembleDebug`).
 
-Para rodar os testes de unidade (backup, integridade das estantes, geometria do mapa 3D e lembretes):
+Para rodar todos os testes de unidade (os mesmos que o CI e o workflow de release rodam):
 
 ```bash
 ./gradlew testDebugUnitTest

@@ -412,7 +412,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, placeholder: 
 )
 
 @Composable
-private fun RowCard(content: @Composable () -> Unit) = Card(
+internal fun RowCard(content: @Composable () -> Unit) = Card(
     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     colors = CardDefaults.cardColors(containerColor = LibrarySurface),
     border = BorderStroke(1.dp, LibraryOutline.copy(alpha = 0.35f))
@@ -425,6 +425,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
+    var reserving by remember { mutableStateOf<BookEntity?>(null) }
     var labeling by remember { mutableStateOf<BookEntity?>(null) }
     var printingAll by remember { mutableStateOf(false) }
     val positionsById = remember(data.positions) { data.positions.associateBy { it.id } }
@@ -462,13 +463,16 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
                                 fontSize = 12.sp, color = LibraryForestDeep
                             )
                         }
+                        val inQueue = data.reservations.count { it.bookId == book.id && it.status != com.example.data.ReservationEntity.STATUS_REJECTED }
                         Text(
-                            "${book.availableQuantity}/${book.totalQuantity} disponíveis",
+                            "${book.availableQuantity}/${book.totalQuantity} disponíveis" + if (inQueue > 0) " · $inQueue na fila" else "",
                             fontSize = 12.sp,
                             color = if (book.availableQuantity == 0) StatusOverdueRedText else LibraryMuted,
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
-                        TextButton(onClick = { lending = book }, enabled = book.availableQuantity > 0) { Text("Emprestar") }
+                        // Esgotado: o leitor entra na fila. A fila é atendida em Empréstimos > Reservas.
+                        if (book.availableQuantity > 0) TextButton(onClick = { lending = book }) { Text("Emprestar") }
+                        else TextButton(onClick = { reserving = book }, enabled = book.totalQuantity > 0) { Text("Reservar") }
                         IconButton(onClick = { labeling = book }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Etiqueta") }
                         IconButton(onClick = { onShowOnMap(book.id) }) { Icon(Icons.Outlined.ViewInAr, contentDescription = "Ver no mapa 3D") }
                         IconButton(onClick = { editing = book }) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
@@ -483,6 +487,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     labeling?.let { LabelDialog(it) { labeling = null } }
     if (printingAll) PrintAllDialog(com.example.print.SheetKind.LABELS, emptyList(), filtered) { printingAll = false }
     lending?.let { book -> LendDialog(book, data, store, act) { lending = null } }
+    reserving?.let { book -> ReserveDialog(book, data, store, act) { reserving = null } }
 }
 
 @Composable
@@ -705,7 +710,7 @@ private fun ReaderEditor(borrower: BorrowerEntity, store: LibraryStore, act: Act
 
 // ==================================================================== Empréstimos
 
-private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico") }
+private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico"), RESERVATIONS("Reservas") }
 
 @Composable
 private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, startOverdue: Boolean = false) {
@@ -722,6 +727,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
             LoanFilter.ACTIVE -> it.returnDate == null
             LoanFilter.OVERDUE -> it.returnDate == null && now > it.dueDate
             LoanFilter.HISTORY -> it.returnDate != null
+            LoanFilter.RESERVATIONS -> false
         }
     }.filter { query.isBlank() || isFuzzyMatch(query, it.bookTitle) || isFuzzyMatch(query, it.borrowerName) }
         .sortedBy { if (filter == LoanFilter.HISTORY) -(it.returnDate ?: 0) else it.dueDate }
@@ -736,12 +742,16 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LoanFilter.entries.forEach { f -> FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }) }
+            LoanFilter.entries.forEach { f ->
+                val waiting = data.reservations.count { it.status != com.example.data.ReservationEntity.STATUS_REJECTED }
+                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(if (f == LoanFilter.RESERVATIONS && waiting > 0) "${f.label} ($waiting)" else f.label) })
+            }
             Spacer(Modifier.width(12.dp))
             SearchField(query, { query = it }, "Buscar por livro ou leitor")
         }
         Spacer(Modifier.height(12.dp))
-        LazyColumn {
+        if (filter == LoanFilter.RESERVATIONS) ReservationList(data, store, query, act, undoable)
+        else LazyColumn {
             items(loans, key = { it.id }) { loan ->
                 val late = loan.returnDate == null && now > loan.dueDate
                 RowCard {

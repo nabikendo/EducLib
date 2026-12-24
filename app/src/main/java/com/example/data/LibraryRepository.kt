@@ -305,6 +305,42 @@ class LibraryRepository(
         return true
     }
 
+    /**
+     * Põe o leitor cadastrado na fila do livro. Devolve o motivo da recusa, ou null se reservou.
+     * O mesmo leitor não entra duas vezes na fila do mesmo livro (veja [reservationRefusal]).
+     */
+    suspend fun reserve(bookId: Int, borrowerId: Int): String? = database.withTransaction {
+        val book = bookDao.getBookById(bookId)
+        val borrower = borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.id == borrowerId }
+        reservationRefusal(book, borrower, reservationDao.getAllReservationsSnapshot(), loanDao.getActiveLoansSnapshot(), clock())
+            ?.let { return@withTransaction it }
+        reservationDao.insertReservation(
+            ReservationEntity(
+                bookId = book!!.id, bookTitle = book.title, borrowerName = borrower!!.name,
+                borrowerClass = borrower.loanClassLabel(), requestDate = clock(), borrowerId = borrower.id
+            ).touched()
+        )
+        null
+    }
+
+    /**
+     * Transforma a reserva em empréstimo e tira a reserva da fila, numa transação só: ou as duas
+     * coisas acontecem, ou nenhuma. Respeita a ordem da fila (veja [promotionRefusal]) e as regras do
+     * balcão. Devolve o motivo da recusa, ou null se emprestou.
+     */
+    suspend fun promoteReservation(reservationId: Int): String? = database.withTransaction {
+        val reservation = reservationDao.getReservationById(reservationId)
+            ?: return@withTransaction "Esta reserva não existe mais."
+        val reader = reservation.borrowerIn(borrowerDao.getAllBorrowersSnapshot())
+            ?: return@withTransaction "Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor."
+        val book = bookDao.getBookById(reservation.bookId)
+        promotionRefusal(reservation, book, reader, clock(), reservationDao.getAllReservationsSnapshot())
+            ?.let { return@withTransaction it }
+        lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id)?.let { return@withTransaction it }
+        reservationDao.deleteReservationById(reservation.id)
+        null
+    }
+
     suspend fun deleteReservationById(id: Int) {
         reservationDao.deleteReservationById(id)
     }

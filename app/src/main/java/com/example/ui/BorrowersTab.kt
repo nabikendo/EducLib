@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.LoanEntity
 import com.example.data.BorrowerEntity
+import com.example.tools.confirmLabel
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,6 +91,31 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
     }
 
     if (printingTickets) PrintTicketsDialog(groupedByTurma.values.flatten()) { printingTickets = false }
+
+    // Importar alunos de uma planilha (.xlsx ou .csv): lê, confere e só então grava.
+    val importScope = rememberCoroutineScope()
+    var importSheets by remember { mutableStateOf<List<com.example.data.SheetData>?>(null) }
+    val spreadsheetLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importScope.launch {
+            val result = withContext(Dispatchers.IO) { readStudentSpreadsheet(context, uri) }
+            result.onSuccess { importSheets = it }.onFailure { Toast.makeText(context, it.message ?: "Não consegui ler a planilha.", Toast.LENGTH_LONG).show() }
+        }
+    }
+    val everyone by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    importSheets?.let { sheets ->
+        StudentImportDialog(sheets, everyone, onDismiss = { importSheets = null }) { toAdd ->
+            viewModel.importStudents(context, toAdd) { added ->
+                val message = when (added) {
+                    null -> "Não foi possível cadastrar os alunos. Nada foi gravado."
+                    0 -> "Ninguém novo para cadastrar."
+                    1 -> "1 aluno cadastrado."
+                    else -> "$added alunos cadastrados."
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+            importSheets = null
+        }
+    }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     ReportScroll("Leitores", grid)
     LazyVerticalGrid(
@@ -108,6 +134,9 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
                 title = "Leitores",
                 subtitle = if (borrowers.size == 1) "1 leitor" else "${borrowers.size} leitores",
                 trailing = {
+                    IconButton(onClick = { spreadsheetLauncher.launch(SPREADSHEET_TYPES) }, modifier = Modifier.size(48.dp).testTag("import_students_button")) {
+                        Icon(Icons.Outlined.UploadFile, contentDescription = "Importar alunos de uma planilha", tint = ThemeSecondaryText)
+                    }
                     if (filteredList.isNotEmpty()) IconButton(onClick = { printingTickets = true }, modifier = Modifier.size(48.dp).testTag("print_tickets_button")) {
                         Icon(Icons.Outlined.Print, contentDescription = "Imprimir carteirinhas", tint = ThemeSecondaryText)
                     }
@@ -809,5 +838,68 @@ fun BorrowerDetailsDialog(
             borrower = borrower,
             onDismiss = { showCarteirinha = false }
         )
+    }
+}
+
+/** Tipos oferecidos no seletor de arquivos. Alguns gerenciadores marcam o CSV como texto ou binário. */
+private val SPREADSHEET_TYPES = arrayOf(
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/octet-stream"
+)
+
+/** Lê a planilha escolhida, com o mesmo limite de tamanho do computador. Os erros já vêm explicados. */
+private fun readStudentSpreadsheet(context: android.content.Context, uri: Uri): Result<List<com.example.data.SheetData>> = runCatching {
+    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    } ?: "planilha"
+    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            total += n
+            if (total > com.example.data.SpreadsheetReader.MAX_FILE_BYTES) throw com.example.data.SpreadsheetException("O arquivo passa de 20 MB. Divida a planilha por turma e importe uma de cada vez.")
+            out.write(buffer, 0, n)
+        }
+        out.toByteArray()
+    } ?: throw com.example.data.SpreadsheetException("Não consegui abrir o arquivo.")
+    val sheets = com.example.data.SpreadsheetReader.read(name, bytes)
+    if (sheets.all { s -> s.rows.all { it.isBlank } }) throw com.example.data.SpreadsheetException("A planilha está vazia.")
+    sheets
+}.recoverCatching { e ->
+    throw if (e is com.example.data.SpreadsheetException) e else com.example.data.SpreadsheetException("Não consegui ler a planilha. Salve como .xlsx ou .csv e tente de novo.")
+}
+
+/** Conferência antes de gravar: colunas, turma para todos e prévia de quem entra. */
+@Composable
+private fun StudentImportDialog(
+    sheets: List<com.example.data.SheetData>,
+    borrowers: List<BorrowerEntity>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<BorrowerEntity>) -> Unit
+) {
+    val state = com.example.tools.rememberStudentImportState(sheets, borrowers)
+    val plan = state.plan
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Importar alunos",
+        subtitle = "Confira as colunas antes de cadastrar.",
+        maxWidth = 640.dp,
+        actions = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = ThemeSecondaryText) }
+            val label = plan.confirmLabel() ?: "Ninguém novo"
+            Button(
+                onClick = { onConfirm(plan.toBorrowers()) },
+                enabled = plan.newOnes.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
+                shape = EducShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("import_students_confirm")
+            ) { Text(label) }
+        }
+    ) {
+        com.example.tools.StudentImportForm(state)
     }
 }

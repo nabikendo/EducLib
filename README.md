@@ -19,6 +19,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 ## O que oferece
 
 - Cadastro e consulta local de livros, leitores e empréstimos.
+- Importação de alunos por planilha (.xlsx ou .csv, do SGE ou do Excel): o app sugere as colunas de nome, turma, matrícula e telefone, mostra uma prévia e não duplica quem já está cadastrado (mesma matrícula ou, sem matrícula, mesmo nome na mesma turma). Os alunos entram pelo mesmo armazenamento cifrado do cadastro manual.
 - Busca e filtros rápidos para encontrar livros e acompanhar devoluções.
 - Backup JSON com leitura de backups legados v1. Ao importar, o app mostra o que será incluído, atualizado ou está diferente nos dois lados e **junta** a cópia aos dados do aparelho; substituir tudo é uma escolha à parte.
 - Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores. Se uma foto não puder mais ser lida, o app avisa e permite salvar uma cópia parcial, que leva a lista do que faltou.

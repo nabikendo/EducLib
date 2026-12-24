@@ -63,6 +63,7 @@ jobs:
           test -n "$RELEASE"
           grep '^MODULES=' "$RELEASE"
           grep -q 'jdk.crypto.ec' "$RELEASE"
+          grep -q 'java.xml' "$RELEASE"
 
       - name: Upload installers
         uses: actions/upload-artifact@v4

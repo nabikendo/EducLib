@@ -73,7 +73,8 @@ compose.desktop {
             // java.logging e jdk.unsupported: usados pelo JNA (DPAPI) no runtime enxuto do instalador.
             // jdk.crypto.ec: as chaves P-256 e o ECDH da sincronização com o celular. No JDK 17 eles ficam nesse
             // módulo, e o jlink não o inclui sozinho porque o provedor é achado pelo nome do algoritmo.
-            modules("java.naming", "java.sql", "java.logging", "jdk.unsupported", "jdk.crypto.ec")
+            // java.xml: leitura das planilhas .xlsx na importação de alunos.
+            modules("java.naming", "java.sql", "java.logging", "java.xml", "jdk.unsupported", "jdk.crypto.ec")
             linux {
                 packageName = "educlib"
                 debPackageVersion = project.version.toString()

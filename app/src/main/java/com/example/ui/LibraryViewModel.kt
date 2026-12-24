@@ -203,6 +203,15 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    /** Grava os alunos conferidos na importação por planilha. [onResult] recebe quantos entraram. */
+    fun importStudents(context: Context, borrowers: List<BorrowerEntity>, onResult: (Int?) -> Unit) {
+        viewModelScope.launch {
+            val added = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { repository.insertBorrowers(borrowers) }.getOrNull() }
+            if (added != null && added > 0) triggerAutoBackup(context)
+            onResult(added)
+        }
+    }
+
     fun updateBorrower(
         context: Context,
         borrower: BorrowerEntity,

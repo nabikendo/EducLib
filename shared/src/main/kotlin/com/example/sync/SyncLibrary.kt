@@ -49,7 +49,7 @@ class SyncMerge(
     val report: MergeReport,
     /** Apagado lá e agora também aqui. */
     val removed: Set<SyncKey>,
-    /** Apagado lá, mas mudado aqui: fica e volta para lá. */
+    /** Apagado em um lado, mas mudado ou em uso no outro: fica nos dois. */
     val kept: Set<SyncKey>,
     /** Apagado aqui e sem mudança lá: não volta, e o outro aparelho deve apagar também. */
     val toRemoveThere: Set<SyncKey>
@@ -65,7 +65,7 @@ class SyncMerge(
             val here = SyncDeletions.apply(mine.data, mine.base, deletedThere)
             val there = SyncDeletions.apply(theirs.toSnapshot(), ours, ours.missingIn(mine.data))
             val merged = BackupMerge.merge(here.data, theirs.with(there.data), preferIncoming, now)
-            return SyncMerge(merged.snapshot, merged.report, here.removed, here.kept, there.removed)
+            return SyncMerge(merged.snapshot, merged.report, here.removed, here.kept + there.kept, there.removed)
         }
     }
 }

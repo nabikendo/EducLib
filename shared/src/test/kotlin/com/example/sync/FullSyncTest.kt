@@ -142,7 +142,7 @@ class FullSyncTest {
         assertEquals("Sala 2", phone.book("Iracema").location)
         assertEquals("63 0000", pc.data.borrowers.first { it.name == "Ana" }.phone)
         assertTrue("Bia" in phone.readers)
-        assertTrue(atPc.kept >= 1)
+        assertEquals(2 to 2, atPhone.kept to atPc.kept) // um apagado em cada aparelho
         assertEquals(0, atPhone.removedHere + atPc.removedHere)
         // Apagar de novo, agora sem mudança do outro lado, vale.
         phone.deleteBook("Iracema")

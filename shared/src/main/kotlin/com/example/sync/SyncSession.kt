@@ -231,7 +231,7 @@ fun SyncResult.summary(there: String): String = buildList {
     val theirs = changes(thereAdded, thereUpdated, thereRemoved)?.let { "$there, $it" } ?: "$there nada mudou"
     add("Sincronizado com $peerName: $mine; $theirs.")
     if (here.conflicts.isNotEmpty()) add("${here.conflicts.size} registros estavam diferentes nos dois lados sem como saber o mais novo; ficou a versão do computador.")
-    if (kept > 0) add(if (kept == 1) "1 registro apagado em um lado tinha mudado no outro e foi mantido." else "$kept registros apagados em um lado tinham mudado no outro e foram mantidos.")
+    if (kept > 0) add(if (kept == 1) "1 registro apagado em um lado tinha mudado ou estava em uso no outro e foi mantido." else "$kept registros apagados em um lado tinham mudado ou estavam em uso no outro e foram mantidos.")
     if (refusedRemoval) add("O que foi apagado $there continua aqui e volta para lá.")
     if (!complete) add("Fotos e exclusões só passam quando os dois aparelhos têm a versão nova do EducLib. Atualize o outro.")
     photos?.run {

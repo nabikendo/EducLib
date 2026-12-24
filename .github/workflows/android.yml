@@ -70,5 +70,31 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      # O Room grava o esquema do banco em app/schemas ao compilar. Se o esquema mudou e o arquivo não foi
+      # para o commit, o CI falha e mostra o arquivo gerado (também anexado ao run como room-schemas).
+      - name: Check Room schema is committed
+        if: ${{ !cancelled() }}
+        run: |
+          changed="$(git status --porcelain --untracked-files=all -- app/schemas)"
+          if [ -n "$changed" ]; then
+            echo "::error::O esquema do banco mudou e app/schemas não está no commit. Faça commit destes arquivos:"
+            echo "$changed"
+            git diff -- app/schemas
+            git ls-files --others --exclude-standard -- app/schemas | while read -r f; do
+              echo "----- $f"
+              cat "$f"
+              echo
+            done
+            exit 1
+          fi
+
+      - name: Upload Room schemas
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schemas
+          path: app/schemas
+          if-no-files-found: warn
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace

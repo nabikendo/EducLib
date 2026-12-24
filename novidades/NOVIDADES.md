@@ -14,6 +14,67 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.3.0
+
+**Ainda usa a 17.1 ou uma versão mais antiga?** Antes de atualizar, salve uma cópia em Ajustes › Cópia de segurança. Desde a 17.2 os dados ficam cifrados no aparelho, e não dá para voltar para a 17.1. Quem já está na 17.2 já passou por essa mudança. A 17.2 também trouxe a sincronização com o computador, o aviso de atraso pelo WhatsApp e as reservas com fila.
+
+**Modo balcão**
+Uma tela cheia só com Emprestar e Devolver, para um aluno monitor atender. Abra em Ajustes › Modo balcão. Para sair, o app pede a digital, o rosto ou o PIN do aparelho.
+
+- Se o aparelho não tem PIN, qualquer pessoa consegue sair.
+- O modo prende o EducLib, não o aparelho: os outros aplicativos continuam acessíveis.
+
+**Carteirinha com QR code**
+No balcão, a câmera lê a carteirinha e os livros um atrás do outro, e avisa na hora se o leitor está bloqueado. Em Leitores › Imprimir carteirinhas, escolha a turma e imprima ou envie as folhas em PDF.
+
+**Cadastro pelo código de barras**
+No cadastro do livro, toque em Ler código de barras. O app busca na internet o título, o autor, a capa e os outros dados. Sem internet ou sem resultado, o ISBN fica no campo e você completa à mão.
+
+**Importar alunos de uma planilha**
+Em Leitores, o botão de importar abre uma planilha .xlsx ou .csv. Você confere as colunas e a lista antes de cadastrar, e quem já está cadastrado fica de fora.
+
+**Inventário anual**
+O inventário agora conta os exemplares e fica guardado para continuar outro dia. No fim, mostra o que faltou e gera o resultado em PDF. Ele fica só neste aparelho: não vai na sincronização nem na cópia de segurança.
+
+**Relatório do bimestre**
+Em Ajustes › Relatórios, gere o PDF do bimestre com o resumo de todas as turmas ou a lista de uma turma. As datas dos bimestres podem ser acertadas ali mesmo.
+
+**Histórico de leitura**
+A ficha do leitor mostra tudo o que ele já leu, por ano, e gera um PDF para o boletim ou o portfólio.
+
+**Antes da virada de ano, gere o PDF de quem vai sair da escola.** A virada apaga o cadastro dessas pessoas e tira o nome delas do histórico.
+
+**Bloqueio por atraso**
+Em Ajustes › Prazos, limite e bloqueio, escolha depois de quantos dias de atraso o leitor fica sem pegar livro nem reservar, ou desligue. Se você não mexer, continua como antes: bloqueia já no primeiro dia.
+
+**Letra maior**
+Em Ajustes › Tema, o Tamanho da letra vai de Normal a Enorme e vale para o app inteiro. Os textos também ficaram mais legíveis no modo escuro.
+
+### Computador 1.8.0
+
+**Antes de atualizar, salve uma cópia protegida** em Ajustes. Esta versão passa a guardar a biblioteca cifrada neste computador, e depois dela não dá para voltar para a 1.6. Para levar os dados a outro computador, use a cópia protegida: copiar a pasta de dados não leva mais os dados junto.
+
+**Sincronizar com o celular**
+Em Ajustes › Sincronizar com o celular, abra a janela e confirme o código de seis dígitos que aparece nas duas telas. Os dois aparelhos precisam estar no mesmo Wi-Fi. No Windows, o firewall pode perguntar na primeira vez.
+
+**Aviso de atraso e reservas**
+Em Empréstimos, Avisar atrasados abre o WhatsApp com a mensagem pronta. O Acervo mostra Reservar quando o livro está esgotado, e a fila fica em Empréstimos › Reservas.
+
+**Modo balcão**
+Abra em Empréstimos › Modo balcão ou em Ajustes. A tela cheia mostra só Emprestar e Devolver, e a saída pede uma senha de números que você cria.
+
+**Leitor de código USB**
+No balcão, o leitor USB lê a carteirinha e os livros em qualquer campo. No cadastro do livro, ler o código no campo ISBN preenche os dados pela internet.
+
+**Leitores**
+Importar planilha cadastra os alunos de um arquivo .xlsx ou .csv, com conferência antes. Imprimir carteirinhas deixa escolher a turma. O ícone Histórico de leitura mostra o que cada um leu e gera o PDF. Gere o PDF de quem vai sair da escola antes da virada de ano, que tira o nome dessas pessoas do histórico.
+
+**Relatório do bimestre e inventário**
+Relatórios gera o PDF do bimestre, por turma ou de todas. O inventário conta os exemplares, continua outro dia e também gera PDF. Ele fica só neste computador.
+
+**Ajustes**
+Escolha depois de quantos dias de atraso o leitor fica bloqueado, e o tamanho da letra do programa.
+
 ## 17.2.0
 
 **Antes de atualizar, salve uma cópia** em Ajustes › Cópia de segurança. Esta versão passa a guardar os dados cifrados no aparelho, e depois dela não dá para voltar para a 17.1.

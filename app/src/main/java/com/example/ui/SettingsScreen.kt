@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AppShortcut
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Checklist
@@ -315,6 +316,20 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
     val page = pageName?.let { runCatching { SettingsPage.valueOf(it) }.getOrNull() }
 
+    // "Novidades desta versão": o mesmo texto que aparece uma vez depois de atualizar.
+    var showNews by rememberSaveable { mutableStateOf(false) }
+    if (showNews) {
+        val installedNotes = remember(context) { WhatsNew.installed(context) }
+        if (installedNotes != null) {
+            WhatsNewDialog(listOf(installedNotes)) { showNews = false }
+        } else {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                Toast.makeText(context, "Esta versão não tem novidades registradas.", Toast.LENGTH_SHORT).show()
+                showNews = false
+            }
+        }
+    }
+
     val settingsList: @Composable (SettingsPage?, (SettingsPage) -> Unit) -> Unit = { current, open ->
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -440,6 +455,13 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     value = "Versão ${com.example.BuildConfig.VERSION_NAME}",
                     selected = current == SettingsPage.ATUALIZACAO,
                     onClick = { open(SettingsPage.ATUALIZACAO) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.NewReleases,
+                    title = "Novidades desta versão",
+                    showChevron = false,
+                    onClick = { showNews = true }
                 )
                 SettingsDivider()
                 SettingsRow(

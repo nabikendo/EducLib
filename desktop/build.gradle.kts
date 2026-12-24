@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.example"
-version = "1.6.0"
+version = "1.7.0"
 
 
 // Versão do app gerada a partir de `version`, para o atualizador comparar com as releases.
@@ -32,6 +32,8 @@ sourceSets {
     main {
         kotlin.srcDir("../shared/src/main/kotlin")
         kotlin.srcDir(generatedVersionDir)
+        // Novidades de cada versão (novidades/NOVIDADES.md), mostradas depois de atualizar.
+        resources.srcDir("../novidades")
     }
     test { kotlin.srcDir("../shared/src/test/kotlin") }
 }
@@ -71,8 +73,9 @@ compose.desktop {
             copyright = "EducLib contributors — GPL-3.0-or-later"
             licenseFile.set(project.file("../LICENSE"))
             // java.logging e jdk.unsupported: usados pelo JNA (DPAPI) no runtime enxuto do instalador.
-            // jdk.crypto.ec: as chaves P-256 e o ECDH da sincronização com o celular. No JDK 17 eles ficam nesse
-            // módulo, e o jlink não o inclui sozinho porque o provedor é achado pelo nome do algoritmo.
+            // jdk.crypto.ec: as chaves P-256 e o ECDH da sincronização com o celular, e o Ed25519 que confere a
+            // assinatura das atualizações. No JDK 17 eles ficam nesse módulo, e o jlink não o inclui sozinho
+            // porque o provedor é achado pelo nome do algoritmo.
             modules("java.naming", "java.sql", "java.logging", "jdk.unsupported", "jdk.crypto.ec")
             linux {
                 packageName = "educlib"

@@ -74,6 +74,12 @@ class TeacherPanelTest {
         assertEquals("Ninguém está com livro agora", panel.classes[0].summary())
     }
 
+    @Test fun accentsDoNotSendANameToTheEnd() {
+        val erica = student(5, "Érica Nunes", "8º A"); val hugo = student(6, "Hugo Reis", "8º A")
+        val panel = buildTeacherPanel(teacher("8º A"), listOf(loan(1, "A", hugo, 2), loan(2, "B", erica, 2)), listOf(erica, hugo), now)
+        assertEquals(listOf("Érica Nunes", "Hugo Reis"), panel.classes.single().onTime.map { it.student })
+    }
+
     @Test fun pdf_hasTheClasses_withoutPhoneOrRegistration() {
         val bytes = teacherPanelPdf(rui, buildTeacherPanel(rui, loans, all, now).classes, now, utc)
         val text = Regex("/FlateDecode >>\nstream\n").findAll(String(bytes, Charsets.ISO_8859_1)).joinToString("") { m ->

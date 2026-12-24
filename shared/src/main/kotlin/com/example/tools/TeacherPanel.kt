@@ -23,8 +23,8 @@ data class PanelLoan(val loanId: Int, val student: String, val title: String, va
 /** [readers] são os alunos com livro agora, contados pelo cadastro: dois com o mesmo nome são dois. */
 class PanelClass(val name: String, val students: Int, val readers: Int, val loans: List<PanelLoan>) {
     /** O maior atraso primeiro. */
-    val late: List<PanelLoan> = loans.filter { it.daysLate > 0 }.sortedWith(compareByDescending<PanelLoan> { it.daysLate }.thenBy { it.student.lowercase() })
-    val onTime: List<PanelLoan> = loans.filter { it.daysLate == 0L }.sortedWith(compareBy({ it.student.lowercase() }, { it.due }))
+    val late: List<PanelLoan> = loans.filter { it.daysLate > 0 }.sortedWith(compareByDescending<PanelLoan> { it.daysLate }.thenBy { it.student.normalizeForSearch() })
+    val onTime: List<PanelLoan> = loans.filter { it.daysLate == 0L }.sortedWith(compareBy({ it.student.normalizeForSearch() }, { it.due }))
 }
 
 /** [unknown] são os pedaços do campo Turmas que não batem com a turma de nenhum aluno. */

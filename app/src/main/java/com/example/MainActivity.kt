@@ -26,6 +26,11 @@ import com.example.ui.LibraryViewModel
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : FragmentActivity() {
+  // Letra no tamanho escolhido em Ajustes > Tema, para o app inteiro (diálogos e menus inclusive).
+  override fun attachBaseContext(newBase: android.content.Context) {
+    super.attachBaseContext(com.example.ui.theme.Appearance.withTextSize(newBase))
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     

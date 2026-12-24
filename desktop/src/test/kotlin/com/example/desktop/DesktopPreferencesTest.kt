@@ -24,6 +24,12 @@ class DesktopPreferencesTest {
         assertFalse(again.updateCheck || again.dailyCopy)
     }
 
+    @Test fun textSizeStartsNormal_andSurvivesRestart() {
+        assertEquals(com.example.ui.theme.TextSize.NORMAL, DesktopPreferences(dir).textSize)
+        DesktopPreferences(dir).textSize = com.example.ui.theme.TextSize.ENORME
+        assertEquals(com.example.ui.theme.TextSize.ENORME, DesktopPreferences(dir).textSize)
+    }
+
     @Test fun damagedFile_doesNotStopTheApp() {
         Files.writeString(dir.resolve("preferencias.properties"), "aviso_atrasos=\\u12")
         assertFalse(DesktopPreferences(dir).overdueNotice)

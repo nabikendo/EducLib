@@ -37,7 +37,7 @@ moshiKotlinCodegen = "1.15.2"
 datastorePreferences = "1.1.7"
 robolectric = "4.16.1"
 roborazzi = "1.59.0"
-biometric = "1.2.0-alpha05"
+biometric = "1.4.0"
 appcompat = "1.7.0"
 journeyappsZxing = "4.3.0"
 arcore = "1.46.0"
@@ -89,7 +89,7 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
-androidx-biometric = { group = "androidx.biometric", name = "biometric-ktx", version.ref = "biometric" }
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 journeyapps-zxing = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "journeyappsZxing" }
 google-ar-core = { group = "com.google.ar", name = "core", version.ref = "arcore" }

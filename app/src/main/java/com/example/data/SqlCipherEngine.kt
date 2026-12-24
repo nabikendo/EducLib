@@ -36,7 +36,9 @@ object SqlCipherEngine : CipherEngine {
 
     override fun export(plain: File, target: File, passphrase: ByteArray, version: Int) {
         load()
-        val db = SQLiteDatabase.openDatabase(plain.path, ByteArray(0), null, SQLiteDatabase.OPEN_READWRITE, null, null)
+        check(plain.isFile) { "O banco em texto não existe." }
+        // O ATTACH herda as permissões da conexão: sem CREATE_IF_NECESSARY, o SQLite não cria o arquivo da cópia.
+        val db = SQLiteDatabase.openDatabase(plain.path, ByteArray(0), null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY, null, null)
         try {
             db.execSQL("ATTACH DATABASE ? AS cifrado KEY ?", arrayOf<Any?>(target.path, String(passphrase, Charsets.US_ASCII)))
             db.rawQuery("SELECT sqlcipher_export('cifrado')", emptyArray<String>()).use { it.moveToFirst() }

@@ -50,6 +50,7 @@ import com.example.notice.overdueGroupFor
 import com.example.notice.overdueGroups
 import com.example.notice.overdueNoticeText
 import com.example.notice.phoneProblem
+import com.example.notice.savesPhoneToCadastro
 import com.example.notice.whatsAppLink
 import com.example.notice.whatsAppNumber
 import com.example.ui.theme.*
@@ -619,7 +620,7 @@ fun OverdueWhatsAppDialog(
 
     val savePhoneIfChanged: () -> Unit = {
         val typed = phone.trim()
-        if (group.borrower != null && typed.isNotEmpty() && problem == null && typed != group.phone.trim()) onSavePhone(typed)
+        if (savesPhoneToCadastro(group, recipient) && typed.isNotEmpty() && problem == null && typed != group.phone.trim()) onSavePhone(typed)
     }
     val copyMessage: () -> Unit = {
         try {
@@ -685,7 +686,8 @@ fun OverdueWhatsAppDialog(
             isError = problem != null,
             supportingText = problem ?: when {
                 phone.isBlank() -> "Sem número, o WhatsApp abre para você escolher o contato."
-                group.borrower != null -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
+                savesPhoneToCadastro(group, recipient) -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
+                group.isStudent && recipient == NoticeRecipient.GUARDIAN -> "Este número não muda o cadastro do aluno."
                 else -> null
             }
         )

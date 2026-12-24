@@ -21,10 +21,12 @@ data class ReadyReservation(
     val reservation: ReservationEntity,
     override val borrower: BorrowerEntity?,
     /** Por que o leitor ainda não pode levar o livro (bloqueio por atraso), ou null. */
-    val blockReason: String? = null
+    val blockReason: String? = null,
+    /** O livro no acervo: a reserva guarda o título do dia em que foi feita, e ele pode ter sido corrigido. */
+    val book: BookEntity? = null
 ) : NoticeTarget {
     val id: Int get() = reservation.id
-    val title: String get() = reservation.bookTitle.trim()
+    val title: String get() = (book?.title ?: reservation.bookTitle).trim()
     val loanClass: String get() = reservation.borrowerClass
     override val name: String get() = (borrower?.name ?: reservation.borrowerName).trim()
     override val isStudent: Boolean get() = !isTeacherLoanClass(loanClass)
@@ -45,12 +47,13 @@ private fun served(books: List<BookEntity>, reservations: List<ReservationEntity
 fun readyReservations(
     books: List<BookEntity>, reservations: List<ReservationEntity>, borrowers: List<BorrowerEntity>, loans: List<LoanEntity>,
     now: Long, overdueBlockDays: Int
-): List<ReadyReservation> = served(books, reservations)
-    .sortedBy { it.bookTitle.lowercase() }
-    .map { r ->
+): List<ReadyReservation> {
+    val byId = books.associateBy { it.id }
+    return served(books, reservations).map { r ->
         val reader = r.borrowerIn(borrowers)
-        ReadyReservation(r, reader, reader?.let { readerBlockReason(it, loans, now, overdueBlockDays) })
-    }
+        ReadyReservation(r, reader, reader?.let { readerBlockReason(it, loans, now, overdueBlockDays) }, byId[r.bookId])
+    }.sortedBy { it.title.lowercase() }
+}
 
 /** As reservas que ganharam exemplar entre [before] e [after]. */
 fun reachedReservations(before: List<BookEntity>, after: List<BookEntity>, reservations: List<ReservationEntity>): List<ReservationEntity> {
@@ -62,7 +65,8 @@ fun reachedReservations(before: List<BookEntity>, after: List<BookEntity>, reser
 fun titlesToSetAside(loanIds: List<Int>, loans: List<LoanEntity>, books: List<BookEntity>, reservations: List<ReservationEntity>): List<String> {
     val back = loans.filter { it.id in loanIds && it.returnDate == null }.groupBy { it.bookId }.mapValues { (_, l) -> l.sumOf { it.quantity } }
     val after = books.map { b -> back[b.id]?.let { b.afterReturn(it) } ?: b }
-    return reachedReservations(books, after, reservations).map { it.bookTitle.trim() }.distinct()
+    val byId = books.associateBy { it.id }
+    return reachedReservations(books, after, reservations).map { (byId[it.bookId]?.title ?: it.bookTitle).trim() }.distinct()
 }
 
 /** Texto do aviso, sem emojis e sem prazo: o app não cancela a reserva de quem demora. */

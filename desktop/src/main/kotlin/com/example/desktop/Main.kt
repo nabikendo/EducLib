@@ -116,6 +116,12 @@ import com.example.popup.ShelfSearchResults
 import com.example.popup.findOnShelves
 import com.example.tools.InventoryView
 import com.example.tools.ReportsView
+import com.example.tools.StudentImportForm
+import com.example.tools.confirmLabel
+import com.example.tools.rememberStudentImportState
+import com.example.data.SheetData
+import com.example.data.SpreadsheetException
+import com.example.data.SpreadsheetReader
 import com.example.ui.DeckCard
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Checklist
@@ -653,11 +659,13 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
     var editing by remember { mutableStateOf<BorrowerEntity?>(null) }
     var card by remember { mutableStateOf<BorrowerEntity?>(null) }
     var printingAll by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf<List<SheetData>?>(null) }
     val now = System.currentTimeMillis()
     val filtered = data.borrowers.filter { query.isBlank() || isFuzzyMatch(query, it.name) || isFuzzyMatch(query, it.classRoom) }.sortedBy { it.name.lowercase() }
     Column {
         ScreenHeader("Leitores", "${data.borrowers.size} cadastrados") {
             if (filtered.isNotEmpty()) OutlinedButton(onClick = { printingAll = true }, modifier = Modifier.padding(end = 8.dp)) { Text("Imprimir carteirinhas") }
+            OutlinedButton(onClick = { act(null) { chooseSpreadsheet()?.let { importing = readSpreadsheet(it) } } }, modifier = Modifier.padding(end = 8.dp)) { Text("Importar planilha") }
             Button(onClick = { editing = BorrowerEntity(name = "", type = "Aluno", identifier = "") }) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("Novo leitor") }
         }
         SearchField(query, { query = it }, "Buscar por nome ou turma")
@@ -690,6 +698,52 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
     card?.let { TicketDialog(it) { card = null } }
     if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList()) { printingAll = false }
     editing?.let { b -> ReaderEditor(b, store, act) { editing = null } }
+    importing?.let { sheets -> StudentImportDialog(sheets, data.borrowers, store, undoable) { importing = null } }
+}
+
+/** Conferência da planilha antes de cadastrar. Gravar pode ser desfeito pelo aviso. */
+@Composable
+private fun StudentImportDialog(sheets: List<SheetData>, borrowers: List<BorrowerEntity>, store: LibraryStore, undoable: Undoable, onClose: () -> Unit) {
+    val state = rememberStudentImportState(sheets, borrowers)
+    val plan = state.plan
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Importar alunos") },
+        text = {
+            Column(Modifier.widthIn(min = 480.dp, max = 640.dp).heightIn(max = 620.dp).verticalScroll(rememberScrollState())) {
+                StudentImportForm(state)
+            }
+        },
+        confirmButton = {
+            val label = plan.confirmLabel()
+            Button(enabled = label != null, onClick = {
+                val toAdd = plan.toBorrowers()
+                undoable(if (toAdd.size == 1) "1 aluno cadastrado." else "${toAdd.size} alunos cadastrados.") { store.importBorrowers(toAdd) }
+                onClose()
+            }) { Text(label ?: "Ninguém novo para cadastrar") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } }
+    )
+}
+
+private fun chooseSpreadsheet(): File? {
+    val dialog = FileDialog(null as java.awt.Frame?, "Escolher planilha de alunos (.xlsx ou .csv)", FileDialog.LOAD)
+    dialog.setFilenameFilter { _, name -> listOf(".xlsx", ".csv", ".txt", ".xls").any { name.endsWith(it, ignoreCase = true) } }
+    dialog.isVisible = true
+    val name = dialog.file ?: return null
+    return File(dialog.directory, name)
+}
+
+/** Lê a planilha; um problema no arquivo vira um aviso claro, não um erro técnico. */
+private fun readSpreadsheet(file: File): List<SheetData> {
+    if (file.length() > SpreadsheetReader.MAX_FILE_BYTES) throw StoreException("O arquivo passa de 20 MB. Divida a planilha por turma e importe uma de cada vez.")
+    val sheets = try {
+        SpreadsheetReader.read(file.name, file.readBytes())
+    } catch (e: SpreadsheetException) {
+        throw StoreException(e.message ?: "Não consegui ler a planilha.")
+    }
+    if (sheets.all { s -> s.rows.all { it.isBlank } }) throw StoreException("A planilha está vazia.")
+    return sheets
 }
 
 @Composable

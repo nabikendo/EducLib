@@ -138,9 +138,11 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **17.1.1** (`versionCode` 36). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **17.2.0** (`versionCode` 37), com o computador **1.7.0**. Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
+
+Na primeira abertura depois de atualizar, o app mostra uma vez as novidades da versão instalada (e das que a pessoa pulou, até três). O texto vem de [`novidades/NOVIDADES.md`](novidades/NOVIDADES.md), que entra no APK e no programa do computador, e o workflow de release usa o mesmo trecho como texto da release no GitHub. Em *Ajustes › Novidades desta versão* (no computador, *Ajustes › Atualização › Ver novidades*) dá para ver de novo. Quem acabou de instalar não vê a tela.
 
 ### Assinatura de releases
 
@@ -156,7 +158,7 @@ Nunca grave esses valores no código, em issues ou em arquivos versionados.
 
 ### Publicar uma nova versão
 
-1. Incremente `versionCode` e atualize `versionName` em `app/build.gradle.kts`.
+1. Incremente `versionCode` e atualize `versionName` em `app/build.gradle.kts`, e escreva as novidades da versão em [`novidades/NOVIDADES.md`](novidades/NOVIDADES.md) (trecho `## X.Y.Z`; o que mudou no computador vai em `### Computador X.Y.Z`). Os testes falham se a versão do app não tiver o seu trecho.
 2. Mescle as alterações verificadas na `main`. **Mesclar uma mudança de `versionName` na `main` publica a versão:** o workflow `Release Android APK` cria sozinho a tag `vX.Y.Z` e a release, se ainda não existirem. Para publicar de novo uma versão que já existe, ou se o workflow não rodar, também dá para enviar a tag manualmente (exemplo: `v16.6.1`) ou usar *Run workflow* em Actions a partir da `main`.
 3. O workflow exige que o commit esteja em `main`, executa os testes, compila e assina o APK e compara package, `versionName`, `versionCode` crescente e SHA-256 do certificado com a última release publicada antes de criar a release e anexar o artefato. A tag precisa corresponder a `versionName`; o workflow falha se os segredos de assinatura não estiverem configurados ou se qualquer verificação falhar.
 

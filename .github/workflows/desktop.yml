@@ -3,10 +3,10 @@ name: Desktop (Windows e Linux)
 on:
   pull_request:
     branches: [ "main" ]
-    paths: [ "desktop/**", "shared/**", "gradle/wrapper/**", "gradlew", "gradlew.bat", ".github/workflows/desktop.yml" ]
+    paths: [ "desktop/**", "shared/**", "novidades/**", "gradle/wrapper/**", "gradlew", "gradlew.bat", ".github/workflows/desktop.yml" ]
   push:
     branches: [ "main" ]
-    paths: [ "desktop/**", "shared/**", "gradle/wrapper/**", "gradlew", "gradlew.bat", ".github/workflows/desktop.yml" ]
+    paths: [ "desktop/**", "shared/**", "novidades/**", "gradle/wrapper/**", "gradlew", "gradlew.bat", ".github/workflows/desktop.yml" ]
   workflow_dispatch:
 
 permissions:

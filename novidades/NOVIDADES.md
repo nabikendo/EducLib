@@ -38,8 +38,8 @@ Em Ajustes › Sincronizar com o computador, as capas e as fotos dos leitores ag
 
 - O que foi mudado, emprestado ou reservado no outro aparelho não é apagado: fica nos dois.
 - Se forem mais de 20 registros de uma vez, como na virada de ano, o app pergunta antes de apagar.
-- A primeira sincronização só junta os dados, sem apagar nada.
-- Os dois lados precisam da versão nova. No computador é a 1.9.0, que sai depois desta. Com um aparelho na versão anterior, os dados se juntam, mas o que foi apagado volta e as fotos não vão.
+- A primeira sincronização só junta os dados, sem apagar nada. Antes dela, salve uma cópia de segurança em cada aparelho.
+- Atualize todos os aparelhos. No computador é a versão 1.9.0, que sai depois desta. Um aparelho na versão anterior ainda troca os dados, mas traz de volta o que foi apagado e não leva as fotos.
 
 ### Computador 1.9.0
 
@@ -50,7 +50,7 @@ Em Ajustes › Sincronizar com o celular, abra a janela e confirme o código de 
 
 - O que foi apagado em um aparelho sai do outro, a menos que tenha sido mudado, emprestado ou reservado nele. Aí fica nos dois.
 - Se forem mais de 20 registros de uma vez, o programa pergunta antes de apagar.
-- A primeira sincronização só junta os dados, sem apagar nada.
+- A primeira sincronização só junta os dados, sem apagar nada. Antes dela, salve uma cópia protegida em cada aparelho.
 
 **Virada de ano com histórico em PDF**
 Em Ajustes, a Virada de ano junta num PDF só o histórico de leitura de todos os que saem da escola, e só é liberada depois de salvar o arquivo ou de marcar “Virar sem guardar o histórico”. A 13.01 vira 23.01, a 23.01 vira 33.01 e a 33.01 sai da escola.

@@ -46,6 +46,7 @@ class InventoryViewTest {
     private val prompts = mutableListOf<String>()
     private val files = mutableListOf<String>()
 
+    private fun heap() { System.gc(); val r = Runtime.getRuntime(); println("HEAP usado=${(r.totalMemory() - r.freeMemory()) / 1_000_000}MB max=${r.maxMemory() / 1_000_000}MB prompts=${prompts.size} em ${Throwable().stackTrace[2]}") }
     private fun show() = rule.setContent {
         MyApplicationTheme {
             InventoryView(
@@ -59,11 +60,11 @@ class InventoryViewTest {
             )
         }
     }
-    private fun tap(tag: String) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitForIdle() }
-    private fun camera(code: String) { nextCode = code; rule.onNodeWithText("CAM").performScrollTo().performClick(); rule.waitForIdle() }
+    private fun tap(tag: String) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitForIdle(); heap() }
+    private fun camera(code: String) { nextCode = code; rule.onNodeWithText("CAM").performScrollTo().performClick(); rule.waitForIdle(); heap() }
 
     @Test fun camera_asksHowMany_thenFinishes_exportsAndResumes() {
-        show()
+        heap(); show()
         tap("comecar_inventario")
         camera("9788535914061")
         assertEquals("a câmera reabre com o aviso do livro lido", listOf("“Dom Casmurro” conferido."), prompts)
@@ -93,7 +94,7 @@ class InventoryViewTest {
 
     @Test fun savedInventory_continues_andTheLastReadingCanBeUndone() {
         state = InventoryState(startedAt = 1_796_000_000_000, counts = mapOf("u1" to com.example.tools.BookCount(1, 1)))
-        show()
+        heap(); show()
         rule.onNodeWithText("1 de 3 livros conferidos").assertExists()
         rule.onNodeWithTag("codigo_inventario").performTextInput("9788535902778")
         rule.onNodeWithTag("codigo_inventario").performImeAction()

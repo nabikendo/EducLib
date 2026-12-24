@@ -68,7 +68,10 @@ jobs:
       # Roda todas as classes de teste de app/src/test e shared/src/test. Antes havia uma lista fixa
       # (--tests ...), e classes novas ficavam de fora sem ninguém perceber.
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          ./gradlew testDebugUnitTest --tests '*InventoryViewTest*' || true
+          ./gradlew testDebugUnitTest --rerun || true
+          exit 1
 
       # O Room grava o esquema do banco em app/schemas ao compilar. Se o esquema mudou e o arquivo não foi
       # para o commit, o CI falha e mostra o arquivo gerado (também anexado ao run como room-schemas).

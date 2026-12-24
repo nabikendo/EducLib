@@ -427,10 +427,10 @@ private fun saveCsv(name: String, content: String, act: Act) {
 }
 
 /** A pessoa escolhe a pasta e o nome; o PDF não é gravado em nenhum outro lugar. */
-private fun savePdf(name: String, content: ByteArray, act: Act) {
+private fun savePdf(name: String, content: ByteArray, act: Act, onSaved: () -> Unit = {}) {
     val chosen = chooseFile(save = true, suggested = name) ?: return
     val file = if (chosen.name.endsWith(".pdf", ignoreCase = true)) chosen else File(chosen.parentFile, chosen.name + ".pdf")
-    act("Relatório salvo em ${file.name}.") { Files.write(file.toPath(), content) }
+    act("Relatório salvo em ${file.name}.") { Files.write(file.toPath(), content); onSaved() }
 }
 
 @Composable
@@ -1176,7 +1176,8 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Virada de ano", fontWeight = FontWeight.Bold)
-                com.example.tools.SchoolYearView(store.data.collectAsState().value.borrowers, store.data.collectAsState().value.loans, onApply = { moves ->
+                val library by store.data.collectAsState()
+                com.example.tools.SchoolYearView(library.borrowers, library.loans, library.books, onSavePdf = { name, pdf, onSaved -> savePdf(name, pdf, act, onSaved) }, onApply = { moves ->
                     act("Ano virado.") { store.turnYear(moves) }
                 })
             }

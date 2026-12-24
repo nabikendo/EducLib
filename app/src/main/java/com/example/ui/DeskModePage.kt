@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,7 +41,7 @@ import com.example.ui.theme.LibraryForestDeep
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryPaper
-import com.example.ui.theme.LibrarySage
+import com.example.ui.theme.LibrarySurface
 
 /** Explica o modo balcão e abre. Sem PIN no aparelho não há como proteger a saída, e a janela diz isso. */
 @Composable
@@ -121,9 +120,10 @@ internal fun DeskModePage(viewModel: LibraryViewModel) {
         modifier = Modifier.background(LibraryPaper).safeDrawingPadding(),
         camera = { onCode ->
             val scan = rememberSequentialScan(onCode)
-            FilledTonalButton(
+            // Mesa vazia: ler é o que vem agora, então o botão leva a cor. Depois ele cede a vez ao de confirmar.
+            Button(
                 onClick = scan, enabled = !state.saving, shape = EducShapes.control,
-                colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
+                colors = if (state.isEmpty) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = LibrarySurface, contentColor = LibraryForestDeep),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("camera_balcao")
             ) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(22.dp))

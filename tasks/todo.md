@@ -50,8 +50,11 @@
 - [x] Computador: janela em Ajustes que escuta enquanto aberta e responde à procura por UDP; estado em `sincronizacao.dat`, cifrado com a chave do computador.
 - [x] Android: página em Ajustes; estado no banco cifrado (`configs`, chave `sync_state`); permissão `ACCESS_LOCAL_NETWORK` pedida no Android 17+.
 - [ ] Testar num aparelho e num computador de verdade, no Wi-Fi da escola.
-- [ ] Exclusões não viajam: um cadastro apagado em só um lado volta. Para resolver, guardar exclusões (precisa de tabela nova e migração do banco).
-- [ ] Fotos não viajam na sincronização.
+- [x] Exclusões viajam. Cada par de aparelhos guarda a "base" (`SyncBase`: `uid` e data de cada registro no fim da última sincronização); o que está na base e sumiu foi apagado. Regras de quando o registro fica mesmo assim em `SyncDeletions`. Sem migração do banco: no Android a base fica em `configs` (chaves `sync_base:<aparelho>:<parte>`), no computador dentro do próprio `biblioteca.json` (campo `sincronizacao`), sempre na mesma gravação dos dados. Trocar tudo por uma cópia apaga as bases.
+- [x] Fotos viajam (`SyncPhotos`), comparadas pelo hash e pela última sincronização. No computador, tirar uma capa passa por `LibraryStore.setCover`, que registra que foi uma pessoa que tirou.
+- [x] Compatível com a 17.3.0: o que é novo vai no campo `sync` do JSON, que ela ignora. `Session1730` nos testes é a sessão dela, congelada.
+- [ ] Um celular que continua na 17.3.0 ainda traz de volta o que foi apagado nos outros aparelhos; só para quando ele atualiza.
+- [ ] O inventário continua só no aparelho, por decisão do PR dele.
 
 ## Cadastro pelo código de barras
 

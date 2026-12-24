@@ -641,7 +641,7 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
                             totalQuantity = newTotal, availableQuantity = available, posicaoEstanteId = positionId, pageCount = pages
                         )
                     )
-                    cover?.let { store.covers.save(id, it) } ?: store.covers.remove(id)
+                    store.setCover(id, cover)
                     onClose()
                 }
             }) { Text("Salvar") }

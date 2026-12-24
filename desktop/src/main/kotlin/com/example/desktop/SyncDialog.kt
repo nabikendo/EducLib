@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sync.SyncNetwork
 import com.example.sync.SyncPeer
+import com.example.sync.SyncPrompt
 import com.example.sync.SyncServer
 import com.example.sync.SyncSession
 import com.example.sync.summary
@@ -44,7 +45,8 @@ internal fun computerName(): String {
     return if (host.isNullOrBlank()) "Computador da biblioteca" else "Computador $host"
 }
 
-private class PairingQuestion(val phone: String, val code: String, val answer: CompletableFuture<Boolean>)
+/** Uma pergunta que a sincronização espera a pessoa responder: conferir o [code] ou, sem ele, apagar aqui [what]. */
+private class SyncQuestion(val phone: String, val code: String? = null, val what: String = "", val answer: CompletableFuture<Boolean> = CompletableFuture())
 
 private val whenFormat = SimpleDateFormat("dd/MM/yyyy HH:mm")
 
@@ -57,7 +59,8 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
     val name = remember { computerName() }
     val pairingOpen = remember { AtomicBoolean(false) }
     var pairing by remember { mutableStateOf(false) }
-    var question by remember { mutableStateOf<PairingQuestion?>(null) }
+    var question by remember { mutableStateOf<SyncQuestion?>(null) }
+    var photosDone by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var peers by remember { mutableStateOf(runCatching { store.syncState.load().peers }.getOrDefault(emptyList())) }
@@ -67,26 +70,31 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
     DisposableEffect(Unit) {
         val started = runCatching {
             SyncServer(
-                SyncSession(store.syncState, name, store.syncLibrary), name,
+                SyncSession(store.syncState, name, store.syncLibrary, onPhoto = { done, total -> photosDone = done to total }), name,
                 allowPairing = { pairingOpen.get() },
-                prompt = { phone, code ->
-                    val ask = PairingQuestion(phone, code, CompletableFuture())
-                    question = ask
-                    try {
-                        ask.answer.get(SyncNetwork.READ_TIMEOUT - 30_000L, TimeUnit.MILLISECONDS)
-                    } catch (_: Exception) {
-                        false
-                    } finally {
-                        question = null
+                prompt = object : SyncPrompt {
+                    override fun confirmPairing(peerName: String, code: String) = ask(SyncQuestion(peerName, code = code))
+                    override fun confirmRemoval(peerName: String, what: String) = ask(SyncQuestion(peerName, what = what))
+
+                    private fun ask(q: SyncQuestion): Boolean {
+                        question = q
+                        return try {
+                            q.answer.get(SyncNetwork.READ_TIMEOUT - 30_000L, TimeUnit.MILLISECONDS)
+                        } catch (_: Exception) {
+                            false
+                        } finally {
+                            question = null
+                        }
                     }
                 },
                 onResult = { result ->
                     problem = null
+                    photosDone = null
                     status = SimpleDateFormat("HH:mm").format(Date()) + " · " + result.summary("no celular")
                     if (result.newlyPaired) { pairingOpen.set(false); pairing = false }
                     peers = runCatching { store.syncState.load().peers }.getOrDefault(peers)
                 },
-                onError = { message -> problem = message }
+                onError = { message -> problem = message; photosDone = null }
             )
         }
         started.onSuccess { server = it }.onFailure { serverProblem = "Não deu para abrir a sincronização: ${it.message}" }
@@ -122,17 +130,27 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
                 question?.let { q ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("“${q.phone}” quer parear com este computador", fontWeight = FontWeight.Bold, modifier = Modifier.padding12())
-                            Text("O código no celular é este?", modifier = Modifier.padding12())
-                            Text(q.code, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding12())
+                            if (q.code != null) {
+                                Text("“${q.phone}” quer parear com este computador", fontWeight = FontWeight.Bold, modifier = Modifier.padding12())
+                                Text("O código no celular é este?", modifier = Modifier.padding12())
+                                Text(q.code, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding12())
+                            } else {
+                                Text("Apagar aqui também?", fontWeight = FontWeight.Bold, modifier = Modifier.padding12())
+                                Text(
+                                    "Em “${q.phone}” foram apagados ${q.what} desde a última sincronização. Se foi de propósito, como na virada de ano, " +
+                                        "apague aqui também. Se você não reconhece, mantenha: eles voltam para o celular.",
+                                    modifier = Modifier.padding12()
+                                )
+                            }
                             Row(Modifier.padding12(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { q.answer.complete(true) }) { Text("É o mesmo código") }
-                                OutlinedButton(onClick = { q.answer.complete(false) }) { Text("É diferente") }
+                                Button(onClick = { q.answer.complete(true) }) { Text(if (q.code != null) "É o mesmo código" else "Apagar aqui") }
+                                OutlinedButton(onClick = { q.answer.complete(false) }) { Text(if (q.code != null) "É diferente" else "Manter tudo") }
                             }
                         }
                     }
                 }
 
+                photosDone?.let { (done, total) -> Text("Passando as fotos: $done de $total. Deixe esta janela aberta.") }
                 status?.let { Text(it) }
                 problem?.let { Text(it, color = com.example.ui.theme.StatusOverdueRedText) }
 
@@ -147,8 +165,8 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
                     OutlinedButton(enabled = server != null, onClick = { pairingOpen.set(true); pairing = true }) { Text("Parear um celular novo") }
                 }
                 Text(
-                    "A sincronização junta os dados como a importação de uma cópia: nada é apagado. Por isso, um cadastro apagado " +
-                        "em só um dos aparelhos volta na próxima sincronização. Para apagar de vez, apague nos dois.",
+                    "Os dois aparelhos ficam com os mesmos dados e fotos. O que foi apagado em um sai do outro na próxima sincronização, " +
+                        "a menos que tenha sido mudado, emprestado ou reservado nele: aí fica nos dois. A primeira sincronização só junta, sem apagar nada.",
                     fontSize = 12.sp, color = LibraryMuted
                 )
             }

@@ -14,9 +14,16 @@ import com.example.data.linkReservations
 import com.example.data.BackupFormat
 import com.example.data.BackupMerge
 import com.example.data.MergeReport
+import com.example.sync.LocalPhoto
+import com.example.sync.SyncBase
+import com.example.sync.SyncKey
+import com.example.sync.SyncKind
 import com.example.sync.SyncLibrary
 import com.example.sync.SyncState
 import com.example.sync.SyncStateStore
+import com.example.sync.SyncView
+import com.example.sync.SyncWrite
+import com.example.sync.photoHash
 import com.example.data.stampedSince
 import com.example.data.withIdentity
 import com.example.data.BackupPayload
@@ -100,6 +107,8 @@ class LibraryStore(
     val readerPhotos = PhotoFolder(dataFile.resolveSibling("leitores"))
     private val settingsFile: Path = dataFile.resolveSibling("configuracoes.properties")
     private val sealed = SealedFiles.unlock(dataFile, keys)
+    /** Lida e gravada junto com os dados, no mesmo arquivo: veja [SyncMemory]. */
+    private var syncMemory = SyncMemory()
     private val _data = MutableStateFlow(load())
     val data: StateFlow<LibraryData> = _data.asStateFlow()
 
@@ -139,6 +148,7 @@ class LibraryStore(
         val payload = BackupFormat.fromJson(json)
             ?: throw StoreException("O arquivo de dados ${dataFile.fileName} está corrompido. A cópia anterior está em ${dataFile.fileName}.bak.")
         BackupFormat.validate(payload)?.let { throw StoreException("Dados inválidos em ${dataFile.fileName}: $it") }
+        syncMemory = SyncMemory.readFrom(json)
         return LibraryData.from(payload).sanitized()
     }
 
@@ -212,10 +222,12 @@ class LibraryStore(
     }
 
     @Synchronized
-    private fun replaceWith(change: (LibraryData) -> LibraryData) {
+    private fun replaceWith(memory: (LibraryData, LibraryData) -> SyncMemory = { _, _ -> syncMemory }, change: (LibraryData) -> LibraryData) {
         val next = change(_data.value)
-        save(next)
+        val nextMemory = memory(_data.value, next)
+        save(next, nextMemory)
         _data.value = next
+        syncMemory = nextMemory
         // Desfazer a devolução, emprestar ou cancelar a reserva tira o aviso que esperava.
         if (_reached.value.isNotEmpty()) {
             val ready = reachedReservations(emptyList(), next.books, next.reservations).map { it.id }.toSet()
@@ -223,9 +235,9 @@ class LibraryStore(
         }
     }
 
-    private fun save(data: LibraryData) {
+    private fun save(data: LibraryData, memory: SyncMemory = syncMemory) {
         Files.createDirectories(dataFile.toAbsolutePath().parent)
-        val json = BackupFormat.toJson(data.toSnapshot(), createdAt = clock())
+        val json = memory.attachTo(BackupFormat.toJson(data.toSnapshot(), createdAt = clock()))
         val tmp = dataFile.resolveSibling(dataFile.fileName.toString() + ".tmp")
         Files.write(tmp, sealed.seal(json))
         if (Files.exists(dataFile)) Files.copy(dataFile, dataFile.resolveSibling(dataFile.fileName.toString() + ".bak"), StandardCopyOption.REPLACE_EXISTING)
@@ -530,7 +542,8 @@ class LibraryStore(
     fun importBackup(payload: BackupPayload) {
         BackupFormat.validate(payload)?.let { throw StoreException(it) }
         val version = payload.formatVersion ?: 1
-        replaceWith { cur ->
+        // O que não está na cópia não foi apagado por ninguém: sem as bases, a próxima sincronização só soma.
+        replaceWith(memory = { _, _ -> SyncMemory() }) { cur ->
             val next = if (version >= BackupFormat.CURRENT_FORMAT_VERSION) LibraryData.from(payload)
             else cur.copy(books = payload.books.orEmpty(), loans = payload.loans.orEmpty())
             LibraryData.from(next.sanitized().toSnapshot().withIdentity())
@@ -553,7 +566,7 @@ class LibraryStore(
     fun mergeBackup(copy: OpenedCopy, preferIncoming: Boolean): MergeReport {
         val before = _data.value
         val merged = BackupMerge.merge(before.toSnapshot(), copy.payload.withoutPhotos(), preferIncoming, clock())
-        replaceWith { LibraryData.from(merged.snapshot).sanitized() }
+        replaceWith(memory = { old, new -> syncMemory.renamed(old.toSnapshot(), new.toSnapshot()) }) { LibraryData.from(merged.snapshot).sanitized() }
         fun PhotoFolder.take(photos: Map<Int, ByteArray>, ids: Map<Int, Int>, won: Set<Int>, known: Set<Int>) {
             // Um número novo pode ter ficado com a foto de um cadastro excluído.
             ids.values.filter { it !in known }.forEach(::remove)
@@ -583,14 +596,78 @@ class LibraryStore(
             } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                 Files.move(tmp, syncFile, StandardCopyOption.REPLACE_EXISTING)
             }
-            Unit
+            forgetBasesExcept(state.peers.map { it.fingerprint }.toSet())
         }
     }
 
-    /** Os dados vistos pela sincronização: os mesmos do .json exportado e da junção de cópias. */
+    /** Esquece o que se sabia de aparelhos que não estão mais pareados. */
+    @Synchronized
+    private fun forgetBasesExcept(peers: Set<String>) {
+        if (syncMemory.bases.keys.any { it !in peers }) replaceWith(memory = { _, _ -> syncMemory.onlyFor(peers) }) { it }
+    }
+
+    /** Guarda ou tira (null) a capa. Tirar fica registrado, para a sincronização não trazer a capa de volta. */
+    @Synchronized
+    fun setCover(bookId: Int, bytes: ByteArray?) {
+        val key = _data.value.books.firstOrNull { it.id == bookId }?.let { SyncKey(SyncKind.BOOK, it.uid) } ?: return
+        if (covers.find(bookId)?.let(Files::readAllBytes).contentEquals(bytes)) return
+        setPhoto(key, bookId, bytes)
+        // Trocar a capa é editar o livro, como no celular: uma exclusão feita lá sem ver a capa nova não o apaga.
+        replaceWith { d -> d.copy(books = d.books.map { if (it.id == bookId) it.copy(updatedAt = clock()) else it }) }
+    }
+
+    @Synchronized
+    private fun setPhoto(key: SyncKey, id: Int, bytes: ByteArray?) {
+        val folder = folderOf(key)
+        val had = folder.find(id) != null
+        // O registro de que a foto foi tirada vem antes de apagar o arquivo: se algo falhar no meio, a foto continua aqui.
+        if (bytes == null && had) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, true) }) { it }
+        if (bytes != null) folder.save(id, bytes) else folder.remove(id)
+        if (bytes != null && key in syncMemory.removedPhotos) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, false) }) { it }
+    }
+
+    private fun folderOf(key: SyncKey) = if (key.kind == SyncKind.BOOK) covers else readerPhotos
+
+    private fun photoOwners(data: LibraryData): Map<SyncKey, Int> =
+        data.books.associate { SyncKey(SyncKind.BOOK, it.uid) to it.id } + data.borrowers.associate { SyncKey(SyncKind.READER, it.uid) to it.id }
+
+    /** Os dados vistos pela sincronização. Tudo sincronizado com o resto do store: a tela pode editar ao mesmo tempo. */
     val syncLibrary: SyncLibrary = object : SyncLibrary {
-        override fun exportJson(): String = this@LibraryStore.exportJson()
-        override fun merge(payload: BackupPayload, preferIncoming: Boolean): MergeReport = mergeBackup(payload, preferIncoming)
+        override fun read(peer: String): SyncView = synchronized(this@LibraryStore) { SyncView(_data.value.toSnapshot(), syncMemory.base(peer)) }
+
+        override fun <T> update(peer: String, change: (SyncView) -> SyncWrite<T>): T = synchronized(this@LibraryStore) {
+            val before = _data.value
+            val write = change(read(peer))
+            val after = if (write.data == before.toSnapshot()) before else LibraryData.from(write.data).sanitized()
+            val memory = syncMemory.renamed(before.toSnapshot(), after.toSnapshot()).let { m -> write.base?.let { m.with(peer, it) } ?: m }
+            replaceWith(memory = { _, _ -> memory }) { after }
+            // A foto de quem saiu sai junto; e um número novo pode ter ficado com a foto de um cadastro excluído.
+            fun PhotoFolder.clean(old: List<Int>, new: List<Int>) = ((old - new.toSet()) + (new - old.toSet())).forEach(::remove)
+            covers.clean(before.books.map { it.id }, after.books.map { it.id })
+            readerPhotos.clean(before.borrowers.map { it.id }, after.borrowers.map { it.id })
+            write.result
+        }
+
+        override fun photos(): Map<SyncKey, LocalPhoto> {
+            val (owners, removed) = synchronized(this@LibraryStore) { photoOwners(_data.value) to syncMemory.removedPhotos }
+            return owners.mapNotNull { (key, id) ->
+                val file = folderOf(key).find(id)
+                when {
+                    file != null -> key to LocalPhoto(photoHash(Files.readAllBytes(file)))
+                    key in removed -> key to LocalPhoto(null, removed = true)
+                    else -> null
+                }
+            }.toMap()
+        }
+
+        override fun readPhoto(key: SyncKey): ByteArray? = photoOwners(_data.value)[key]?.let { folderOf(key).find(it) }?.let(Files::readAllBytes)
+
+        override fun replacePhoto(key: SyncKey, expected: String?, bytes: ByteArray?): Boolean = synchronized(this@LibraryStore) {
+            val id = photoOwners(_data.value)[key] ?: return false
+            if (folderOf(key).find(id)?.let { photoHash(Files.readAllBytes(it)) } != expected) return false
+            setPhoto(key, id, bytes)
+            true
+        }
     }
 
     private fun BackupPayload.withoutPhotos() = copy(books = books?.map { it.copy(photoPath = null) })

@@ -64,13 +64,23 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      // Os testes de migração leem os esquemas exportados; mudar um deles roda os testes de novo.
+      all { it.inputs.dir("schemas") }
+    }
+  }
   // Código sem dependência de Android, compartilhado com o app de desktop (pasta desktop/).
   sourceSets {
     getByName("main") { kotlin.srcDir("../shared/src/main/kotlin") }
     getByName("test") { kotlin.srcDir("../shared/src/test/kotlin") }
   }
 }
+
+// O Room grava o esquema de cada versão do banco em app/schemas. Esses arquivos vão para o git: os testes de
+// migração criam bancos das versões antigas a partir deles, e o CI falha se o esquema mudar sem o arquivo novo.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

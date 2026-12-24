@@ -38,9 +38,19 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // R8: encolhe e ofusca o código e tira recursos sem uso. As regras do app estão em proguard-rules.pro.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+    }
+    // Igual ao release (mesmo R8 e mesmas regras), mas com outro applicationId e a chave de teste: instala ao
+    // lado do app oficial, sem tocar nos dados dele. Serve só para testar o R8 num aparelho; nunca publicar.
+    create("r8Test") {
+      initWith(getByName("release"))
+      applicationIdSuffix = ".r8teste"
+      versionNameSuffix = "-r8teste"
+      signingConfig = signingConfigs.getByName("debugConfig")
     }
     debug {
       if (file("${rootDir}/debug.keystore").exists()) { signingConfig = signingConfigs.getByName("debugConfig") }

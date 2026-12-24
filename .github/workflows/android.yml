@@ -72,3 +72,38 @@ jobs:
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      # APK com o R8 ligado, igual ao release, mas com outro applicationId (.r8teste) e a chave de teste
+      # gerada acima: instala ao lado do app oficial para testar no aparelho. Não é publicado.
+      - name: Build R8 test APK
+        run: ./gradlew assembleR8Test --stacktrace
+
+      # O backup JSON depende dos nomes das classes e campos abaixo (Moshi por reflexão). Se uma regra do
+      # proguard-rules.pro deixar de valer, o R8 os renomeia e o CI falha aqui, antes de chegar a um release.
+      - name: Check R8 kept backup JSON names
+        run: |
+          MAPPING=app/build/outputs/mapping/r8Test/mapping.txt
+          test -s "$MAPPING"
+          for c in BackupPayload BookEntity LoanEntity BorrowerEntity ReservationEntity ShelfEntity ShelfPositionEntity WeeklySuggestionEntity; do
+            if ! grep -qx "com.example.data.$c -> com.example.data.$c:" "$MAPPING"; then
+              echo "R8 renomeou ou removeu com.example.data.$c; o backup JSON quebraria." >&2
+              exit 1
+            fi
+          done
+          # Nenhum campo dessas classes pode ter sido renomeado (linhas "tipo nome -> outroNome").
+          RENAMED="$(awk '/^com\.example\.data\.(BackupPayload|[A-Za-z]+Entity) -> /{inside=1; next} /^[^ #]/{inside=0} inside && /^    [^ (]+ [A-Za-z_$][A-Za-z0-9_$]* -> /{split($0,a," -> "); n=split(a[1],b," "); if (b[n] != a[2]) print}' "$MAPPING")"
+          if [ -n "$RENAMED" ]; then
+            echo "Campos renomeados pelo R8 em classes do backup:" >&2
+            echo "$RENAMED" >&2
+            exit 1
+          fi
+          ls -la app/build/outputs/apk/r8Test/
+
+      - name: Upload R8 test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EducLib-r8-teste
+          path: |
+            app/build/outputs/apk/r8Test/*.apk
+            app/build/outputs/mapping/r8Test/mapping.txt
+          retention-days: 14

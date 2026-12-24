@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nome do app de teste do R8 (build type r8Test), para não confundir com o EducLib oficial. -->
+    <string name="app_name">EducLib R8 teste</string>
+</resources>

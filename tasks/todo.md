@@ -115,6 +115,15 @@
 - [ ] Testar num tablet e num computador de verdade: tela cheia, câmera, leitor USB e a verificação do Android na saída.
 - O modo prende o app, não o aparelho: a tela inicial e os outros programas continuam acessíveis. No Android, "Fixar app" (nos ajustes do sistema) fecha essa porta.
 
+## Painel do professor
+
+- [x] Regras e PDF em `shared/.../tools/TeacherPanel.kt`, tela em `TeacherPanelView.kt`, os mesmos no Android e no computador. Android: Leitores > ficha do professor > Painel do professor. Computador: Leitores > ícone Painel do professor.
+- [x] Mostra só o pedido: aluno, livro, prazo e dias de atraso, das turmas do professor. Sem matrícula, telefone, bloqueio nem livros devolvidos. Sem mudança no banco.
+- [x] O campo Turmas do professor é texto livre: aceita "8º A, 8º B", "8º A, B e C", "13.01/13.02", "8º ano", "6º ao 9º ano" e "Todas". O que não bate com a turma de nenhum aluno é dito na tela.
+- A virada de ano muda a turma dos alunos, não a dos professores: depois dela, acerte o campo Turmas de cada professor.
+- O professor não entra sozinho no app: quem está na biblioteca abre o painel ou envia o PDF. Um acesso próprio do professor precisaria de senha por professor e de decidir em que aparelho ele abre.
+- [ ] Conferir a tela e o PDF num celular e no Windows com dados reais.
+
 ## Aviso de reserva pelo WhatsApp
 
 - [x] Já existia: fila de reservas, e no Android um item "Avisar no WhatsApp" no menu da reserva, com texto fixo e só para quem tinha telefone. No computador não havia nada.

@@ -49,6 +49,7 @@ import coil.compose.AsyncImage
 import com.example.data.LoanEntity
 import com.example.data.BorrowerEntity
 import com.example.tools.ReadingHistoryView
+import com.example.tools.TeacherPanelView
 import com.example.tools.confirmLabel
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -593,6 +594,7 @@ fun BorrowerDetailsDialog(
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
     var showCarteirinha by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showPanel by rememberSaveable { mutableStateOf(false) }
 
     var menuOpen by remember { mutableStateOf(false) }
     val shareStatement: () -> Unit = {
@@ -743,6 +745,17 @@ fun BorrowerDetailsDialog(
             }
         }
 
+        if (borrower.type != "Aluno") FilledTonalButton(
+            onClick = { showPanel = true },
+            shape = EducShapes.control,
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("teacher_panel_button")
+        ) {
+            Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Painel do professor")
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -850,6 +863,21 @@ fun BorrowerDetailsDialog(
             borrower = borrower,
             onDismiss = { showCarteirinha = false }
         )
+    }
+
+    if (showPanel) {
+        // Lista inteira: a da tela segue a busca e esconderia alunos da turma.
+        val everyone by viewModel.allBorrowers.collectAsStateWithLifecycle()
+        EducDialog(
+            onDismiss = { showPanel = false },
+            title = "Painel do professor",
+            subtitle = "Livros que estão com os alunos de ${borrower.name}",
+            maxWidth = 620.dp,
+            modifier = Modifier.testTag("teacher_panel_dialog"),
+            actions = { TextButton(onClick = { showPanel = false }) { Text("Fechar", color = ThemeSecondaryText) } }
+        ) {
+            TeacherPanelView(borrower, loans, everyone, onExportPdf = { name, pdf -> sharePdf(context, name, pdf) })
+        }
     }
 
     if (showHistory) {

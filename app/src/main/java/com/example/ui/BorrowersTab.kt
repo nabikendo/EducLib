@@ -556,6 +556,10 @@ fun BorrowerDetailsDialog(
     val userLoans = remember(loans, borrower) {
         loans.filter { it.isOf(borrower) }
     }
+    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
+    val overdueBlock = remember(userLoans, borrower, overdueBlockDays) {
+        com.example.data.overdueBlockReason(borrower, userLoans, System.currentTimeMillis(), overdueBlockDays)
+    }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
     var showCarteirinha by remember { mutableStateOf(false) }
@@ -684,6 +688,9 @@ fun BorrowerDetailsDialog(
                 Text("Sem telefone cadastrado", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
             }
         }
+
+        // Livro em atraso acima do limite de Ajustes: sai sozinho quando o livro é devolvido.
+        overdueBlock?.let { EducNotice(danger = true, icon = Icons.Outlined.Block, text = it) }
 
         borrower.blockedUntil?.let { blockTimestamp ->
             if (blockTimestamp > System.currentTimeMillis()) {

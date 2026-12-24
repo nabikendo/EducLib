@@ -54,6 +54,7 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
     val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
     val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
     val limit by viewModel.studentLimit.collectAsStateWithLifecycle()
+    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val state = remember { LendState(book) }
     var saving by remember { mutableStateOf(false) }
@@ -76,14 +77,14 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
                         }
                     }
                 },
-                enabled = !saving && state.canLend(borrowers, books, loans, limit, reservations), shape = EducShapes.control,
+                enabled = !saving && state.canLend(borrowers, books, loans, limit, reservations, overdueBlockDays), shape = EducShapes.control,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("confirmar_emprestimo")
             ) { Text(if (state.items.size > 1) "Emprestar ${state.items.size} livros" else "Emprestar") }
         }
     ) {
         LendForm(
-            state, borrowers, books, loans, studentDays, teacherDays, limit, reservations,
-            scanButton = { ScanButton { state.scan(it, borrowers, books, loans, System.currentTimeMillis()) } },
+            state, borrowers, books, loans, studentDays, teacherDays, limit, reservations, overdueBlockDays,
+            scanButton = { ScanButton { state.scan(it, borrowers, books, loans, System.currentTimeMillis(), overdueBlockDays) } },
             onRegister = { registering = it }
         )
     }

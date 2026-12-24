@@ -38,6 +38,23 @@ class LibraryRepository(
         return borrowerDao.insertBorrower(borrower.touched())
     }
 
+    /**
+     * Cadastra os alunos de uma planilha numa transação só, pelo mesmo banco cifrado do cadastro manual.
+     * Quem já ficou igual a um cadastro (por exemplo, criado em outro aparelho durante a conferência) é pulado.
+     * Devolve quantos entraram.
+     */
+    suspend fun insertBorrowers(borrowers: List<BorrowerEntity>): Int = database.withTransaction {
+        val current = borrowerDao.getAllBorrowersSnapshot().toMutableList()
+        var added = 0
+        for (b in borrowers) {
+            if (duplicateRefusal(b, current) != null) continue
+            val id = borrowerDao.insertBorrower(b.touched())
+            current.add(b.copy(id = id.toInt()))
+            added++
+        }
+        added
+    }
+
     /** Mudar o nome no cadastro muda também nos empréstimos e reservas dele. */
     suspend fun updateBorrower(borrower: BorrowerEntity) = database.withTransaction {
         borrowerDao.updateBorrower(borrower.touched())

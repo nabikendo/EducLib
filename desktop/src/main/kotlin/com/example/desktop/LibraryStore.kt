@@ -282,6 +282,30 @@ class LibraryStore(
         return savedId
     }
 
+    /**
+     * Cadastra de uma vez os alunos de uma planilha, numa gravação só (o arquivo de dados continua cifrado).
+     * Quem ficaria igual a um cadastro existente é pulado. Devolve quantos entraram.
+     */
+    fun importBorrowers(borrowers: List<BorrowerEntity>): Int {
+        val addedIds = ArrayList<Int>()
+        commit { cur ->
+            addedIds.clear()
+            var nextId = maxOf(nextId(cur.borrowers) { it.id }, (cur.loans.maxOfOrNull { it.borrowerId ?: 0 } ?: 0) + 1, (cur.reservations.maxOfOrNull { it.borrowerId ?: 0 } ?: 0) + 1)
+            val all = cur.borrowers.toMutableList()
+            for (b in borrowers) {
+                val name = b.name.trim()
+                if (name.isEmpty()) continue
+                val candidate = b.copy(id = nextId, name = name)
+                if (duplicateRefusal(candidate, all) != null) continue
+                all.add(candidate); addedIds.add(nextId); nextId++
+            }
+            cur.copy(borrowers = all)
+        }
+        // Como no cadastro manual: uma foto de quem já usou este número não passa para o aluno novo.
+        addedIds.forEach { readerPhotos.remove(it) }
+        return addedIds.size
+    }
+
     fun deleteBorrower(borrowerId: Int) {
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: return

@@ -116,3 +116,13 @@
 - [x] O modo fica gravado: fechar e abrir o app continua no balcão.
 - [ ] Testar num tablet e num computador de verdade: tela cheia, câmera, leitor USB e a verificação do Android na saída.
 - O modo prende o app, não o aparelho: a tela inicial e os outros programas continuam acessíveis. No Android, "Fixar app" (nos ajustes do sistema) fecha essa porta.
+
+## Aviso de reserva pelo WhatsApp
+
+- [x] Já existia: fila de reservas, e no Android um item "Avisar no WhatsApp" no menu da reserva, com texto fixo e só para quem tinha telefone. No computador não havia nada.
+- [x] Regras e textos em `shared/.../notice/ReservationNotice.kt`: quem ganhou exemplar na devolução, na ordem da fila, e a mensagem para o aluno ou para o responsável. A janela é a mesma do aviso de atraso.
+- [x] Android e computador: depois de qualquer devolução, a mensagem do próximo da fila abre pronta; com mais de um leitor, abre a lista. Desfazer a devolução tira o aviso.
+- [x] Leitor bloqueado não é chamado: aparece o motivo. Cancelar a reserva dele passa a vez.
+- [x] Modo balcão: o aviso diz só para separar o livro, sem nome nem telefone. A mensagem espera a saída do balcão.
+- [ ] Testar com o WhatsApp de verdade num celular e no computador.
+- O app não guarda quem já foi avisado: isso pediria uma coluna nova no banco.

@@ -60,6 +60,7 @@ import com.example.data.LoanEntity
 import com.example.data.ReservationEntity
 import com.example.data.loanClassLabel
 import com.example.data.loanDueDate
+import com.example.notice.titlesToSetAside
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryForestDeep
 import com.example.ui.theme.LibraryInk
@@ -126,6 +127,18 @@ internal fun lentNotice(borrower: BorrowerEntity, items: List<DeskItem>, now: Lo
     return "${borrower.name} levou $copies ${if (copies == 1) "livro" else "livros"}. Devolver até ${loanDueDate(borrower.loanClassLabel(), now, studentDays, teacherDays).day()}."
 }
 
+/**
+ * O que dizer depois da devolução. Se o livro é de alguém da fila, quem está no balcão precisa separá-lo.
+ * Sem o nome de quem reservou: avisar essa pessoa é com a biblioteca, fora do modo balcão.
+ */
+internal fun returnedNotice(count: Int, reserved: List<String>): String {
+    val returned = if (count == 1) "Livro devolvido." else "$count livros devolvidos."
+    if (reserved.isEmpty()) return returned
+    val titles = reserved.map { "“$it”" }
+    return if (titles.size == 1) "$returned Separe ${titles[0]}: está reservado."
+    else "$returned Separe ${titles.dropLast(1).joinToString(", ")} e ${titles.last()}: estão reservados."
+}
+
 private const val NOTICE_MS = 15_000L
 private const val CLOCK_MS = 30_000L
 
@@ -173,11 +186,12 @@ fun DeskModeScreen(
     }
     fun giveBack() {
         val ids = state.giveBack.chosen.map { it.id }
+        val reserved = titlesToSetAside(ids, loans, books, reservations)
         state.saving = true
         onReturn(ids) { refusal ->
             state.saving = false
             if (refusal != null) state.giveBack.note = refusal
-            else state.next(DeskNotice(if (ids.size == 1) "Livro devolvido." else "${ids.size} livros devolvidos.", canUndo = true))
+            else state.next(DeskNotice(returnedNotice(ids.size, reserved), canUndo = true))
         }
     }
 

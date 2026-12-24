@@ -1,8 +1,5 @@
 package com.example.ui
 
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -22,7 +19,6 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,28 +59,18 @@ fun ReserveBookDialog(book: BookEntity, viewModel: LibraryViewModel, onDismiss: 
 fun ReservationCard(
     reservation: ReservationEntity,
     bookAvailable: Boolean,
-    borrowerPhone: String? = null,
     position: Int? = null,
     /** Por que o leitor não pode levar o livro agora (bloqueio por atraso), ou null. */
     blockReason: String? = null,
+    /** Abre o aviso pronto para o leitor; null enquanto não há exemplar guardado para ele. */
+    onNotify: (() -> Unit)? = null,
     onPromote: () -> Unit,
     onApprove: () -> Unit = {},
     onReject: () -> Unit = {},
     onDelete: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
-    val shareContext = LocalContext.current
     var menuOpen by remember(reservation.id) { mutableStateOf(false) }
-    val notifyWhatsApp: () -> Unit = {
-        try {
-            val number = borrowerPhone.orEmpty().replace(Regex("[^0-9]"), "")
-            val text = "Olá ${reservation.borrowerName}, o livro '${reservation.bookTitle}' que você reservou na EducLib já está disponível! Por favor, venha retirá-lo o mais breve possível para não perder a reserva."
-            val url = "https://api.whatsapp.com/send?phone=55$number&text=${java.net.URLEncoder.encode(text, "UTF-8")}"
-            shareContext.startActivity(Intent(Intent.ACTION_VIEW).apply { data = android.net.Uri.parse(url) })
-        } catch (e: Exception) {
-            Toast.makeText(shareContext, "Erro ao abrir o WhatsApp", Toast.LENGTH_SHORT).show()
-        }
-    }
     val rejected = reservation.status == ReservationEntity.STATUS_REJECTED
     val waiting = reservation.status == ReservationEntity.STATUS_WAITING
     // Reserva de leitor bloqueado não vira empréstimo: o motivo aparece no lugar do botão Emprestar.
@@ -118,11 +104,11 @@ fun ReservationCard(
                         Icon(Icons.Outlined.MoreVert, contentDescription = "Mais ações da reserva", tint = ThemeSecondaryText)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (bookAvailable && !rejected && !borrowerPhone.isNullOrBlank()) {
+                        if (onNotify != null) {
                             DropdownMenuItem(
                                 text = { Text("Avisar no WhatsApp") },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null) },
-                                onClick = { menuOpen = false; notifyWhatsApp() }
+                                onClick = { menuOpen = false; onNotify() }
                             )
                         }
                         DropdownMenuItem(

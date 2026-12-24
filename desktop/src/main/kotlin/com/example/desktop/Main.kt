@@ -79,6 +79,9 @@ import com.example.data.LoanEntity
 import com.example.data.ShelfEntity
 import com.example.data.isBlocked
 import com.example.data.isOf
+import com.example.notice.OverdueGroup
+import com.example.notice.overdueGroupFor
+import com.example.notice.overdueGroups
 import com.example.desk.LendForm
 import com.example.desk.LendState
 import com.example.desk.ReturnForm
@@ -711,6 +714,8 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     var returning by remember { mutableStateOf<LoanEntity?>(null) }
     var lending by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
+    var noticeGroup by remember { mutableStateOf<OverdueGroup?>(null) }
+    var noticeList by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val loans = data.loans.filter {
         when (filter) {
@@ -725,6 +730,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     Column {
         ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} em aberto · $overdueCount ${if (overdueCount == 1) "atrasado" else "atrasados"} · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (overdueCount > 0) TextButton(onClick = { noticeList = true }) { Text("Avisar atrasados", color = StatusOverdueRedText) }
                 OutlinedButton(onClick = { receiving = true }, enabled = data.loans.any { it.returnDate == null }) { Text("Devolver") }
                 Button(onClick = { lending = true }) { Text("Emprestar") }
             }
@@ -752,6 +758,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
                             )
                         }
                         if (loan.returnDate == null) {
+                            if (late) TextButton(onClick = { noticeGroup = overdueGroupFor(loan, data.loans, data.borrowers, System.currentTimeMillis()) }) { Text("Avisar", color = StatusOverdueRedText) }
                             TextButton(onClick = { act("Prazo renovado por 7 dias.") { store.renewLoan(loan.id) } }) { Text("Renovar") }
                             Button(onClick = { if (loan.quantity > 1) returning = loan else undoable("“${loan.bookTitle}” devolvido.") { store.returnLoan(loan.id) } }) { Text("Devolver") }
                         }
@@ -763,6 +770,20 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
 
     if (lending) LendDialog(null, data, store, act) { lending = false }
     if (receiving) ReturnDialog(data, store, undoable) { receiving = false }
+    noticeGroup?.let { group ->
+        OverdueNoticeDialog(
+            group = group,
+            onSavePhone = { phone ->
+                val current = group.borrower?.let { b -> data.borrowers.firstOrNull { it.id == b.id } }
+                if (current != null) act("Telefone de ${current.name} atualizado.") { store.saveBorrower(current.copy(phone = phone)) }
+            },
+            onMessage = { act(it) {} },
+            onClose = { noticeGroup = null }
+        )
+    }
+    if (noticeList && noticeGroup == null) {
+        OverdueNoticesDialog(overdueGroups(data.loans, data.borrowers, now), onPick = { noticeGroup = it }, onClose = { noticeList = false })
+    }
     returning?.let { loan ->
         var qty by remember(loan.id) { mutableStateOf(loan.quantity.toString()) }
         AlertDialog(

@@ -35,6 +35,12 @@ class DesktopPreferences(private val dataDir: Path) {
         get() = keyboardState
         set(value) { store("teclado", value.name); keyboardState = value }
 
+    /** Datas dos bimestres do relatório em PDF, no formato de [com.example.tools.Terms.encode]. */
+    private var termsState by mutableStateOf(com.example.tools.Terms.decode(values.getProperty("bimestres")))
+    var terms: List<com.example.tools.Term>
+        get() = termsState
+        set(value) { store("bimestres", com.example.tools.Terms.encode(value)); termsState = value }
+
     var reduceTransparency by flag("sem_transparencia")
     var style by choice("estilo", AppStyle.VIDRO) { AppStyle.valueOf(it) }
     var mode by choice("modo", AppMode.SISTEMA) { AppMode.valueOf(it) }

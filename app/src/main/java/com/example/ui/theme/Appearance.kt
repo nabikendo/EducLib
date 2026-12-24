@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
  */
 object Appearance {
     private const val PREFS = "educlib_aparencia"
+    private const val TEXT_SIZE_KEY = "tamanho_letra"
 
     var style by mutableStateOf(AppStyle.VIDRO)
         private set
@@ -31,6 +32,10 @@ object Appearance {
     var reduceTransparency by mutableStateOf(false)
         private set
 
+    /** Tamanho da letra do app inteiro. Vale ao recriar a tela: veja [withTextSize]. */
+    var textSize by mutableStateOf(TextSize.DEFAULT)
+        private set
+
     val systemColorsAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     fun load(context: Context) {
@@ -40,6 +45,7 @@ object Appearance {
         accent = runCatching { EducAccent.valueOf(prefs.getString("cor", null)!!) }.getOrDefault(EducAccent.VERDE)
         systemColors = prefs.getBoolean("cores_sistema", false) && systemColorsAvailable
         reduceTransparency = prefs.getBoolean("sem_transparencia", false)
+        textSize = TextSize.fromName(prefs.getString(TEXT_SIZE_KEY, null))
         apply(context)
     }
 
@@ -47,6 +53,8 @@ object Appearance {
     fun setStyle(context: Context, value: AppStyle) { style = value; save(context) }
     fun setMode(context: Context, value: AppMode) { mode = value; save(context) }
     fun setAccent(context: Context, value: EducAccent) { accent = value; systemColors = false; save(context) }
+    /** Salva o tamanho da letra. Quem chama recria a tela (Activity.recreate) para ele valer. */
+    fun setTextSize(context: Context, value: TextSize) { textSize = value; save(context) }
     fun useSystemColors(context: Context) { if (systemColorsAvailable) { systemColors = true; save(context) } }
 
     private fun save(context: Context) {
@@ -56,8 +64,24 @@ object Appearance {
             .putString("cor", accent.name)
             .putBoolean("cores_sistema", systemColors)
             .putBoolean("sem_transparencia", reduceTransparency)
+            .putString(TEXT_SIZE_KEY, textSize.name)
             .apply()
         apply(context)
+    }
+
+    /**
+     * O contexto da Activity com a letra no tamanho escolhido, para usar em attachBaseContext.
+     *
+     * Muda a escala de fonte da configuração, e não um CompositionLocal: assim a escolha chega também aos
+     * diálogos e menus, que abrem em janelas próprias e leem a densidade do contexto, não da tela de trás.
+     * Multiplica a escala do sistema, e no tamanho normal devolve o contexto sem mudança nenhuma.
+     */
+    fun withTextSize(base: Context): Context {
+        val size = TextSize.fromName(base.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TEXT_SIZE_KEY, null))
+        if (size == TextSize.NORMAL) return base
+        val config = Configuration(base.resources.configuration)
+        config.fontScale = size.applyTo(config.fontScale)
+        return base.createConfigurationContext(config)
     }
 
     fun isDark(context: Context): Boolean = when (mode) {

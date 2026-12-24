@@ -106,7 +106,7 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
                         "Os dados vão direto de um aparelho ao outro, cifrados, sem passar pela internet. Esta janela precisa ficar aberta.",
                     fontSize = 13.sp, color = LibraryMuted
                 )
-                serverProblem?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFB3261E)) }
+                serverProblem?.let { Text(it, color = com.example.ui.theme.StatusOverdueRedText) }
                 server?.let { s ->
                     val addresses = SyncNetwork.localAddresses()
                     Text("Este computador: $name", fontWeight = FontWeight.Bold)
@@ -134,7 +134,7 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
                 }
 
                 status?.let { Text(it) }
-                problem?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFB3261E)) }
+                problem?.let { Text(it, color = com.example.ui.theme.StatusOverdueRedText) }
 
                 HorizontalDivider()
                 Text("Celulares pareados", fontWeight = FontWeight.Bold)

@@ -7,6 +7,7 @@ import com.example.keyboard.KeyboardTheme
 import com.example.ui.theme.AppMode
 import com.example.ui.theme.AppStyle
 import com.example.ui.theme.EducAccent
+import com.example.ui.theme.TextSize
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -45,6 +46,7 @@ class DesktopPreferences(private val dataDir: Path) {
     var style by choice("estilo", AppStyle.VIDRO) { AppStyle.valueOf(it) }
     var mode by choice("modo", AppMode.SISTEMA) { AppMode.valueOf(it) }
     var accent by choice("cor", EducAccent.VERDE) { EducAccent.valueOf(it) }
+    var textSize by choice("tamanho_letra", TextSize.DEFAULT) { TextSize.valueOf(it) }
 
     private fun <T : Enum<T>> choice(key: String, default: T, parse: (String) -> T) = object : kotlin.properties.ReadWriteProperty<Any?, T> {
         private var state by mutableStateOf(runCatching { parse(values.getProperty(key)) }.getOrDefault(default))

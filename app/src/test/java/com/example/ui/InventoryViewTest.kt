@@ -64,6 +64,8 @@ class InventoryViewTest {
     private fun camera(code: String) { nextCode = code; rule.onNodeWithText("CAM").performScrollTo().performClick(); rule.waitForIdle(); heap() }
 
     @Test fun camera_asksHowMany_thenFinishes_exportsAndResumes() {
+        val main = Thread.currentThread()
+        kotlin.concurrent.thread(isDaemon = true) { repeat(4) { Thread.sleep(5000); println("DUMP $it\n" + main.stackTrace.filter { f -> "LambdaForm" !in f.className }.joinToString("\n") { f -> "  > $f" }) } }
         heap(); show()
         tap("comecar_inventario")
         camera("9788535914061")

@@ -14,6 +14,12 @@
 - [x] `LibraryApp.kt` dividido em um arquivo por tela, sem mudança de comportamento.
 - [x] Nome do projeto Gradle trocado de "My Application" para "EducLib"; capacidade do Gemini removida do `metadata.json`.
 
+## Novidades ao atualizar
+
+- [x] `novidades/NOVIDADES.md` é a fonte única das novidades de cada versão: entra no APK (assets) e no programa do computador (resources) e vira o texto da release no workflow do APK.
+- [x] O app mostra as novidades uma vez na primeira abertura depois de atualizar (Android e computador) e de novo em Ajustes.
+- [x] Os testes falham se `versionName` (Android) ou `version` (computador) não tiver o seu trecho no arquivo.
+
 ## Esquema do banco e testes de migração
 
 - [x] `exportSchema` ligado: o esquema de cada versão fica em `app/schemas`, e o CI falha se ele mudar sem o arquivo no commit.

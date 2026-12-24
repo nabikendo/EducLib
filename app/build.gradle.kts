@@ -13,8 +13,8 @@ android {
     applicationId = "com.aistudio.biblioteca.vwtpxn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 36
-    versionName = "17.1.1"
+    versionCode = 37
+    versionName = "17.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -73,7 +73,11 @@ android {
   }
   // Código sem dependência de Android, compartilhado com o app de desktop (pasta desktop/).
   sourceSets {
-    getByName("main") { kotlin.srcDir("../shared/src/main/kotlin") }
+    getByName("main") {
+      kotlin.srcDir("../shared/src/main/kotlin")
+      // Novidades de cada versão (novidades/NOVIDADES.md): o app mostra o trecho da versão instalada.
+      assets.srcDir("../novidades")
+    }
     getByName("test") { kotlin.srcDir("../shared/src/test/kotlin") }
   }
 }

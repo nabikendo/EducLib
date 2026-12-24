@@ -1,7 +1,6 @@
 package com.example.ui
 
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -30,15 +29,13 @@ import com.example.desk.canLend
 import com.example.desk.itemsFor
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryMuted
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 
 /** Botão da câmera dentro do campo: lê a carteirinha do leitor ou o código do livro. */
 @Composable
 private fun ScanButton(onCode: (String) -> Unit) {
-    val launcher = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(onCode) }
+    val scan = rememberCodeScanner(onCode)
     IconButton(
-        onClick = { launcher.launch(ScanOptions().setOrientationLocked(false).setBeepEnabled(false).setPrompt("Aponte para a carteirinha ou para o código do livro")) },
+        onClick = { scan(ScanTarget.ANY_CODE) },
         modifier = Modifier.size(48.dp)
     ) { Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler carteirinha ou livro", tint = LibraryForest) }
 }

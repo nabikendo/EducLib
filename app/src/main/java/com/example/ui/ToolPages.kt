@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,8 +37,6 @@ import com.example.tools.SchoolYearView
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibrarySurfaceAlt
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
 
 private const val UNDO_MS = 9_000L
@@ -118,12 +115,10 @@ internal fun InventoryPage(viewModel: LibraryViewModel) {
 /** Lê um livro atrás do outro: a câmera reabre sozinha até a pessoa voltar. */
 @Composable
 private fun ContinuousScan(onCode: (String) -> String) {
-    val latest by rememberUpdatedState(onCode)
     var prompt by remember { mutableStateOf<String?>(null) }
-    val launcher = rememberLauncherForActivityResult(ScanContract()) { result -> prompt = result.contents?.let { latest(it) } }
-    fun options(text: String) = ScanOptions().setOrientationLocked(false).setBeepEnabled(true).setPrompt(text)
-    LaunchedEffect(prompt) { prompt?.let { prompt = null; launcher.launch(options("$it\nLeia o próximo ou volte para terminar.")) } }
-    IconButton(onClick = { launcher.launch(options("Aponte para o código do livro")) }, modifier = Modifier.padding(start = 6.dp).size(56.dp)) {
+    val scan = rememberCodeScanner { code -> prompt = onCode(code) }
+    LaunchedEffect(prompt) { prompt?.let { prompt = null; scan(ScanTarget("$it\nLeia o próximo ou volte para terminar.", beep = true)) } }
+    IconButton(onClick = { scan(ScanTarget("Aponte para o código do livro", beep = true)) }, modifier = Modifier.padding(start = 6.dp).size(56.dp)) {
         Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler com a câmera", tint = LibraryForest)
     }
 }

@@ -4,7 +4,10 @@ import com.example.desktop.AppVersion
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.KeyPair
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.Signature
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,8 +38,20 @@ class UpdateLogicTest {
         asset("EducLib-Desktop-$version-Windows.msi"),
         asset("EducLib-Desktop-$version-Linux-x86_64.AppImage"),
         asset("SHA256SUMS.txt"),
+        asset("SHA256SUMS.txt.sig"),
         draft = draft,
     )
+
+    // Chave só destes testes. A chave real das releases fica no secret do GitHub e nunca no repositório.
+    private val keys: KeyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+    private val otherKeys: KeyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+
+    private fun sign(data: ByteArray, pair: KeyPair = keys): ByteArray =
+        Signature.getInstance("Ed25519").run {
+            initSign(pair.private)
+            update(data)
+            sign()
+        }
 
     // ------------------------------------------------------------- versões
 
@@ -64,6 +79,7 @@ class UpdateLogicTest {
             desktopRelease("1.3.0", draft = true),         // rascunho
             desktopRelease("1.4.0", draft = true),
             release("desktop-v1.2.0", asset("EducLib-Desktop-1.2.0-Windows.msi")), // sem SHA256SUMS
+            release("desktop-v1.5.0", asset("EducLib-Desktop-1.5.0-Windows.msi"), asset("SHA256SUMS.txt")), // sem assinatura
             release("v16.5.0", asset("EducLib-16.5.0.apk"), asset("SHA256SUMS.txt")), // APK, outra tag
         )
 
@@ -73,6 +89,7 @@ class UpdateLogicTest {
         assertEquals(SemVer(1, 1, 0), update.version)
         assertEquals("EducLib-Desktop-1.1.0-Windows.msi", update.installer.name)
         assertEquals("SHA256SUMS.txt", update.checksums.name)
+        assertEquals("SHA256SUMS.txt.sig", update.checksumsSignature.name)
     }
 
     @Test
@@ -84,6 +101,7 @@ class UpdateLogicTest {
             asset("EducLib-Desktop-1.2.0-Windows.msi"),
             asset("EducLib-Desktop-1.2.0-Linux-x86_64.AppImage"),
             asset("SHA256SUMS.txt"),
+            asset("SHA256SUMS.txt.sig"),
         )
         val releases = listOf(desktopRelease("1.1.0"), androidRelease, release("v16.5.0", asset("EducLib-16.5.0.apk")))
 
@@ -101,6 +119,7 @@ class UpdateLogicTest {
             "desktop-v1.5.0",
             asset("EducLib-Desktop-1.9.0-Windows.msi"),
             asset("SHA256SUMS.txt"),
+            asset("SHA256SUMS.txt.sig"),
         )
 
         assertNull(UpdatePolicy.newestNewerRelease(listOf(onlyApk, mismatchedTag), SemVer(1, 0, 0), InstallerPlatform.WINDOWS))
@@ -162,10 +181,10 @@ class UpdateLogicTest {
     ) : UpdateHttp {
         val requested = mutableListOf<String>()
 
-        override fun getText(url: String, maxBytes: Long): String {
+        override fun getBytes(url: String, maxBytes: Long): ByteArray {
             requested += url
             if (fail) throw IOException("sem rede")
-            return texts[url] ?: throw IOException("404 $url")
+            return files[url] ?: texts[url]?.toByteArray() ?: throw IOException("404 $url")
         }
 
         override fun download(url: String, target: Path, maxBytes: Long): Path {
@@ -179,7 +198,8 @@ class UpdateLogicTest {
         [
           {"tag_name":"desktop-v1.1.0","draft":false,"prerelease":false,"assets":[
             {"name":"EducLib-Desktop-1.1.0-Windows.msi","browser_download_url":"${baseUrl}desktop-v1.1.0/EducLib-Desktop-1.1.0-Windows.msi","size":123},
-            {"name":"SHA256SUMS.txt","browser_download_url":"${baseUrl}desktop-v1.1.0/SHA256SUMS.txt","size":200}
+            {"name":"SHA256SUMS.txt","browser_download_url":"${baseUrl}desktop-v1.1.0/SHA256SUMS.txt","size":200},
+            {"name":"SHA256SUMS.txt.sig","browser_download_url":"${baseUrl}desktop-v1.1.0/SHA256SUMS.txt.sig","size":64}
           ]},
           {"tag_name":"v16.5.0","draft":false,"prerelease":false,"assets":[]}
         ]
@@ -208,57 +228,94 @@ class UpdateLogicTest {
         assertFalse(reason.contains("sem rede"))
     }
 
-    @Test
-    fun downloadVerifiesHashBeforeReturningTheInstaller() {
-        val payload = "instalador".toByteArray()
-        val installerUrl = baseUrl + "desktop-v1.1.0/EducLib-Desktop-1.1.0-Windows.msi"
-        val sumsUrl = baseUrl + "desktop-v1.1.0/SHA256SUMS.txt"
-        val http = FakeHttp(
-            texts = mapOf(sumsUrl to "${hex(payload)}  EducLib-Desktop-1.1.0-Windows.msi\n"),
-            files = mapOf(installerUrl to payload),
-        )
-        val update = AvailableUpdate(
-            SemVer(1, 1, 0),
-            ReleaseAsset("EducLib-Desktop-1.1.0-Windows.msi", installerUrl, payload.size.toLong()),
-            ReleaseAsset("SHA256SUMS.txt", sumsUrl, 100),
-        )
+    private val sumsUrl = baseUrl + "desktop-v1.1.0/SHA256SUMS.txt"
+    private val sigUrl = baseUrl + "desktop-v1.1.0/SHA256SUMS.txt.sig"
+    private val msiName = "EducLib-Desktop-1.1.0-Windows.msi"
+    private val msiUrl = baseUrl + "desktop-v1.1.0/$msiName"
 
-        val file = DesktopUpdateChecker(http, SemVer(1, 0, 0), InstallerPlatform.WINDOWS).download(update, tmp)
+    private fun update(name: String = msiName, url: String = msiUrl) = AvailableUpdate(
+        SemVer(1, 1, 0),
+        ReleaseAsset(name, url, 10),
+        ReleaseAsset("SHA256SUMS.txt", sumsUrl, 100),
+        ReleaseAsset("SHA256SUMS.txt.sig", sigUrl, 64),
+    )
+
+    /** Release falsa com o instalador, a lista de hashes e a assinatura da lista. */
+    private fun signedHttp(
+        name: String = msiName,
+        url: String = msiUrl,
+        payload: ByteArray,
+        sums: String = "${hex(payload)}  $name\n",
+        signature: ByteArray = sign(sums.toByteArray()),
+    ) = FakeHttp(files = mapOf(url to payload, sumsUrl to sums.toByteArray(), sigUrl to signature))
+
+    private fun checker(http: UpdateHttp, platform: InstallerPlatform = InstallerPlatform.WINDOWS, key: java.security.PublicKey? = keys.public) =
+        DesktopUpdateChecker(http, SemVer(1, 0, 0), platform, key)
+
+    @Test
+    fun downloadVerifiesSignatureAndHashBeforeReturningTheInstaller() {
+        val http = signedHttp(payload = "instalador".toByteArray())
+
+        val file = checker(http).download(update(), tmp)
 
         assertTrue(Files.exists(file))
         assertEquals("instalador", Files.readString(file))
+        assertTrue(sigUrl in http.requested)
     }
 
     @Test
     fun downloadWithWrongHashRemovesTheFileAndFails() {
-        val installerUrl = baseUrl + "desktop-v1.1.0/EducLib-Desktop-1.1.0-Windows.msi"
-        val sumsUrl = baseUrl + "desktop-v1.1.0/SHA256SUMS.txt"
-        val http = FakeHttp(
-            texts = mapOf(sumsUrl to "${"0".repeat(64)}  EducLib-Desktop-1.1.0-Windows.msi\n"),
-            files = mapOf(installerUrl to "adulterado".toByteArray()),
-        )
-        val update = AvailableUpdate(
-            SemVer(1, 1, 0),
-            ReleaseAsset("EducLib-Desktop-1.1.0-Windows.msi", installerUrl, 10),
-            ReleaseAsset("SHA256SUMS.txt", sumsUrl, 100),
-        )
+        val http = signedHttp(payload = "adulterado".toByteArray(), sums = "${"0".repeat(64)}  $msiName\n")
 
-        assertFailsWith<IOException> {
-            DesktopUpdateChecker(http, SemVer(1, 0, 0), InstallerPlatform.WINDOWS).download(update, tmp)
+        assertFailsWith<IOException> { checker(http).download(update(), tmp) }
+        assertFalse(Files.exists(tmp.resolve(msiName)))
+    }
+
+    @Test
+    fun forgedChecksumListIsRejectedBeforeDownloadingTheInstaller() {
+        // Quem troca o instalador e recalcula o SHA256SUMS.txt não tem a chave privada.
+        val payload = "instalador trocado".toByteArray()
+        val forgedSums = "${hex(payload)}  $msiName\n"
+        val http = signedHttp(payload = payload, sums = forgedSums, signature = sign(forgedSums.toByteArray(), otherKeys))
+
+        val error = assertFailsWith<IOException> { checker(http).download(update(), tmp) }
+        assertTrue(error.message!!.contains("assinatura"))
+        assertFalse(msiUrl in http.requested)
+        assertFalse(Files.exists(tmp.resolve(msiName)))
+    }
+
+    @Test
+    fun checksumListChangedAfterSigningIsRejected() {
+        val payload = "instalador".toByteArray()
+        val original = "${hex(payload)}  $msiName\n"
+        val http = signedHttp(payload = payload, sums = original + "${"1".repeat(64)}  extra.msi\n", signature = sign(original.toByteArray()))
+
+        assertFailsWith<IOException> { checker(http).download(update(), tmp) }
+        assertFalse(msiUrl in http.requested)
+    }
+
+    @Test
+    fun truncatedOrEmptySignatureIsRejected() {
+        val payload = "instalador".toByteArray()
+        val sums = "${hex(payload)}  $msiName\n"
+        for (bad in listOf(ByteArray(0), sign(sums.toByteArray()).copyOf(63), sign(sums.toByteArray()) + 0.toByte())) {
+            val http = signedHttp(payload = payload, sums = sums, signature = bad)
+            assertFailsWith<IOException> { checker(http).download(update(), tmp) }
         }
-        assertFalse(Files.exists(tmp.resolve("EducLib-Desktop-1.1.0-Windows.msi")))
+    }
+
+    @Test
+    fun withoutAnEmbeddedKeyNothingIsDownloaded() {
+        val http = signedHttp(payload = "instalador".toByteArray())
+
+        assertFailsWith<IOException> { checker(http, key = null).download(update(), tmp) }
+        assertTrue(http.requested.isEmpty())
     }
 
     @Test
     fun downloadRejectsUnexpectedFileNames() {
-        val update = AvailableUpdate(
-            SemVer(1, 1, 0),
-            ReleaseAsset("../../evil.msi", baseUrl + "x", 10),
-            ReleaseAsset("SHA256SUMS.txt", baseUrl + "y", 100),
-        )
-
         assertFailsWith<IllegalArgumentException> {
-            DesktopUpdateChecker(FakeHttp(), SemVer(1, 0, 0), InstallerPlatform.WINDOWS).download(update, tmp)
+            checker(FakeHttp()).download(update(name = "../../evil.msi", url = baseUrl + "x"), tmp)
         }
     }
 
@@ -280,18 +337,43 @@ class UpdateLogicTest {
 
     @Test
     fun appImageIsExecutableAfterVerifiedDownload() {
-        val payload = "appimage".toByteArray()
-        val url = baseUrl + "desktop-v1.1.0/EducLib-Desktop-1.1.0-Linux-x86_64.AppImage"
-        val sumsUrl = baseUrl + "desktop-v1.1.0/SHA256SUMS.txt"
         val name = "EducLib-Desktop-1.1.0-Linux-x86_64.AppImage"
-        val http = FakeHttp(
-            texts = mapOf(sumsUrl to "${hex(payload)}  $name\n"),
-            files = mapOf(url to payload),
-        )
-        val update = AvailableUpdate(SemVer(1, 1, 0), ReleaseAsset(name, url, 10), ReleaseAsset("SHA256SUMS.txt", sumsUrl, 100))
+        val url = baseUrl + "desktop-v1.1.0/$name"
+        val http = signedHttp(name = name, url = url, payload = "appimage".toByteArray())
 
-        val file = DesktopUpdateChecker(http, SemVer(1, 0, 0), InstallerPlatform.LINUX_APPIMAGE).download(update, tmp)
+        val file = checker(http, InstallerPlatform.LINUX_APPIMAGE).download(update(name, url), tmp)
 
         assertTrue(file.toFile().canExecute())
+    }
+
+    // ------------------------------------------------------------- assinatura
+
+    @Test
+    fun signatureFromOpenSslFormatIsAccepted() {
+        // Mesmo formato que o workflow usa: PEM do `openssl pkey -pubout` e assinatura crua de 64 bytes.
+        val pem = "-----BEGIN PUBLIC KEY-----\n" +
+            java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(keys.public.encoded) +
+            "\n-----END PUBLIC KEY-----\n"
+        val key = UpdateSignature.parsePublicKey(pem)
+        val data = "abc  EducLib-Desktop-1.1.0-Windows.msi\n".toByteArray()
+
+        assertTrue(UpdateSignature.verify(data, sign(data), key))
+        assertFalse(UpdateSignature.verify(data, sign(data, otherKeys), key))
+        assertFalse(UpdateSignature.verify(data + 1.toByte(), sign(data), key))
+    }
+
+    @Test
+    fun nonEd25519KeysAreRefused() {
+        val rsa = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val pem = "-----BEGIN PUBLIC KEY-----\n" + java.util.Base64.getEncoder().encodeToString(rsa.public.encoded) + "\n-----END PUBLIC KEY-----\n"
+        assertFailsWith<Exception> { UpdateSignature.parsePublicKey(pem) }
+        assertFailsWith<Exception> { UpdateSignature.parsePublicKey("lixo") }
+    }
+
+    @Test
+    fun embeddedKeyIsValidWhenPresent() {
+        // O arquivo entra no repositório quando a chave das releases for criada. Se existir, precisa ser lido.
+        val resource = UpdateSignature::class.java.getResource(UpdateSignature.PUBLIC_KEY_RESOURCE)
+        if (resource != null) assertNotNull(UpdateSignature.embeddedPublicKey())
     }
 }

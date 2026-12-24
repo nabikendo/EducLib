@@ -5,6 +5,7 @@ import com.example.data.DAY_MS
 import com.example.data.LoanEntity
 import com.example.data.borrowerIn
 import com.example.data.csvCell
+import com.example.data.isOverdue
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -39,7 +40,7 @@ fun buildReport(loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, period
     val classes = rooms.map { r ->
         ClassRow(
             r, borrowers.count { it.classRoom.trim().ifEmpty { NO_CLASS } == r }, recent.filter { room(it) == r }.sumOf { it.quantity },
-            open.filter { room(it) == r }.sumOf { it.quantity }, open.filter { room(it) == r && now > it.dueDate }.sumOf { it.quantity }
+            open.filter { room(it) == r }.sumOf { it.quantity }, open.filter { room(it) == r && it.isOverdue(now) }.sumOf { it.quantity }
         )
     }.sortedWith(compareByDescending<ClassRow> { it.borrowed }.thenBy { it.name })
     val books = recent.groupBy { it.bookId }.values.map { l -> Ranked(l[0].bookTitle, l[0].bookAuthor, l.sumOf { it.quantity }) }

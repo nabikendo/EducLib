@@ -1,9 +1,10 @@
 package com.example.notice
 
 import com.example.data.BorrowerEntity
-import com.example.data.DAY_MS
 import com.example.data.LoanEntity
 import com.example.data.borrowerIn
+import com.example.data.daysLate
+import com.example.data.isOverdue
 import com.example.data.isTeacherLoanClass
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -36,15 +37,8 @@ data class OverdueGroup(
 ) : NoticeTarget {
     override val isStudent: Boolean get() = !isTeacherLoanClass(loanClass)
     val books: Int get() = loans.sumOf { it.quantity }
-    fun daysLate(now: Long): Int = loans.maxOfOrNull { daysLate(it, now) } ?: 0
+    fun daysLate(now: Long): Int = loans.maxOfOrNull { it.daysLate(now) }?.toInt() ?: 0
 }
-
-/** Dias inteiros de atraso, no mínimo 1 quando o prazo já passou. */
-fun daysLate(loan: LoanEntity, now: Long): Int =
-    if (loan.returnDate != null || now <= loan.dueDate) 0
-    else ((now - loan.dueDate) / DAY_MS).toInt().coerceAtLeast(1)
-
-fun LoanEntity.isOverdueAt(now: Long): Boolean = returnDate == null && now > dueDate
 
 private fun groupKey(loan: LoanEntity, borrowers: List<BorrowerEntity>): String =
     loan.borrowerIn(borrowers)?.let { "id:${it.id}" }
@@ -61,7 +55,7 @@ private fun toGroup(loans: List<LoanEntity>, borrowers: List<BorrowerEntity>): O
  * cadastro ficam juntos só quando o nome e a turma batem, como no resto do app.
  */
 fun overdueGroups(loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, now: Long): List<OverdueGroup> =
-    loans.filter { it.isOverdueAt(now) }
+    loans.filter { it.isOverdue(now) }
         .groupBy { groupKey(it, borrowers) }
         .values.map { toGroup(it, borrowers) }
         .sortedWith(compareByDescending<OverdueGroup> { it.daysLate(now) }.thenBy { it.name.lowercase() })
@@ -69,7 +63,7 @@ fun overdueGroups(loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, now:
 /** O aviso do leitor deste empréstimo, com todos os livros atrasados dele, não só este. */
 fun overdueGroupFor(loan: LoanEntity, loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, now: Long): OverdueGroup {
     val key = groupKey(loan, borrowers)
-    val late = loans.filter { it.isOverdueAt(now) && groupKey(it, borrowers) == key }
+    val late = loans.filter { it.isOverdue(now) && groupKey(it, borrowers) == key }
     return toGroup(late.ifEmpty { listOf(loan) }, borrowers)
 }
 
@@ -77,11 +71,11 @@ private val brDate = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("pt-BR
 
 fun noticeDate(millis: Long): String = synchronized(brDate) { brDate.format(Date(millis)) }
 
-private fun daysText(days: Int) = if (days == 1) "1 dia" else "$days dias"
+private fun daysText(days: Long) = if (days == 1L) "1 dia" else "$days dias"
 
 private fun bookLine(loan: LoanEntity, now: Long, date: (Long) -> String): String {
     val copies = if (loan.quantity > 1) " (${loan.quantity} exemplares)" else ""
-    return "• “${loan.bookTitle.trim()}”$copies: venceu em ${date(loan.dueDate)}, ${daysText(daysLate(loan, now))} de atraso"
+    return "• “${loan.bookTitle.trim()}”$copies: venceu em ${date(loan.dueDate)}, ${daysText(loan.daysLate(now))} de atraso"
 }
 
 /** Turma como a pessoa fala: "7º A", sem o "Aluno - " que fica gravado no empréstimo. */
@@ -110,7 +104,7 @@ fun overdueNoticeText(
         if (single) {
             val copies = if (first.quantity > 1) " (${first.quantity} exemplares)" else ""
             sb.append("${group.name.trim()}$turma está com o livro “${first.bookTitle.trim()}”$copies, ")
-            sb.append("que deveria ter sido devolvido em ${date(first.dueDate)}. Já são ${daysText(daysLate(first, now))} de atraso.")
+            sb.append("que deveria ter sido devolvido em ${date(first.dueDate)}. Já são ${daysText(first.daysLate(now))} de atraso.")
         } else {
             sb.append("${group.name.trim()}$turma está com estes livros atrasados:\n")
             sb.append(group.loans.joinToString("\n") { bookLine(it, now, date) })
@@ -121,7 +115,7 @@ fun overdueNoticeText(
         if (single) {
             val copies = if (first.quantity > 1) " (${first.quantity} exemplares)" else ""
             sb.append("O livro “${first.bookTitle.trim()}”$copies deveria ter sido devolvido em ${date(first.dueDate)}. ")
-            sb.append("Já são ${daysText(daysLate(first, now))} de atraso.")
+            sb.append("Já são ${daysText(first.daysLate(now))} de atraso.")
         } else {
             sb.append("Estes livros estão com a devolução atrasada:\n")
             sb.append(group.loans.joinToString("\n") { bookLine(it, now, date) })

@@ -20,18 +20,20 @@ class LoanDueSummaryTest {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val dueToday = startToday + 12 * 60 * 60 * 1000L
-        val overdue = startToday - 24 * 60 * 60 * 1000L
+        val dueEarlierToday = startToday + 8 * 60 * 60 * 1000L // são 10h: o prazo é o dia todo, ainda não atrasou
+        val overdue = startToday - 60 * 60 * 1000L // ontem à noite
         val dueTomorrow = startToday + 36 * 60 * 60 * 1000L
         val loans = listOf(
             loan(id = 1, dueDate = dueToday),
             loan(id = 2, dueDate = overdue),
             loan(id = 3, dueDate = dueTomorrow),
-            loan(id = 4, dueDate = overdue, returnDate = now)
+            loan(id = 4, dueDate = overdue, returnDate = now),
+            loan(id = 5, dueDate = dueEarlierToday)
         )
 
         val result = summarizeActiveLoans(loans, now)
 
-        assertEquals(1, result.dueToday)
+        assertEquals(2, result.dueToday)
         assertEquals(1, result.overdue)
         assertEquals(1, result.upcoming)
     }

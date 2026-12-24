@@ -33,8 +33,7 @@ class TeacherPanelViewTest {
     private val caio = BorrowerEntity(3, "Caio Reis", "Aluno", "2024003", classRoom = "9º A")
     private fun loan(id: Int, title: String, who: BorrowerEntity, due: Long) =
         LoanEntity(id, id, title, "Autor", who.name, who.loanClassLabel(), now - 9 * DAY_MS, due, null, 1, who.id)
-    // Meio dia a mais: o teste não muda de resultado se rodar devagar.
-    private val loans = listOf(loan(1, "Dom Casmurro", ana, now - 2 * DAY_MS + DAY_MS / 2), loan(2, "Iracema", bia, now + 3 * DAY_MS), loan(3, "Senhora", caio, now - DAY_MS))
+    private val loans = listOf(loan(1, "Dom Casmurro", ana, now - 2 * DAY_MS), loan(2, "Iracema", bia, now + 3 * DAY_MS), loan(3, "Senhora", caio, now - DAY_MS))
     private val files = mutableListOf<String>()
 
     private fun show(rooms: String) = rule.setContent {

@@ -3,6 +3,7 @@ package com.example.notice
 import com.example.data.BorrowerEntity
 import com.example.data.DAY_MS
 import com.example.data.LoanEntity
+import com.example.data.daysLate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,11 +22,11 @@ class OverdueNoticeTest {
         LoanEntity(id = id, bookId = id, bookTitle = title, bookAuthor = "Autoria", borrowerName = name, borrowerClass = cls, loanDate = 0, dueDate = due, returnDate = returned, quantity = qty, borrowerId = borrowerId)
 
     @Test
-    fun countsWholeDaysLateAndAtLeastOne() {
-        assertEquals(0, daysLate(loan(1, "A", due = now), now))
-        assertEquals(1, daysLate(loan(1, "A", due = now - 1), now))
-        assertEquals(5, daysLate(loan(1, "A", due = now - 5 * DAY_MS), now))
-        assertEquals(0, daysLate(loan(1, "A", due = now - 5 * DAY_MS, returned = now), now))
+    fun countsCalendarDaysLate() {
+        assertEquals(0L, loan(1, "A", due = now).daysLate(now))
+        assertEquals(1L, loan(1, "A", due = now - DAY_MS).daysLate(now))
+        assertEquals(5L, loan(1, "A", due = now - 5 * DAY_MS).daysLate(now))
+        assertEquals(0L, loan(1, "A", due = now - 5 * DAY_MS, returned = now).daysLate(now))
     }
 
     @Test

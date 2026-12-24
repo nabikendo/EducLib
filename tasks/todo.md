@@ -24,6 +24,7 @@
 
 - [x] Fatias 1 a 4 do `tasks/reservas-fila-plano.md` (PRs #31 a #36): status `WAITING`/`APPROVED`/`REJECTED`, regras em `shared`, aprovar e rejeitar no Android.
 - [x] Ordem de atendimento (`bookQueue`): aprovadas primeiro, depois as que esperam, por ordem de chegada; rejeitadas ficam fora. Promover respeita a fila: o exemplar vai para quem está na frente, e aprovar passa a reserva à frente.
+- [x] O balcão não empresta exemplar guardado para a fila: quem não reservou leva só o que sobra; quem está na frente leva pelo balcão e sai da fila.
 - [x] O mesmo leitor não entra duas vezes na fila do mesmo livro, nem reserva o livro que já está com ele (`reservationRefusal`).
 - [x] Android: promover é uma transação só (empréstimo e saída da fila juntos); posição na fila nos cartões e no detalhe do livro.
 - [x] Computador (fatia 5): Reservar no Acervo quando o livro está esgotado; Empréstimos > Reservas com aprovar, rejeitar, emprestar e cancelar (com desfazer).

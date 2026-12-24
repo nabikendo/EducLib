@@ -105,4 +105,26 @@ class ReservationRulesTest {
         assertEquals("Este leitor está bloqueado por atraso.", reservationRefusal(book(available = 0), ana.copy(blockedUntil = 5_000), emptyList(), emptyList(), now))
         assertEquals("Leitor não encontrado.", reservationRefusal(book(available = 0), null, emptyList(), emptyList(), now))
     }
+
+    @Test
+    fun counterKeepsReservedCopiesForTheQueue() {
+        val ana = BorrowerEntity(id = 7, name = "Ana", type = "Aluno", identifier = "7")
+        val bia = BorrowerEntity(id = 8, name = "Bia", type = "Aluno", identifier = "8")
+        val first = reservation(id = 1, bookId = 1, requestDate = 1).copy(borrowerName = "Carla", borrowerId = 9)
+        val anas = reservation(id = 2, bookId = 1, requestDate = 2).copy(borrowerName = "Ana", borrowerId = 7)
+
+        assertNull(queueLendRefusal(book(available = 1), 1, bia, emptyList()))
+        assertEquals(
+            "“Dom Casmurro” está reservado para Carla e mais 1 leitor na fila. Empreste pela reserva, em Reservas, ou ponha Bia na fila.",
+            queueLendRefusal(book(available = 2), 1, bia, listOf(first, anas))
+        )
+        assertEquals(
+            "Há 1 reserva antes de Ana na fila de “Dom Casmurro”. Empreste primeiro para quem está na frente, ou aprove a reserva de Ana em Reservas.",
+            queueLendRefusal(book(available = 1), 1, ana, listOf(first, anas))
+        )
+        // Sobra exemplar depois de atender quem está na frente.
+        assertNull(queueLendRefusal(book(available = 2), 1, ana, listOf(first, anas)))
+        // Reserva rejeitada não guarda exemplar.
+        assertNull(queueLendRefusal(book(available = 1), 1, bia, listOf(first.copy(status = ReservationEntity.STATUS_REJECTED))))
+    }
 }

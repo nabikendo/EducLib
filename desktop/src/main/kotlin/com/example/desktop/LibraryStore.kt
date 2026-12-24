@@ -7,6 +7,7 @@ import com.example.tools.UndoStep
 import com.example.desk.deskRefusal
 import com.example.data.borrowerDeletionRefusal
 import com.example.data.borrowerIn
+import com.example.data.isOf
 import com.example.data.duplicateRefusal
 import com.example.data.linkLoans
 import com.example.data.linkReservations
@@ -274,13 +275,17 @@ class LibraryStore(
         val now = clock()
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: throw StoreException("Leitor não encontrado.")
-        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit)?.let { throw StoreException(it) }
+        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit, d.reservations)?.let { throw StoreException(it) }
         commit { it.withLoans(items, borrower, now) }
     }
 
+    /** Grava os empréstimos; quem leva o livro sai da fila dele. */
     private fun LibraryData.withLoans(items: List<DeskItem>, borrower: BorrowerEntity, now: Long): LibraryData {
         val borrowerClass = borrower.loanClassLabel()
-        return items.fold(this) { cur, item ->
+        val leftQueue = copy(reservations = reservations.filterNot { r ->
+            r.status != ReservationEntity.STATUS_REJECTED && items.any { it.bookId == r.bookId } && r.isOf(borrower)
+        })
+        return items.fold(leftQueue) { cur, item ->
             val book = cur.books.first { it.id == item.bookId }
             val loan = LoanEntity(
                 id = nextId(cur.loans) { it.id },

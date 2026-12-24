@@ -108,4 +108,19 @@ class ReservationQueueTest {
         assertEquals(0, database.loanDao().getActiveLoansSnapshot().size)
         assertEquals(1, database.bookDao().getBookById(1)!!.availableQuantity)
     }
+
+    @Test
+    fun counterKeepsReservedCopyAndFirstInLineLeavesQueue() = runBlocking {
+        seed(total = 1)
+        repository.reserve(1, 1)
+
+        assertEquals(
+            "“Dom Casmurro” está reservado para Ana na fila. Empreste pela reserva, em Reservas, ou ponha Bruno na fila.",
+            repository.lendAll(listOf(com.example.desk.DeskItem(1)), 2)
+        )
+        assertEquals(1, database.bookDao().getBookById(1)!!.availableQuantity)
+
+        assertNull(repository.lendAll(listOf(com.example.desk.DeskItem(1)), 1))
+        assertEquals(0, reservations().size)
+    }
 }

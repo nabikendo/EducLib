@@ -156,11 +156,18 @@ class LibraryRepository(
      * Empresta vários livros a um leitor numa transação só. Devolve o motivo da recusa, ou null se todos
      * foram registrados. As regras são as mesmas do desktop ([deskRefusal]).
      */
-    suspend fun lendAll(items: List<com.example.desk.DeskItem>, borrowerId: Int): String? = database.withTransaction {
+    /**
+     * Empresta no balcão. Exemplares guardados para a fila de reservas não saem para quem não está na
+     * frente dela; quem leva o livro sai da fila dele. [checkQueue] é falso só quando a própria reserva
+     * vira empréstimo, que já conferiu a fila.
+     */
+    suspend fun lendAll(items: List<com.example.desk.DeskItem>, borrowerId: Int, checkQueue: Boolean = true): String? = database.withTransaction {
         val now = clock()
         val borrower = borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.id == borrowerId }
         val books = items.mapNotNull { bookDao.getBookById(it.bookId) }
-        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now, getStudentLimit())?.let { return@withTransaction it }
+        val reservations = reservationDao.getAllReservationsSnapshot()
+        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now, getStudentLimit(), if (checkQueue) reservations else emptyList())
+            ?.let { return@withTransaction it }
         borrower!!
         val borrowerClass = borrower.loanClassLabel()
         val dueDate = loanDueDate(borrowerClass, now, getStudentLoanDays(), getTeacherLoanDays())
@@ -174,6 +181,9 @@ class LibraryRepository(
             )
             bookDao.updateBook(book.afterLoan(item.quantity, now))
         }
+        reservations
+            .filter { r -> r.status != ReservationEntity.STATUS_REJECTED && items.any { it.bookId == r.bookId } && r.isOf(borrower) }
+            .forEach { reservationDao.deleteReservationById(it.id) }
         null
     }
 
@@ -336,7 +346,7 @@ class LibraryRepository(
         val book = bookDao.getBookById(reservation.bookId)
         promotionRefusal(reservation, book, reader, clock(), reservationDao.getAllReservationsSnapshot())
             ?.let { return@withTransaction it }
-        lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id)?.let { return@withTransaction it }
+        lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id, checkQueue = false)?.let { return@withTransaction it }
         reservationDao.deleteReservationById(reservation.id)
         null
     }

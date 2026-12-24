@@ -94,4 +94,26 @@ class LibraryStoreReservationTest {
         assertTrue(s.undo(step))
         assertEquals(listOf(id), s.data.value.reservations.map { it.id })
     }
+
+    @Test
+    fun counterCannotTakeReservedCopyAndFirstInLineLeavesQueue() {
+        val s = store()
+        val bookId = s.saveBook(book())
+        val ana = s.saveBorrower(reader("Ana", "1"))
+        val bruno = s.saveBorrower(reader("Bruno", "2"))
+        val carla = s.saveBorrower(reader("Carla", "3"))
+        s.lend(bookId, carla)
+        s.reserve(bookId, ana)
+        s.returnLoan(s.data.value.loans.single().id)
+
+        // O exemplar devolvido está guardado para a Ana.
+        assertEquals(
+            "“Dom Casmurro” está reservado para Ana na fila. Empreste pela reserva, em Reservas, ou ponha Bruno na fila.",
+            assertFailsWith<StoreException> { s.lend(bookId, bruno) }.message
+        )
+        // Pelo balcão, a própria Ana leva, e a reserva dela sai da fila.
+        s.lend(bookId, ana)
+        assertTrue(s.data.value.reservations.isEmpty())
+        assertEquals(ana, s.data.value.loans.single { it.returnDate == null }.borrowerId)
+    }
 }

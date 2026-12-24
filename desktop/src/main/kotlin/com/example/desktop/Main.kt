@@ -587,12 +587,12 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
         title = { Text("Emprestar") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit)
+                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations)
                 problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
         confirmButton = {
-            Button(enabled = state.canLend(data.borrowers, data.books, data.loans, store.studentLimit), onClick = {
+            Button(enabled = state.canLend(data.borrowers, data.books, data.loans, store.studentLimit, data.reservations), onClick = {
                 val items = state.itemsFor(borrower!!)
                 try {
                     store.lendAll(items, borrower.id)

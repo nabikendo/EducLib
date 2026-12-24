@@ -50,6 +50,29 @@ fun reservationRefusal(
     else -> null
 }
 
+/**
+ * Motivo para o balcão não emprestar [quantity] exemplar(es) do livro a [borrower] por causa da fila,
+ * ou null se pode. Exemplares disponíveis ficam guardados para quem está na fila: quem não reservou
+ * só leva o que sobra depois de atender a fila inteira, e quem reservou, o que sobra depois de quem
+ * está na frente dele.
+ */
+fun queueLendRefusal(book: BookEntity, quantity: Int, borrower: BorrowerEntity, reservations: List<ReservationEntity>): String? {
+    val queue = bookQueue(reservations, book.id)
+    if (queue.isEmpty()) return null
+    val mine = queue.indexOfFirst { it.isOf(borrower) }
+    val ahead = if (mine >= 0) mine else queue.size
+    if (book.availableQuantity - ahead >= quantity) return null
+    return if (mine >= 0) {
+        (if (ahead == 1) "Há 1 reserva antes de ${borrower.name} na fila de “${book.title}”." else "Há $ahead reservas antes de ${borrower.name} na fila de “${book.title}”.") +
+            " Empreste primeiro para quem está na frente, ou aprove a reserva de ${borrower.name} em Reservas."
+    } else {
+        val first = queue.first().borrowerName
+        val others = queue.size - 1
+        "“${book.title}” está reservado para $first" + (if (others == 0) "" else if (others == 1) " e mais 1 leitor" else " e mais $others leitores") +
+            " na fila. Empreste pela reserva, em Reservas, ou ponha ${borrower.name} na fila."
+    }
+}
+
 /** Transições permitidas: só uma reserva em espera pode ser aprovada ou rejeitada. */
 fun canChangeStatus(from: String, to: String): Boolean =
     from == ReservationEntity.STATUS_WAITING &&

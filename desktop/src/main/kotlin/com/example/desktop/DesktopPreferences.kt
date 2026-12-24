@@ -26,6 +26,11 @@ class DesktopPreferences(private val dataDir: Path) {
     var dailyCopy by flag("copia_diaria")
     var updateCheck by flag("procurar_atualizacao")
 
+    /** Última versão cujas novidades a pessoa já viu (ver [DesktopNews]). */
+    var lastSeenNews: String?
+        get() = values.getProperty("novidades_vistas")
+        set(value) { if (value != null) store("novidades_vistas", value) }
+
     private var keyboardState by mutableStateOf(runCatching { KeyboardTheme.valueOf(values.getProperty("teclado")) }.getOrDefault(KeyboardTheme.SISTEMA))
     var keyboard: KeyboardTheme
         get() = keyboardState

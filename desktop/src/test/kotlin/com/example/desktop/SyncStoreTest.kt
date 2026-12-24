@@ -181,6 +181,23 @@ class SyncStoreTest {
     }
 
     @Test
+    fun aBookWhoseCoverWasJustChangedHereIsNotDeletedByThePhone() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        phone.saveBook(book("Dois"))
+        sync(phone, computer)
+        computer.setCover(computer.idOf("Um"), byteArrayOf(9))
+        computer.setCover(computer.idOf("Dois"), null) // nada mudou: salvar sem capa não conta como edição
+        phone.deleteBook(phone.idOf("Um"))
+        phone.deleteBook(phone.idOf("Dois"))
+        assertEquals(1, sync(phone, computer).kept)
+        assertEquals(setOf("Um"), phone.titles())
+        assertEquals(setOf("Um"), computer.titles())
+        assertContentEquals(byteArrayOf(9), Files.readAllBytes(phone.covers.file(phone.idOf("Um"))))
+    }
+
+    @Test
     fun whatIsRememberedStaysOutOfExportedCopiesAndIsForgottenWithThePhone() {
         val phone = open(dirB)
         val computer = open(dirA)

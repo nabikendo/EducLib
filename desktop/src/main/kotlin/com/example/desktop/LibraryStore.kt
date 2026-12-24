@@ -607,9 +607,13 @@ class LibraryStore(
     }
 
     /** Guarda ou tira (null) a capa. Tirar fica registrado, para a sincronização não trazer a capa de volta. */
+    @Synchronized
     fun setCover(bookId: Int, bytes: ByteArray?) {
         val key = _data.value.books.firstOrNull { it.id == bookId }?.let { SyncKey(SyncKind.BOOK, it.uid) } ?: return
+        if (covers.find(bookId)?.let(Files::readAllBytes).contentEquals(bytes)) return
         setPhoto(key, bookId, bytes)
+        // Trocar a capa é editar o livro, como no celular: uma exclusão feita lá sem ver a capa nova não o apaga.
+        replaceWith { d -> d.copy(books = d.books.map { if (it.id == bookId) it.copy(updatedAt = clock()) else it }) }
     }
 
     @Synchronized

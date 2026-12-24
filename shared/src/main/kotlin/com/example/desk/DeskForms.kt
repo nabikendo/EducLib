@@ -51,7 +51,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun Long.day() = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("pt-BR")).format(Date(this))
+internal fun Long.day() = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("pt-BR")).format(Date(this))
 
 /** O que está sobre o balcão num empréstimo: um leitor, os livros e quantos de cada. */
 @Stable
@@ -139,10 +139,11 @@ fun LendForm(
     overdueBlockDays: Int = com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS,
     scanButton: (@Composable () -> Unit)? = null,
     startFocused: Boolean = false,
-    onRegister: ((String) -> Unit)? = null
+    onRegister: ((String) -> Unit)? = null,
+    /** Uma janela dura segundos; o modo balcão fica aberto o dia todo e passa a hora certa. */
+    now: Long = remember { System.currentTimeMillis() }
 ) {
-    val now = remember { System.currentTimeMillis() }
-    val readers = remember(borrowers, loans, overdueBlockDays) { readerOptions(borrowers, loans, now, overdueBlockDays) }
+    val readers = remember(borrowers, loans, overdueBlockDays, now) { readerOptions(borrowers, loans, now, overdueBlockDays) }
     val titles = remember(books) { bookOptions(books) }
     val borrower = state.borrower(borrowers)
     // Leitor USB: cada código cai no campo certo, seja qual for o campo em que o cursor está.
@@ -288,13 +289,13 @@ fun loanOptions(loans: List<LoanEntity>, now: Long): List<TokenOption> = loans.f
 @Composable
 fun ReturnForm(
     state: ReturnState, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>,
-    scanButton: (@Composable () -> Unit)? = null, startFocused: Boolean = false
+    scanButton: (@Composable () -> Unit)? = null, startFocused: Boolean = false,
+    now: Long = remember { System.currentTimeMillis() }
 ) {
-    val now = remember { System.currentTimeMillis() }
     val onCode = { code: String -> isDeskCode(code, borrowers, books).also { if (it) state.scan(code, borrowers, books, loans, now) } }
     val active = remember(loans) { loans.filter { it.returnDate == null } }
-    val readers = remember(borrowers, loans) { readerOptions(borrowers.filter { b -> active.any { it.isOf(b) } }, loans, now) }
-    val options = remember(active, state.reader) { loanOptions(active.filter { state.reader.isEmpty() || it.belongsTo(state.reader[0].id, borrowers) }, now) }
+    val readers = remember(borrowers, loans, now) { readerOptions(borrowers.filter { b -> active.any { it.isOf(b) } }, loans, now) }
+    val options = remember(active, state.reader, now) { loanOptions(active.filter { state.reader.isEmpty() || it.belongsTo(state.reader[0].id, borrowers) }, now) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TokenField(
             "Leitor (opcional)", "Mostrar só os livros de alguém", readers, state.reader, { state.pickReader(it, loans, borrowers) },

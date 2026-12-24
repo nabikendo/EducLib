@@ -411,6 +411,22 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    /** O que está sobre a mesa no modo balcão. Mora aqui para virar a tela ou abrir a câmera não apagar. */
+    val desk = com.example.desk.DeskModeState()
+
+    fun openDesk(context: Context) {
+        // Um "Desfazer" de antes não pode ficar na mão do monitor.
+        _undo.value = null
+        desk.reset()
+        com.example.security.DeskMode.start(context)
+    }
+
+    fun closeDesk(context: Context) {
+        _undo.value = null
+        com.example.security.DeskMode.stop(context)
+        desk.reset()
+    }
+
     // --- Loan Operations ---
     /** Empresta tudo ou nada. [onResult] recebe o motivo da recusa, ou null se deu certo. */
     fun lendAll(context: Context, items: List<com.example.desk.DeskItem>, borrowerId: Int, onResult: (String?) -> Unit) {

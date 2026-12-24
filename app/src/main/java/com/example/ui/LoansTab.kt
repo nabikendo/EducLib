@@ -78,6 +78,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
     val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
     var lending by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
+    var openingDesk by remember { mutableStateOf(false) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
     var noticeGroup by remember { mutableStateOf<OverdueGroup?>(null) }
     var noticeList by remember { mutableStateOf(false) }
@@ -100,6 +101,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
         }
     }
 
+    if (openingDesk) DeskModeStartDialog(viewModel) { openingDesk = false }
     if (lending) LendDialog(viewModel) { lending = false }
     if (receiving) ReturnDialog(viewModel) { receiving = false }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -127,7 +129,11 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         late > 1 -> "$open em aberto, $late atrasados"
                         else -> "$open em aberto, todos em dia"
                     }
-                }
+                },
+                // No celular o título ocupa a linha: lá o modo balcão abre por Ajustes.
+                trailing = if (isTablet) ({
+                    TextButton(onClick = { openingDesk = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Modo balcão") }
+                }) else null
             )
         }
 

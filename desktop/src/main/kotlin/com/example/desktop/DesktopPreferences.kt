@@ -31,6 +31,30 @@ class DesktopPreferences(private val dataDir: Path) {
         get() = values.getProperty("novidades_vistas")
         set(value) { if (value != null) store("novidades_vistas", value) }
 
+    /** Hash da senha que tira do modo balcão; null se ainda não foi criada. */
+    var deskPin: String?
+        get() = values.getProperty("balcao_senha")
+        set(value) { if (value != null) store("balcao_senha", value) }
+
+    /** Erros seguidos na senha do balcão, para reabrir o programa não dar tentativas novas. Se não der para gravar, vale até fechar. */
+    var deskPinMistakes: Int
+        get() = values.getProperty("balcao_erros")?.toIntOrNull() ?: 0
+        set(value) { runCatching { store("balcao_erros", value.toString()) } }
+
+    private var deskState by mutableStateOf(values.getProperty("balcao_aberto") == "sim")
+
+    /**
+     * Modo balcão aberto. Fica gravado: fechar o programa não sai dele. Para abrir, precisa ter gravado; para
+     * sair, vale na hora mesmo que o disco recuse, senão a pessoa certa ficaria presa.
+     */
+    var deskMode: Boolean
+        get() = deskState
+        set(value) {
+            val saved = runCatching { store("balcao_aberto", if (value) "sim" else "nao") }
+            if (value) saved.onFailure { values.setProperty("balcao_aberto", "nao"); throw it }
+            deskState = value
+        }
+
     private var keyboardState by mutableStateOf(runCatching { KeyboardTheme.valueOf(values.getProperty("teclado")) }.getOrDefault(KeyboardTheme.SISTEMA))
     var keyboard: KeyboardTheme
         get() = keyboardState

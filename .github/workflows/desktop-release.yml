@@ -50,6 +50,34 @@ jobs:
             exit 1
           fi
           echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+      # Antes de gastar tempo gerando os instaladores: a chave privada precisa estar no secret e
+      # combinar com a chave pública embutida no app. Sem isso o atualizador recusaria a versão nova.
+      - name: Check update signing key
+        env:
+          DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
+        run: |
+          PUB=desktop/src/main/resources/educlib-update-signing-key.pem
+          if [ -z "$DESKTOP_UPDATE_SIGNING_KEY" ]; then
+            echo "Secret DESKTOP_UPDATE_SIGNING_KEY não configurado. Veja 'Assinatura das atualizações do computador' no README." >&2
+            exit 1
+          fi
+          if [ ! -f "$PUB" ]; then
+            echo "Falta a chave pública em $PUB." >&2
+            exit 1
+          fi
+          umask 077
+          KEY="$RUNNER_TEMP/update-signing-key.pem"
+          printf '%s\n' "$DESKTOP_UPDATE_SIGNING_KEY" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          if [ "$(openssl pkey -in "$KEY" -noout -text_pub 2>/dev/null | head -1)" != "ED25519 Public-Key:" ]; then
+            echo "O secret DESKTOP_UPDATE_SIGNING_KEY precisa ser uma chave privada Ed25519 em PEM." >&2
+            exit 1
+          fi
+          if [ "$(openssl pkey -in "$KEY" -pubout)" != "$(openssl pkey -pubin -in "$PUB" -pubout)" ]; then
+            echo "A chave do secret não corresponde à chave pública embutida no app ($PUB)." >&2
+            exit 1
+          fi
+          echo "Chave de assinatura confere com a chave pública do app."
 
   package:
     needs: verify
@@ -106,6 +134,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout public key
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: desktop/src/main/resources/educlib-update-signing-key.pem
+          sparse-checkout-cone-mode: false
+          path: src
       - name: Download installers
         uses: actions/download-artifact@v4
         with:
@@ -124,6 +158,22 @@ jobs:
           find . -mindepth 1 -type d -empty -delete
           sha256sum EducLib-Desktop-* > SHA256SUMS.txt
           ls -la
+      # Assina a lista de hashes (Ed25519, assinatura crua de 64 bytes). O atualizador do app confere
+      # esta assinatura com a chave pública embutida antes de aceitar qualquer instalador.
+      - name: Sign checksums
+        working-directory: dist
+        env:
+          DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
+        run: |
+          umask 077
+          KEY="$RUNNER_TEMP/update-signing-key.pem"
+          printf '%s\n' "$DESKTOP_UPDATE_SIGNING_KEY" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          openssl pkeyutl -sign -inkey "$KEY" -rawin -in SHA256SUMS.txt -out SHA256SUMS.txt.sig
+          test "$(wc -c < SHA256SUMS.txt.sig)" -eq 64
+          # Confere com a chave pública do app, a mesma que o atualizador vai usar.
+          openssl pkeyutl -verify -pubin -inkey ../src/desktop/src/main/resources/educlib-update-signing-key.pem \
+            -rawin -in SHA256SUMS.txt -sigfile SHA256SUMS.txt.sig
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,9 +191,9 @@ jobs:
 
           - **Qualquer Linux 64 bits (sem instalar):** baixe \`EducLib-Desktop-$V-Linux-x86_64.AppImage\`, rode \`chmod +x\` no arquivo e abra.
 
-          Os instaladores já trazem o Java. Para conferir os arquivos, use \`SHA256SUMS.txt\`.
+          Os instaladores já trazem o Java. Para conferir os arquivos, use \`SHA256SUMS.txt\`; a lista é assinada em \`SHA256SUMS.txt.sig\` (veja o README).
 
-          **Atualizações:** em *Backup e configurações → Atualização*, o app procura versões novas, baixa o instalador e confere o SHA-256 antes de você abrir. Ele não instala nada sozinho.
+          **Atualizações:** em *Backup e configurações → Atualização*, o app procura versões novas, confere a assinatura da lista de instaladores, baixa o instalador e confere o SHA-256 antes de você abrir. Ele não instala nada sozinho.
 
           **Dados:** ficam só no computador (\`%APPDATA%\\EducLib\` ou \`~/.local/share/educlib\`). Para trazer o acervo do celular, exporte o backup JSON no Android e use *Backup → Importar backup*; a importação substitui os dados do computador.
 

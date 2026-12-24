@@ -1,8 +1,8 @@
 # EducLib: estado e pendências
 
-## Estado em 2026-12-23
+## Estado em 2026-12-24
 
-- Android **17.1.1** (`versionCode` 36), com as correções da análise do repositório, e computador **1.6.0** (publicado na release `v17.1.0`).
+- Android **17.3.0** (`versionCode` 38), com os PRs #82 a #90. O computador publicado ainda é o **1.6.0** (na release `v17.1.0`): a 1.7.0 não chegou a sair, e a **1.8.0**, que junta as novidades das duas, espera a chave de assinatura das atualizações.
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.

@@ -38,6 +38,7 @@ import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.data.isOf
+import com.example.data.ReservationEntity
 import com.example.data.loanClassLabel
 import com.example.data.loanDueDate
 import com.example.ui.theme.LibraryInk
@@ -91,6 +92,7 @@ fun LendForm(
     studentDays: Long,
     teacherDays: Long,
     studentLimit: Int = 0,
+    reservations: List<ReservationEntity> = emptyList(),
     scanButton: (@Composable () -> Unit)? = null,
     onRegister: ((String) -> Unit)? = null
 ) {
@@ -114,7 +116,7 @@ fun LendForm(
             val book = books.firstOrNull { it.id == item.bookId }
             if (book != null && book.availableQuantity > 1) Quantity(book, item.quantity) { state.quantities[book.id] = it }
         }
-        val problem = state.note ?: borrower?.let { if (state.items.isEmpty()) deskRefusal(listOf(DeskItem(-1)), it, books, loans, now, studentLimit)?.takeIf { m -> m != "Livro não encontrado." } else deskRefusal(state.itemsFor(it), it, books, loans, now, studentLimit) }
+        val problem = state.note ?: borrower?.let { if (state.items.isEmpty()) deskRefusal(listOf(DeskItem(-1)), it, books, loans, now, studentLimit)?.takeIf { m -> m != "Livro não encontrado." } else deskRefusal(state.itemsFor(it), it, books, loans, now, studentLimit, reservations) }
         if (problem != null) Problem(problem)
         else if (borrower != null && state.chosen.isNotEmpty()) {
             val days = if (borrower.type == "Aluno") studentDays else teacherDays
@@ -123,8 +125,8 @@ fun LendForm(
     }
 }
 
-fun LendState.canLend(borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, studentLimit: Int = 0): Boolean =
-    borrower(borrowers).let { it != null && deskRefusal(items.map { i -> if (it.type == "Aluno") i.copy(quantity = 1) else i }, it, books, loans, System.currentTimeMillis(), studentLimit) == null }
+fun LendState.canLend(borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, studentLimit: Int = 0, reservations: List<ReservationEntity> = emptyList()): Boolean =
+    borrower(borrowers).let { it != null && deskRefusal(items.map { i -> if (it.type == "Aluno") i.copy(quantity = 1) else i }, it, books, loans, System.currentTimeMillis(), studentLimit, reservations) == null }
 
 /** O que gravar: aluno leva sempre um exemplar de cada, mesmo que a quantidade tenha sido mexida antes de trocar o leitor. */
 fun LendState.itemsFor(borrower: BorrowerEntity): List<DeskItem> = if (borrower.type == "Aluno") items.map { it.copy(quantity = 1) } else items

@@ -4,6 +4,8 @@ import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.Isbn
 import com.example.data.LoanEntity
+import com.example.data.ReservationEntity
+import com.example.data.queueLendRefusal
 import com.example.data.isOf
 import com.example.data.loanRefusal
 import com.example.print.bookCode
@@ -16,9 +18,10 @@ data class DeskItem(val bookId: Int, val quantity: Int = 1)
 
 /**
  * Por que este empréstimo não pode ser feito, ou null se pode. Confere todos os livros antes de gravar
- * qualquer um: ou saem todos, ou não sai nenhum.
+ * qualquer um: ou saem todos, ou não sai nenhum. Com [reservations], os exemplares guardados para a
+ * fila de reservas não saem pelo balcão (veja [queueLendRefusal]).
  */
-fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<BookEntity>, loans: List<LoanEntity>, now: Long, studentLimit: Int = 0): String? {
+fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<BookEntity>, loans: List<LoanEntity>, now: Long, studentLimit: Int = 0, reservations: List<ReservationEntity> = emptyList()): String? {
     if (borrower == null) return "Leitor não encontrado."
     if (items.isEmpty()) return "Escolha pelo menos um livro."
     if (items.distinctBy { it.bookId }.size != items.size) return "O mesmo livro aparece duas vezes."
@@ -28,6 +31,7 @@ fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<Bo
             return "O limite é de $studentLimit ${if (studentLimit == 1) "livro" else "livros"} por aluno, e ${borrower.name} " + (if (has == 0) "ainda não tem nenhum." else "já está com $has.")
     }
     return items.firstNotNullOfOrNull { item -> loanRefusal(books.firstOrNull { it.id == item.bookId }, item.quantity, borrower, loans, now) }
+        ?: items.firstNotNullOfOrNull { item -> books.firstOrNull { it.id == item.bookId }?.let { queueLendRefusal(it, item.quantity, borrower, reservations) } }
 }
 
 /** O que um código lido no balcão representa. */

@@ -152,6 +152,15 @@ jobs:
       - name: Build signed release APK
         if: steps.tag.outputs.skip != 'true'
         run: ./gradlew assembleRelease --stacktrace
+      # Com o R8 ligado, os nomes no relato de uma falha saem ofuscados; este arquivo os traduz de volta.
+      - name: Keep R8 mapping
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping-${{ env.APP_VERSION }}
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Verify APK metadata and signing continuity
         if: steps.tag.outputs.skip != 'true'
         env:

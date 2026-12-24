@@ -392,18 +392,17 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     // --- Reservation Methods ---
+    /** Põe o leitor na fila do livro. [onResult] recebe o motivo da recusa, ou null se reservou. */
     fun createReservation(
         context: Context,
         bookId: Int,
         borrower: BorrowerEntity,
-        onResult: (Boolean) -> Unit
+        onResult: (String?) -> Unit
     ) {
         viewModelScope.launch {
-            val success = repository.createReservation(bookId, borrower.name, borrower.loanClassLabel(), borrower.id)
-            onResult(success)
-            if (success) {
-                triggerAutoBackup(context)
-            }
+            val refusal = runCatching { repository.reserve(bookId, borrower.id) }.getOrElse { "Não foi possível registrar a reserva." }
+            onResult(refusal)
+            if (refusal == null) triggerAutoBackup(context)
         }
     }
 
@@ -422,16 +421,14 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    /** Transforma a reserva em empréstimo, com as mesmas regras do balcão. [onResult] recebe o motivo da recusa, ou null. */
+    /**
+     * Transforma a reserva em empréstimo, com as mesmas regras do balcão e respeitando a fila.
+     * [onResult] recebe o motivo da recusa, ou null.
+     */
     fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            val reader = reservation.borrowerIn(allBorrowers.value)
-            val refusal = when {
-                reservation.status == ReservationEntity.STATUS_REJECTED -> "Esta reserva foi rejeitada."
-                reader == null -> "Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor."
-                else -> runCatching { repository.lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
-            }
-            if (refusal == null) { repository.deleteReservationById(reservation.id); triggerAutoBackup(context) }
+            val refusal = runCatching { repository.promoteReservation(reservation.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
+            if (refusal == null) triggerAutoBackup(context)
             onResult(refusal)
         }
     }
@@ -448,6 +445,43 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             BackupManager.saveAutoBackup(context, repository.createBackupSnapshot())
             LoansWidgetProvider.requestUpdate(context)
+        }
+    }
+
+    // --- Sincronização com o computador pelo Wi-Fi ---
+
+    private val phoneSync = com.example.sync.PhoneSync(repository)
+
+    /** Computadores com a sincronização aberta nesta rede. */
+    fun searchComputers(onResult: (List<com.example.sync.FoundComputer>, String?) -> Unit) {
+        viewModelScope.launch {
+            val found = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.search() } }
+            onResult(found.getOrDefault(emptyList()), found.exceptionOrNull()?.let { "Não deu para procurar na rede: ${it.localizedMessage}" })
+        }
+    }
+
+    /**
+     * Sincroniza com o computador. [prompt] é chamado fora da thread principal e espera a pessoa conferir o código.
+     * Depois de juntar, atualiza a cópia automática e o widget, como numa importação.
+     */
+    fun syncWithComputer(context: Context, host: String, port: Int, prompt: com.example.sync.SyncPrompt, onResult: (com.example.sync.SyncResult?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(host, port, prompt) } }
+            if (result.isSuccess) triggerAutoBackup(context)
+            onResult(result.getOrNull(), result.exceptionOrNull()?.let { it.localizedMessage ?: "A sincronização falhou." })
+        }
+    }
+
+    fun pairedComputers(onResult: (List<com.example.sync.SyncPeer>) -> Unit) {
+        viewModelScope.launch {
+            onResult(kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.computers() }.getOrDefault(emptyList()) })
+        }
+    }
+
+    fun forgetComputer(fingerprint: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.forget(fingerprint) } }
+            onDone()
         }
     }
 

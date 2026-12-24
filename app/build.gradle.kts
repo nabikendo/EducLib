@@ -38,9 +38,19 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // R8: encolhe e ofusca o código e tira recursos sem uso. As regras do app estão em proguard-rules.pro.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+    }
+    // Igual ao release (mesmo R8 e mesmas regras), mas com outro applicationId e a chave de teste: instala ao
+    // lado do app oficial, sem tocar nos dados dele. Serve só para testar o R8 num aparelho; nunca publicar.
+    create("r8Test") {
+      initWith(getByName("release"))
+      applicationIdSuffix = ".r8teste"
+      versionNameSuffix = "-r8teste"
+      signingConfig = signingConfigs.getByName("debugConfig")
     }
     debug {
       if (file("${rootDir}/debug.keystore").exists()) { signingConfig = signingConfigs.getByName("debugConfig") }
@@ -54,7 +64,13 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      // Os testes de migração leem os esquemas exportados; mudar um deles roda os testes de novo.
+      all { it.inputs.dir("schemas") }
+    }
+  }
   // Código sem dependência de Android, compartilhado com o app de desktop (pasta desktop/).
   sourceSets {
     getByName("main") {
@@ -65,6 +81,10 @@ android {
     getByName("test") { kotlin.srcDir("../shared/src/test/kotlin") }
   }
 }
+
+// O Room grava o esquema de cada versão do banco em app/schemas. Esses arquivos vão para o git: os testes de
+// migração criam bancos das versões antigas a partir deles, e o CI falha se o esquema mudar sem o arquivo novo.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
@@ -95,6 +115,8 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  // Cifra o banco no aparelho (SQLCipher); a chave fica protegida pelo Android Keystore. Veja DatabaseKey.
+  implementation(libs.sqlcipher.android)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
   implementation(libs.kotlinx.coroutines.android)

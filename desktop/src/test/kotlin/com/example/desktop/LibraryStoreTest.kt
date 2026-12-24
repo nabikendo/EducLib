@@ -45,8 +45,10 @@ class LibraryStoreTest {
 
         val reopened = store()
         assertEquals(s.data.value, reopened.data.value)
-        // O arquivo de dados é um backup EducLib válido.
-        assertNull(BackupFormat.validate(BackupFormat.fromJson(Files.readString(dir.resolve("biblioteca.json")))!!))
+        // O arquivo de dados é cifrado e, aberto com a chave deste computador, é um backup EducLib válido.
+        val bytes = Files.readAllBytes(dir.resolve("biblioteca.json"))
+        assertTrue(com.example.data.LocalCrypto.isSealed(bytes))
+        assertNull(BackupFormat.validate(BackupFormat.fromJson(reopened.openLocalCopy(bytes))!!))
     }
 
     @Test
@@ -163,7 +165,9 @@ class LibraryStoreTest {
         Files.writeString(dir.resolve("biblioteca.json"), "{ isto não é json")
         val error = assertFailsWith<StoreException> { store() }
         assertNotNull(error.message)
-        assertTrue(Files.readString(dir.resolve("biblioteca.json")).startsWith("{ isto"))
+        // O conteúdo fica como estava, só que cifrado.
+        val key = LocalKeyStore.forThisComputer(dir).read()!!
+        assertEquals("{ isto não é json", com.example.data.LocalCrypto.open(key, Files.readAllBytes(dir.resolve("biblioteca.json"))).toString(Charsets.UTF_8))
     }
 
     @Test

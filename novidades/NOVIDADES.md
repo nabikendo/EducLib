@@ -16,13 +16,46 @@ Como escrever:
 
 ## 17.2.0
 
+**Antes de atualizar, salve uma cópia** em Ajustes › Cópia de segurança. Esta versão passa a guardar os dados cifrados no aparelho, e depois dela não dá para voltar para a 17.1.
+
+**Sincronizar com o computador**
+Em Ajustes › Sincronizar com o computador, o celular acha o EducLib do computador no Wi-Fi da escola e os dois juntam os dados, sem internet e sem nuvem. Na primeira vez, as duas telas mostram o mesmo código de seis dígitos para você confirmar.
+
+- Nada é apagado na junção: vale a edição mais recente.
+- Um cadastro apagado em só um dos aparelhos volta na próxima sincronização.
+- As fotos não vão junto.
+
+**Aviso de atraso pelo WhatsApp**
+Cada empréstimo atrasado tem o botão Avisar sobre o atraso, e o filtro Atrasados tem Avisar atrasados. A mensagem já vem escrita com todos os livros atrasados do leitor, para o aluno ou para o responsável. O app só abre o WhatsApp com o texto, e quem envia é você.
+
+**Reservas com fila**
+O livro devolvido vai para quem está na frente da fila: primeiro as reservas aprovadas, depois as que esperam, por ordem de chegada. Um leitor não entra duas vezes na fila do mesmo livro, e a posição na fila aparece no cartão e no detalhe do livro.
+
+**Dados protegidos**
+Nomes, turmas, telefones e empréstimos ficam cifrados no aparelho. Os dados que já existem são cifrados sozinhos na primeira abertura, sem perda. A cópia protegida e o JSON exportado continuam iguais.
+
 **Novidades ao atualizar**
 Depois de cada atualização, o EducLib mostra uma vez o que mudou. Para ver de novo, toque em Ajustes › Novidades desta versão.
 
+**Por dentro**
+O APK ficou menor e mais difícil de copiar.
+
 ### Computador 1.7.0
 
+**Sincronizar com o celular**
+Em Ajustes › Sincronizar com o celular, abra a janela e confirme o código de seis dígitos que aparece nas duas telas. O computador só fica à espera enquanto a janela está aberta. No Windows, o firewall pode perguntar na primeira vez.
+
+**Aviso de atraso pelo WhatsApp**
+Avisar, nas linhas atrasadas, e Avisar atrasados, no cabeçalho, abrem o WhatsApp com a mensagem pronta ou copiam o texto.
+
+**Reservas**
+O Acervo mostra Reservar quando o livro está esgotado, e Empréstimos › Reservas permite aprovar, rejeitar, emprestar e cancelar.
+
+**Dados protegidos**
+A biblioteca e as cópias diárias ficam cifradas neste computador. Para levar os dados a outro computador, use a cópia protegida: copiar a pasta de dados não leva mais os dados junto.
+
 **Novidades ao atualizar**
-O EducLib do computador também mostra o que mudou na primeira abertura depois de instalar uma versão nova. Para ver de novo, use Ajustes › Atualização › Ver novidades.
+O computador também mostra o que mudou na primeira abertura depois de instalar uma versão nova. Para ver de novo, use Ajustes › Atualização › Ver novidades.
 
 ## 17.1.1
 

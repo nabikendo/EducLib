@@ -12,7 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Desktop não tem tela de reservas; garante que o status vai e volta pelo backup v2 sem perda. */
+/** Garante que o status vai e volta pelo backup v2 sem perda. */
 class ReservationStatusBackupTest {
     private val dir: Path = Files.createTempDirectory("educlib-reservas")
     private val now = 1_000L * DAY_MS

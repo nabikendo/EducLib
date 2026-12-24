@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TableView
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Upload
@@ -106,7 +107,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { RELATORIOS, INVENTARIO, ANO, PRAZOS, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, IMPORTAR, ATUALIZACAO }
+private enum class SettingsPage { RELATORIOS, INVENTARIO, ANO, PRAZOS, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, SINCRONIZAR, IMPORTAR, ATUALIZACAO }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -401,7 +402,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             }
             SettingsGroup(
                 title = "Segurança e dados",
-                footer = "Tudo fica neste aparelho, sem conta e sem nuvem."
+                footer = "Tudo fica neste aparelho, sem conta e sem nuvem. A sincronização vai direto ao computador pelo Wi-Fi."
             ) {
                 SettingsRow(
                     icon = Icons.Outlined.Lock,
@@ -416,6 +417,13 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     title = "Cópia de segurança",
                     selected = current == SettingsPage.BACKUP,
                     onClick = { open(SettingsPage.BACKUP) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Sync,
+                    title = "Sincronizar com o computador",
+                    selected = current == SettingsPage.SINCRONIZAR,
+                    onClick = { open(SettingsPage.SINCRONIZAR) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -505,6 +513,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 onRestore = { selectBackupFileLauncher.launch("*/*") },
                 working = workingOnBackup
             )
+            SettingsPage.SINCRONIZAR -> SyncPage(viewModel)
             SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
             SettingsPage.APARENCIA -> ThemePage()
             SettingsPage.TECLADO -> KeyboardPage()
@@ -621,6 +630,7 @@ private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.ICONE -> "Ícone do app"
     SettingsPage.ORIENTACAO -> "Orientação"
     SettingsPage.BACKUP -> "Cópia de segurança"
+    SettingsPage.SINCRONIZAR -> "Sincronizar com o computador"
     SettingsPage.IMPORTAR -> "Importar planilha"
     SettingsPage.APARENCIA -> "Tema"
     SettingsPage.TECLADO -> "Teclado"

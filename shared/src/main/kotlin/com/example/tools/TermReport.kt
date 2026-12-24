@@ -22,10 +22,15 @@ data class MonthDay(val month: Int, val day: Int) {
 data class Term(val number: Int, val start: MonthDay, val end: MonthDay) {
     val name: String get() = "${number}º bimestre"
 
-    /** Início e fim (exclusivo) em milissegundos, no ano [year]. */
+    /**
+     * Início e fim (exclusivo) em milissegundos, no ano [year]. Em ano que não é bissexto, um bimestre que termina
+     * em 29/02 termina em 28/02, e um que começa em 29/02 começa em 01/03: nenhum dia fica em dois bimestres.
+     */
     fun range(year: Int, zone: TimeZone = TimeZone.getDefault()): Pair<Long, Long> {
+        // Sem o dia 29, o Calendar passa para 01/03: já é o certo para o início e, para o fim, já é o dia seguinte.
         fun at(d: MonthDay, plusDays: Int) = Calendar.getInstance(zone).apply {
-            clear(); set(year, d.month - 1, d.day); add(Calendar.DAY_OF_MONTH, plusDays)
+            clear(); set(year, d.month - 1, d.day)
+            if (get(Calendar.DAY_OF_MONTH) == d.day) add(Calendar.DAY_OF_MONTH, plusDays)
         }.timeInMillis
         return at(start, 0) to at(end, 1)
     }
@@ -199,11 +204,12 @@ fun termReportPdf(
     return doc.build()
 }
 
-/** Nome de arquivo sem acento nem espaço, aceito em qualquer sistema. */
+/** Pedaço de nome de arquivo sem acento nem espaço, aceito em qualquer sistema. */
+internal fun fileSlug(text: String, fallback: String): String =
+    java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        .replace("º", "").replace("ª", "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { fallback }
+
 fun termReportFileName(term: Term, year: Int, room: String?): String {
-    val slug = room?.let {
-        java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            .replace("º", "").replace("ª", "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "turma" }
-    } ?: "todas-as-turmas"
+    val slug = room?.let { fileSlug(it, "turma") } ?: "todas-as-turmas"
     return "educlib-relatorio-${year}-${term.number}bim-$slug.pdf"
 }

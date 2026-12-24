@@ -4,8 +4,9 @@ package com.example.pdf
  * Relatório em A4 montado de cima para baixo: cabeçalho, números em destaque, títulos, parágrafos e tabelas.
  * Quebra a página sozinho, repete o cabeçalho das tabelas e numera as páginas no fim. Serve para qualquer
  * relatório do app (turmas, histórico de um leitor...).
+ * [running] é o texto do alto das páginas seguintes.
  */
-class ReportDocument(private val title: String, private val subtitle: String, private val footer: String) {
+class ReportDocument(private val title: String, private val subtitle: String, private val footer: String, private val running: String = title) {
     data class Column(val title: String, val weight: Float, val alignEnd: Boolean = false)
 
     private val pdf = PdfDocument(title)
@@ -26,7 +27,7 @@ class ReportDocument(private val title: String, private val subtitle: String, pr
             page.line(MARGIN, top + 2f, A4_WIDTH - MARGIN, top + 2f, 0.6f, RULE)
             y = top + 24f
         } else {
-            page.text(MARGIN, 34f, PdfText.fit(title, PdfFont.BOLD, 9f, contentWidth), PdfFont.BOLD, 9f, MUTED)
+            page.text(MARGIN, 34f, PdfText.fit(running, PdfFont.BOLD, 9f, contentWidth), PdfFont.BOLD, 9f, MUTED)
             page.line(MARGIN, 42f, A4_WIDTH - MARGIN, 42f, 0.4f, RULE)
             y = 62f
         }
@@ -54,7 +55,8 @@ class ReportDocument(private val title: String, private val subtitle: String, pr
     }
 
     fun heading(text: String) {
-        ensure(48f)
+        // Espaço para o título e a primeira linha da tabela que vem depois: ele não fica sozinho no pé da página.
+        ensure(HEADING_WITH_ROW)
         y += 8f
         page.text(MARGIN, y + 13f, PdfText.fit(text, PdfFont.BOLD, 13f, contentWidth), PdfFont.BOLD, 13f, INK)
         y += 24f
@@ -127,6 +129,7 @@ class ReportDocument(private val title: String, private val subtitle: String, pr
         const val MARGIN = 48f
         const val PAD = 6f
         const val BOTTOM = A4_HEIGHT - 58f
+        const val HEADING_WITH_ROW = 80f
         val ACCENT = PdfColor(0x2F, 0x6B, 0x4F)
         val INK = PdfColor(0x1F, 0x23, 0x21)
         val MUTED = PdfColor(0x5F, 0x66, 0x62)

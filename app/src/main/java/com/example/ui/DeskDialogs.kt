@@ -11,6 +11,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,12 +31,17 @@ import com.example.desk.itemsFor
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryMuted
 
-/** Botão da câmera dentro do campo: lê a carteirinha do leitor ou o código do livro. */
+/**
+ * Botão da câmera dentro do campo: lê a carteirinha do leitor e os livros, um atrás do outro. [onCode]
+ * devolve o que mostrar na próxima leitura; com null a câmera não reabre e a janela mostra o resultado.
+ */
 @Composable
-private fun ScanButton(onCode: (String) -> Unit) {
-    val scan = rememberCodeScanner(onCode)
+private fun ScanButton(onCode: (String) -> String?) {
+    var next by remember { mutableStateOf<String?>(null) }
+    val scan = rememberCodeScanner { next = onCode(it) }
+    LaunchedEffect(next) { next?.let { next = null; scan(ScanTarget(it, beep = true)) } }
     IconButton(
-        onClick = { scan(ScanTarget.ANY_CODE) },
+        onClick = { scan(ScanTarget.ANY_CODE.copy(beep = true)) },
         modifier = Modifier.size(48.dp)
     ) { Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler carteirinha ou livro", tint = LibraryForest) }
 }
@@ -81,7 +87,7 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
     ) {
         LendForm(
             state, borrowers, books, loans, studentDays, teacherDays, limit, reservations, overdueBlockDays,
-            scanButton = { ScanButton { state.scan(it, borrowers, books, loans, System.currentTimeMillis(), overdueBlockDays) } },
+            scanButton = { ScanButton { state.scanNext(it, borrowers, books, loans, System.currentTimeMillis(), limit, reservations, overdueBlockDays) } },
             onRegister = { registering = it }
         )
     }
@@ -117,6 +123,6 @@ fun ReturnDialog(viewModel: LibraryViewModel, onDismiss: () -> Unit) {
             ) { Text(if (state.chosen.size > 1) "Devolver ${state.chosen.size} livros" else "Devolver") }
         }
     ) {
-        ReturnForm(state, borrowers, loans, scanButton = { ScanButton { state.scan(it, borrowers, books, loans, System.currentTimeMillis()) } })
+        ReturnForm(state, borrowers, books, loans, scanButton = { ScanButton { state.scanNext(it, borrowers, books, loans, System.currentTimeMillis()) } })
     }
 }

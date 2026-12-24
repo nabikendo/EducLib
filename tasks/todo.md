@@ -79,6 +79,15 @@
 - [ ] Testar num aparelho com livros de verdade e com um leitor USB no computador.
 - [ ] O inventário é de um aparelho só: não viaja na sincronização nem na cópia de segurança.
 
+## Carteirinha com QR no balcão
+
+- [x] Já existia: carteirinha com QR (matrícula do aluno; nome do professor), imagem para enviar, folhas A4 e câmera no balcão, que lia um código por vez.
+- [x] Android: a câmera lê a carteirinha e os livros em sequência (`LendState.scanNext`, `ReturnState.scanNext`) e volta à janela quando algo precisa da pessoa (código desconhecido, leitor bloqueado, livro sem exemplar, limite). O bloqueio aparece assim que a carteirinha é lida, antes de escolher livro.
+- [x] Devolução pela carteirinha: com um livro só, ele já vem marcado; livro lido antes da carteirinha entra quando ela é lida; quem não tem livro recebe aviso.
+- [x] Leitor USB: `TokenField.onCode` trata o Enter como código antes de procurar na lista. ISBN com hífen, nome sem acento e devolução por ISBN funcionam em qualquer campo, e uma matrícula desconhecida não escolhe mais o aluno parecido.
+- [x] Impressão por turma (Android e computador), PDF para enviar no Android e aviso de código repetido.
+- [ ] Testar com carteirinhas impressas (câmera e leitor USB 2D) num aparelho e num computador de verdade.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.
@@ -87,3 +96,11 @@
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.
 - [ ] Apagar as branches remotas já integradas e a tag duplicada `V16.6.0` (decisão do dono do repositório).
 - [ ] Mover os textos fixos para `strings.xml` se o app for traduzido.
+
+## Histórico de leitura do aluno
+
+- [x] Página com tudo o que o leitor já leu, por ano, com o total de livros, autores e páginas (`tools/ReadingHistory.kt` e `ReadingHistoryView.kt`, os mesmos no Android e no computador). Android: ficha do leitor > Histórico de leitura. Computador: Leitores > ícone Histórico de leitura.
+- [x] PDF para o boletim ou o portfólio, de tudo ou de um ano, sem atrasos nem bloqueios. Só é criado quando a pessoa pede, pelos mesmos caminhos do relatório do bimestre.
+- [x] Bimestre com 29/02: em ano que não é bissexto, termina em 28/02 ou começa em 01/03 (revisão do PR #86).
+- Quem saiu na virada de ano vira "Ex-aluno" e perde o histórico: gere o PDF antes de virar o ano.
+- [ ] Conferir a página e o PDF num celular e no Windows com dados reais.

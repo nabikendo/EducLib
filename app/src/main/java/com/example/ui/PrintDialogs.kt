@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -56,9 +57,19 @@ internal class Printing(private val context: Context, private val measurer: Text
                 f.outputStream().use { draw(measurer).asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
+        send(file, "image/png", chooser)
+    }
+
+    /** As mesmas folhas da impressora, num PDF para mandar à gráfica ou a quem vai imprimir. */
+    suspend fun sharePdf(name: String, chooser: String, kind: SheetKind, total: Int, draw: DrawScope.(Int, TextMeasurer) -> Unit) {
+        val file = withContext(Dispatchers.IO) { writePdf(SharedFiles.file(context, name), kind, total) { draw(it, measurer) } }
+        send(file, "application/pdf", chooser)
+    }
+
+    private fun send(file: File, mime: String, chooser: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri(chooser, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -159,15 +170,33 @@ fun CarteirinhaDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
     }
 }
 
-/** Várias de uma vez: as carteirinhas da lista que a pessoa está vendo, 6 por folha A4. */
+/**
+ * Várias de uma vez, 6 por folha A4: uma turma ou todos os leitores que aparecem na lista. [everyone] é o
+ * cadastro inteiro, para avisar de matrícula repetida mesmo com a lista filtrada.
+ */
 @Composable
-fun PrintTicketsDialog(borrowers: List<BorrowerEntity>, onDismiss: () -> Unit) = BatchDialog(
-    title = "Imprimir carteirinhas", count = borrowers.size, one = "carteirinha", many = "carteirinhas", kind = SheetKind.TICKETS,
-    note = "Entram os leitores que aparecem na lista agora. Para uma turma só, busque pela turma antes. As fotos não saem nesta impressão.",
-    onDismiss = onDismiss
-) { printing ->
-    val infos = withContext(Dispatchers.Default) { borrowers.map { ticketOf(it) } }
-    printing.print("Carteirinhas do EducLib", SheetKind.TICKETS, infos.size) { i, m -> drawTicket(infos[i], m) }
+fun PrintTicketsDialog(borrowers: List<BorrowerEntity>, everyone: List<BorrowerEntity>, onDismiss: () -> Unit) {
+    val all = "Todos"
+    val groups = remember(borrowers) { ticketGroups(borrowers) }
+    var group by remember { mutableStateOf(all) }
+    val chosen = remember(borrowers, group) { ticketsOf(borrowers, group.takeIf { it != all }) }
+    val warning = remember(chosen, everyone) { repeatedCodeWarning(chosen, everyone) }
+    BatchDialog(
+        title = "Imprimir carteirinhas", count = chosen.size, one = "carteirinha", many = "carteirinhas", kind = SheetKind.TICKETS,
+        note = "Entram os leitores que aparecem na lista agora. As fotos não saem nesta impressão.",
+        onDismiss = onDismiss,
+        onShare = { printing ->
+            val infos = withContext(Dispatchers.Default) { chosen.map { ticketOf(it) } }
+            printing.sharePdf("carteirinhas.pdf", "Enviar carteirinhas em PDF", SheetKind.TICKETS, infos.size) { i, m -> drawTicket(infos[i], m) }
+        },
+        header = {
+            if (groups.size > 1) EducFilterRow(options = listOf(all) + groups, selected = group, onSelect = { group = it }, tagPrefix = "ticket_group_")
+            warning?.let { EducNotice(text = it, danger = true, icon = Icons.Outlined.Block) }
+        }
+    ) { printing ->
+        val infos = withContext(Dispatchers.Default) { chosen.map { ticketOf(it) } }
+        printing.print("Carteirinhas do EducLib", SheetKind.TICKETS, infos.size) { i, m -> drawTicket(infos[i], m) }
+    }
 }
 
 @Composable
@@ -181,7 +210,10 @@ fun PrintLabelsDialog(books: List<BookEntity>, onDismiss: () -> Unit) = BatchDia
 }
 
 @Composable
-private fun BatchDialog(title: String, count: Int, one: String, many: String, kind: SheetKind, note: String, onDismiss: () -> Unit, work: suspend (Printing) -> Unit) {
+private fun BatchDialog(
+    title: String, count: Int, one: String, many: String, kind: SheetKind, note: String, onDismiss: () -> Unit,
+    onShare: (suspend (Printing) -> Unit)? = null, header: @Composable () -> Unit = {}, work: suspend (Printing) -> Unit
+) {
     val printing = rememberPrinting()
     val (busy, run) = rememberJob()
     val pages = (count + kind.perPage - 1) / kind.perPage
@@ -194,7 +226,15 @@ private fun BatchDialog(title: String, count: Int, one: String, many: String, ki
                 if (busy) EducLoading(size = 18.dp) else Text("Imprimir")
             }
         }
-    ) { Text(note, style = MaterialTheme.typography.bodyMedium, color = LibraryMuted) }
+    ) {
+        header()
+        Text(note, style = MaterialTheme.typography.bodyMedium, color = LibraryMuted)
+        // No corpo, e não no rodapé: três botões lado a lado não cabem num celular estreito.
+        if (onShare != null) OutlinedButton(
+            onClick = { run { onShare(printing) } }, enabled = !busy && count > 0, shape = EducShapes.control,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("share_tickets_pdf")
+        ) { Text("Enviar em PDF") }
+    }
 }
 
 @Composable

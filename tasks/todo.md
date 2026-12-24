@@ -30,10 +30,17 @@
 - [x] Computador (fatia 5): Reservar no Acervo quando o livro está esgotado; Empréstimos > Reservas com aprovar, rejeitar, emprestar e cancelar (com desfazer).
 - Sem mudança no banco: o campo `status` já existe desde a versão 12.
 
+## Dados dos leitores cifrados no aparelho
+
+- [x] Android: banco Room cifrado com o SQLCipher (`net.zetetic:sqlcipher-android`). A chave são 32 bytes aleatórios guardados em `noBackupFilesDir/banco.chave`, cifrados por uma chave AES-GCM do Android Keystore (`DatabaseKey`).
+- [x] Android: o banco em texto das versões até a 17.1 é cifrado na primeira abertura (`PlaintextMigration`): cópia cifrada, conferência de versão, esquema e conteúdo de cada tabela, troca de arquivos, e o original só é apagado depois que o banco cifrado abre. Se algo falhar, o app segue com o banco em texto e tenta de novo na próxima abertura.
+- [x] Teste com o SQLCipher de verdade em `app/src/androidTest` (`EncryptedDatabaseTest`), rodado num emulador pelo job `device-tests` do CI.
+- [x] Computador: `biblioteca.json`, `.bak` e as cópias diárias cifrados com AES-256-GCM (`LocalCrypto`). Chave protegida pelo DPAPI no Windows e num arquivo só do dono em `~/.config/educlib` no Linux (`LocalKeyStore`). Os arquivos em texto são cifrados na primeira abertura, conferidos byte a byte.
+- [ ] Fotos dos leitores (`leitores/` no computador e a pasta privada do app no Android) continuam sem cifra própria.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.
-- [ ] Cifrar os dados de leitores no aparelho (Room no Android, `biblioteca.json` no computador) ou avisar no app. São dados de menores (LGPD). Exige migração dos dados existentes.
 - [ ] Assinar os instaladores do computador e a lista `SHA256SUMS.txt`, para o atualizador conferir a origem e não só a integridade.
 - [ ] Atualizar dependências: `biometric` alfa, lifecycle, navigation, activity e Room. Testar cada atualização no CI e num aparelho.
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.

@@ -213,7 +213,7 @@ internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalK
             ),
             DeckCard(
                 "copia", Icons.Outlined.Inventory2, LibraryForest, "Guardar uma cópia por dia",
-                "A primeira abertura do dia salva a biblioteca na pasta de cópias, com as ${DailyCopies.KEEP} mais recentes. O arquivo não tem senha.",
+                "A primeira abertura do dia salva a biblioteca na pasta de cópias, com as ${DailyCopies.KEEP} mais recentes. A cópia fica cifrada e só abre no EducLib deste computador.",
                 "Ligar cópia diária", "Cópia diária ligada", "Não foi possível gravar na pasta de cópias. Confira o espaço e a permissão da pasta."
             ),
             DeckCard(
@@ -230,7 +230,7 @@ internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalK
                 when (card.id) {
                     "atrasos" -> prefs.overdueNotice = true
                     "copia" -> {
-                        withContext(Dispatchers.IO) { DailyCopies.run(dataDir, store.exportJson()) }
+                        withContext(Dispatchers.IO) { DailyCopies.run(dataDir, store.sealedCopy()) }
                         prefs.dailyCopy = true
                     }
                     else -> prefs.updateCheck = true
@@ -278,7 +278,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
 
     LaunchedEffect(Unit) {
         if (prefs.dailyCopy) {
-            val failed = withContext(Dispatchers.IO) { runCatching { DailyCopies.run(dataDir, store.exportJson()) }.isFailure }
+            val failed = withContext(Dispatchers.IO) { runCatching { DailyCopies.run(dataDir, store.sealedCopy()) }.isFailure }
             if (failed) snackbar.showSnackbar("A cópia de hoje não foi salva. Confira o espaço em disco.", withDismissAction = true)
         }
         if (prefs.overdueNotice) {
@@ -942,7 +942,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
     var teacher by remember { mutableStateOf(store.teacherLoanDays.toString()) }
     var limit by remember { mutableStateOf(store.studentLimit.toString()) }
     Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Ajustes", "Os dados ficam só neste computador, em $dataDir")
+        ScreenHeader("Ajustes", "Os dados ficam só neste computador, cifrados, em $dataDir")
         RowCard {
             Column {
                 Text("Ao abrir o EducLib", fontWeight = FontWeight.Bold)
@@ -983,7 +983,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                         val file = chooseFile(save = false) ?: return@OutlinedButton
                         act(null) {
                             if (PortableCopy.needsPassword(file.toPath())) { lockedProblem = null; locked = file }
-                            else pending = PortableCopy.open(file.toPath()).let { Triple(file, it, store.previewMerge(it.payload)) }
+                            else pending = PortableCopy.open(file.toPath(), local = store::openLocalCopy).let { Triple(file, it, store.previewMerge(it.payload)) }
                         }
                     }) { Text("Importar cópia") }
                 }

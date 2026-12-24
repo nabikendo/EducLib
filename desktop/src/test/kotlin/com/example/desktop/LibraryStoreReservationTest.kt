@@ -55,7 +55,7 @@ class LibraryStoreReservationTest {
         assertEquals(0, d.books.single().availableQuantity)
         assertEquals(bruno, d.loans.single { it.returnDate == null }.borrowerId)
         // Tudo gravado num backup válido, que reabre igual.
-        assertNull(BackupFormat.validate(BackupFormat.fromJson(Files.readString(dir.resolve("biblioteca.json")))!!))
+        assertNull(BackupFormat.validate(BackupFormat.fromJson(s.openLocalCopy(Files.readAllBytes(dir.resolve("biblioteca.json"))))!!))
         assertEquals(d, store().data.value)
     }
 

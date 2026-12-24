@@ -78,16 +78,19 @@ class StoreException(message: String) : Exception(message)
 
 /**
  * Armazenamento do EducLib para desktop. O arquivo de dados é um backup EducLib v2 válido, gravado
- * de forma atômica a cada alteração (com uma cópia `.bak` da versão anterior). Assim os dados podem ir
- * do computador para o celular e vice-versa pela importação/exportação de backup.
+ * de forma atômica a cada alteração (com uma cópia `.bak` da versão anterior), e cifrado com a chave
+ * deste computador ([LocalKeyStore], [LocalCrypto]): são dados de alunos, muitos menores de idade.
+ * Para levar os dados ao celular ou a outro computador, use a cópia protegida ou o .json exportado.
  */
 class LibraryStore(
     private val dataFile: Path,
+    keys: LocalKeyStore = LocalKeyStore.forThisComputer(dataFile.toAbsolutePath().parent),
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     val covers = PhotoFolder(dataFile.resolveSibling("capas"))
     val readerPhotos = PhotoFolder(dataFile.resolveSibling("leitores"))
     private val settingsFile: Path = dataFile.resolveSibling("configuracoes.properties")
+    private val sealed = SealedFiles.unlock(dataFile, keys)
     private val _data = MutableStateFlow(load())
     val data: StateFlow<LibraryData> = _data.asStateFlow()
 
@@ -109,7 +112,7 @@ class LibraryStore(
 
     private fun load(): LibraryData {
         if (!Files.exists(dataFile)) return LibraryData()
-        val json = Files.readString(dataFile)
+        val json = sealed.read(dataFile)
         val payload = BackupFormat.fromJson(json)
             ?: throw StoreException("O arquivo de dados ${dataFile.fileName} está corrompido. A cópia anterior está em ${dataFile.fileName}.bak.")
         BackupFormat.validate(payload)?.let { throw StoreException("Dados inválidos em ${dataFile.fileName}: $it") }
@@ -184,7 +187,7 @@ class LibraryStore(
         Files.createDirectories(dataFile.toAbsolutePath().parent)
         val json = BackupFormat.toJson(data.toSnapshot(), createdAt = clock())
         val tmp = dataFile.resolveSibling(dataFile.fileName.toString() + ".tmp")
-        Files.writeString(tmp, json)
+        Files.write(tmp, sealed.seal(json))
         if (Files.exists(dataFile)) Files.copy(dataFile, dataFile.resolveSibling(dataFile.fileName.toString() + ".bak"), StandardCopyOption.REPLACE_EXISTING)
         try {
             Files.move(tmp, dataFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -446,6 +449,12 @@ class LibraryStore(
     }
 
     fun exportJson(): String = BackupFormat.toJson(_data.value.toSnapshot(), createdAt = clock())
+
+    /** A cópia diária: o mesmo conteúdo do .json, cifrado com a chave deste computador. */
+    fun sealedCopy(): ByteArray = sealed.seal(exportJson())
+
+    /** Abre uma cópia diária deste computador (para [PortableCopy.open]). */
+    fun openLocalCopy(bytes: ByteArray): String = sealed.open(bytes)
 
     /** Relatório CSV dos empréstimos em atraso na data atual do relógio do store. */
     fun overdueLoansCsv(): String = com.example.data.LoanReport.overdueLoansCsv(_data.value.loans, clock())

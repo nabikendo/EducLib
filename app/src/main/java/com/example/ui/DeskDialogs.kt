@@ -32,16 +32,22 @@ import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryMuted
 
 /**
- * Botão da câmera dentro do campo: lê a carteirinha do leitor e os livros, um atrás do outro. [onCode]
- * devolve o que mostrar na próxima leitura; com null a câmera não reabre e a janela mostra o resultado.
+ * A câmera do balcão: lê a carteirinha do leitor e os livros, um atrás do outro. [onCode] devolve o que
+ * mostrar na próxima leitura; com null a câmera não reabre e a tela mostra o resultado.
  */
 @Composable
-private fun ScanButton(onCode: (String) -> String?) {
+internal fun rememberSequentialScan(onCode: (String) -> String?): () -> Unit {
     var next by remember { mutableStateOf<String?>(null) }
     val scan = rememberCodeScanner { next = onCode(it) }
     LaunchedEffect(next) { next?.let { next = null; scan(ScanTarget(it, beep = true)) } }
+    return { scan(ScanTarget.ANY_CODE.copy(beep = true)) }
+}
+
+/** O botão da câmera dentro do campo. */
+@Composable
+private fun ScanButton(onCode: (String) -> String?) {
     IconButton(
-        onClick = { scan(ScanTarget.ANY_CODE.copy(beep = true)) },
+        onClick = rememberSequentialScan(onCode),
         modifier = Modifier.size(48.dp)
     ) { Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler carteirinha ou livro", tint = LibraryForest) }
 }

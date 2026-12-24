@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.data.BackupFormat
@@ -181,13 +182,20 @@ fun main() {
     val startup = runCatching { LibraryStore(dataDir.resolve("biblioteca.json")) }
     application {
         val physical = remember { PhysicalKeys() }
+        val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
         Window(
             onPreviewKeyEvent = { physical.handle(it); false },
             onCloseRequest = ::exitApplication,
             title = "EducLib — Biblioteca Escolar",
-            state = rememberWindowState(width = 1280.dp, height = 820.dp)
+            state = windowState
         ) {
             val prefs = remember { DesktopPreferences(dataDir) }
+            // O modo balcão ocupa a tela inteira e, na saída, a janela volta a ser como estava.
+            var before by remember { mutableStateOf(WindowPlacement.Floating) }
+            LaunchedEffect(prefs.deskMode) {
+                if (prefs.deskMode) { before = windowState.placement; windowState.placement = WindowPlacement.Fullscreen }
+                else if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = before
+            }
             DesktopTheme(prefs) {
                 startup.fold(
                     onSuccess = { DesktopRoot(it, dataDir, physical, prefs) },
@@ -208,7 +216,7 @@ private enum class Section(val label: String) { BOOKS("Acervo"), READERS("Leitor
 @Composable
 internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalKeys = remember { PhysicalKeys() }, prefs: DesktopPreferences = remember { DesktopPreferences(dataDir) }) {
     if (prefs.welcomeDone) {
-        DesktopKeyboardHost(prefs.keyboard, physical) { App(store, dataDir, prefs) }
+        DesktopKeyboardHost(prefs.keyboard, physical) { if (prefs.deskMode) DesktopDeskMode(store, dataDir, prefs) else App(store, dataDir, prefs) }
         return
     }
     val cards = remember {
@@ -259,6 +267,8 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
     var mapBookId by remember { mutableStateOf<Int?>(null) }
     var showMap by remember { mutableStateOf(false) }
     var openOverdue by remember { mutableStateOf(false) }
+    var openingDesk by remember { mutableStateOf(false) }
+    if (openingDesk) DeskStartDialog(prefs) { openingDesk = false }
     // Na primeira abertura depois de instalar uma versão nova, mostra uma vez o que mudou.
     var news by remember { mutableStateOf(DesktopNews.pending(prefs)) }
     if (news.isNotEmpty()) NewsDialog(news) {
@@ -324,14 +334,14 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
                 when (section) {
                     Section.BOOKS -> BooksScreen(data, store, ::act, ::undoable, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
-                    Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue)
+                    Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, onOpenMap = { mapBookId = null; showMap = true })
                     Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(
                         data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) },
                         onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }, terms = prefs.terms, onTermsChange = { t -> act(null) { prefs.terms = t } }
                     ) }
                     Section.INVENTORY -> ToolScreen("Inventário", "Use um leitor de código de barras USB ou digite o ISBN") { InventoryView(data.books, data.shelves, data.positions, { name, csv -> saveCsv(name, csv, ::act) }) }
-                    Section.SETTINGS -> SettingsScreen(store, dataDir, ::act, prefs)
+                    Section.SETTINGS -> SettingsScreen(store, dataDir, ::act, prefs, onOpenDesk = { openingDesk = true })
                 }
         }
         Sidebar(glass, section, Modifier.align(Alignment.CenterStart).padding(14.dp)) { section = it; openOverdue = false }
@@ -831,7 +841,7 @@ private fun ReaderEditor(borrower: BorrowerEntity, store: LibraryStore, act: Act
 private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico"), RESERVATIONS("Reservas") }
 
 @Composable
-private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, startOverdue: Boolean = false) {
+private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, startOverdue: Boolean = false, onOpenDesk: () -> Unit = {}) {
     var filter by remember(startOverdue) { mutableStateOf(if (startOverdue) LoanFilter.OVERDUE else LoanFilter.ACTIVE) }
     var query by remember { mutableStateOf("") }
     var returning by remember { mutableStateOf<LoanEntity?>(null) }
@@ -854,6 +864,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     Column {
         ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} em aberto · $overdueCount ${if (overdueCount == 1) "atrasado" else "atrasados"} · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onOpenDesk) { Text("Modo balcão") }
                 if (overdueCount > 0) TextButton(onClick = { noticeList = true }) { Text("Avisar atrasados", color = StatusOverdueRedText) }
                 OutlinedButton(onClick = { receiving = true }, enabled = data.loans.any { it.returnDate == null }) { Text("Devolver") }
                 Button(onClick = { lending = true }) { Text("Emprestar") }
@@ -1051,7 +1062,7 @@ private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, s
 // ==================================================================== Backup e configurações
 
 @Composable
-private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: DesktopPreferences) {
+private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: DesktopPreferences, onOpenDesk: () -> Unit) {
     var pending by remember { mutableStateOf<Triple<File, OpenedCopy, com.example.data.MergeReport>?>(null) }
     var creatingPassword by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
@@ -1131,6 +1142,13 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
             }
         }
         RowCard { OverdueBlockSettings(store, act) }
+        RowCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Modo balcão", fontWeight = FontWeight.Bold)
+                Text("Tela cheia só com empréstimo e devolução, para um monitor usar. A saída pede uma senha, que você cria ou troca ao abrir.", fontSize = 13.sp, color = LibraryMuted)
+                Button(onClick = onOpenDesk) { Text("Abrir modo balcão") }
+            }
+        }
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Virada de ano", fontWeight = FontWeight.Bold)

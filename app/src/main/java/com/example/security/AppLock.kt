@@ -46,7 +46,9 @@ object AppLock {
     fun onBackground(now: Long = SystemClock.elapsedRealtime()) { leftAt = now }
 
     fun onForeground(now: Long = SystemClock.elapsedRealtime()) {
-        if (shouldLock(enabled, leftAt, now)) locked = true
+        // No modo balcão quem está com o app é o monitor, que não tem o PIN: ler códigos com a câmera por mais
+        // de um minuto trancaria a tela. O balcão já não abre o resto do app, e abrir do zero continua pedindo.
+        if (!DeskMode.active && shouldLock(enabled, leftAt, now)) locked = true
         leftAt = null
     }
 
@@ -57,6 +59,14 @@ object AppLock {
         // Se a proteção do aparelho foi removida, não há mais como conferir. Quem removeu precisou do PIN antigo.
         if (!isAvailable(activity)) { locked = false; return }
         ask(activity, "Desbloquear o EducLib", onProblem) { locked = false }
+    }
+
+    /**
+     * Confirma que é o dono do aparelho antes de [onSuccess], mesmo com o bloqueio do app desligado. Sem PIN no
+     * aparelho não há o que conferir, e segue direto: senão ninguém mais sairia do modo balcão.
+     */
+    fun confirm(activity: FragmentActivity, title: String, onProblem: (String) -> Unit, onSuccess: () -> Unit) {
+        if (!isAvailable(activity)) onSuccess() else ask(activity, title, onProblem, onSuccess = onSuccess)
     }
 
     /** Ligar e desligar também pedem confirmação: senão, bastaria o app aberto para tirar a proteção. */

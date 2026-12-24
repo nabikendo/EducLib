@@ -31,6 +31,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas). As carteirinhas saem por turma; no Android, também num PDF para enviar.
 - Estantes em livro pop-up, com busca que mostra em que prateleira o livro está.
 - Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros em sequência com a câmera; no computador, com um leitor USB em qualquer campo da janela.
+- **Modo balcão:** a tela inteira só com empréstimo e devolução, para um monitor usar sem chegar ao resto do app. Valem as mesmas regras (bloqueio, limite, fila de reservas). Para sair, o Android pede a digital, o rosto ou o PIN do aparelho, e o computador pede uma senha de números criada ao abrir. Fechar o app não sai do balcão.
 - Teclado opcional em estilo de máquina de escrever, só dentro do app; as senhas usam sempre o do aparelho.
 - Relatórios por turma, livros mais lidos e quem mais leu; inventário por estante com leitor de código; virada de ano, que passa as turmas e apaga os dados de quem saiu.
 - Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.
@@ -67,6 +68,8 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 
 **Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido cifrado com a chave daquele computador, e a versão anterior fica em `biblioteca.json.bak`. Copiar a pasta para outro computador não leva os dados junto: a chave fica com o usuário e o computador onde foi criada. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
+
+**Esqueci a senha do modo balcão:** feche o EducLib, abra `preferencias.properties` na pasta de dados com um editor de texto, troque `balcao_aberto=sim` por `balcao_aberto=nao` e salve. Ao abrir o balcão de novo, use *Trocar a senha*. Por isso a senha segura a curiosidade de quem está no balcão, mas não alguém com tempo e acesso às pastas do computador.
 
 **Desenvolvimento:** com JDK 17+, dentro de `desktop/` (o Gradle Wrapper da raiz baixa o Gradle certo na primeira vez; no Windows use `..\gradlew.bat`):
 

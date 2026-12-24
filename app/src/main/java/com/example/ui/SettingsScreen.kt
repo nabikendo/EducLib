@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Remove
@@ -330,6 +331,9 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
+    var openingDesk by remember { mutableStateOf(false) }
+    if (openingDesk) DeskModeStartDialog(viewModel) { openingDesk = false }
+
     val settingsList: @Composable (SettingsPage?, (SettingsPage) -> Unit) -> Unit = { current, open ->
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -349,6 +353,14 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     value = "$studentDays e $teacherDays dias",
                     selected = current == SettingsPage.PRAZOS,
                     onClick = { open(SettingsPage.PRAZOS) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Storefront,
+                    title = "Modo balcão",
+                    subtitle = "Só empréstimo e devolução, para um monitor",
+                    showChevron = false,
+                    onClick = { openingDesk = true }
                 )
                 SettingsDivider()
                 SettingsRow(

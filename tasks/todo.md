@@ -94,3 +94,12 @@
 - [x] Bimestre com 29/02: em ano que não é bissexto, termina em 28/02 ou começa em 01/03 (revisão do PR #86).
 - Quem saiu na virada de ano vira "Ex-aluno" e perde o histórico: gere o PDF antes de virar o ano.
 - [ ] Conferir a página e o PDF num celular e no Windows com dados reais.
+
+## Modo balcão
+
+- [x] Tela única em `shared/.../desk/DeskMode.kt` com os mesmos formulários e regras das janelas Emprestar e Devolver (`LendForm`, `ReturnForm`), sem cadastro, acervo, relatórios nem ajustes. A mesa é limpa a cada pessoa e o cursor volta ao primeiro campo, para o leitor USB.
+- [x] Android: abre em Ajustes > Modo balcão (e na aba Empréstimos do tablet). Tela cheia, sem apagar, câmera em sequência, e saída com a digital, o rosto ou o PIN do aparelho (`AppLock.confirm`). O que já foi lido sobrevive a virar a tela.
+- [x] Computador: abre em Empréstimos ou em Ajustes. Janela em tela cheia, leitor USB em qualquer campo e saída com senha de números, guardada só como hash PBKDF2; depois de cinco erros, cada tentativa espera mais.
+- [x] O modo fica gravado: fechar e abrir o app continua no balcão.
+- [ ] Testar num tablet e num computador de verdade: tela cheia, câmera, leitor USB e a verificação do Android na saída.
+- O modo prende o app, não o aparelho: a tela inicial e os outros programas continuam acessíveis. No Android, "Fixar app" (nos ajustes do sistema) fecha essa porta.

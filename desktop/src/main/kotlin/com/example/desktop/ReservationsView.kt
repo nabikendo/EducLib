@@ -116,7 +116,7 @@ internal fun ReservationList(
                             Text("Aprovar")
                         }
                     }
-                    if (hasCopy && blockReason == null) TextButton(onClick = { notice = ReadyReservation(r, r.borrowerIn(data.borrowers)) }) { Text("Avisar") }
+                    if (hasCopy && blockReason == null) TextButton(onClick = { notice = ReadyReservation(r, r.borrowerIn(data.borrowers), book = booksById[r.bookId]) }) { Text("Avisar") }
                     if (hasCopy && blockReason == null) Button(onClick = { act("Empréstimo registrado para ${r.borrowerName}. Boa leitura!") { store.promoteReservation(r.id) } }) { Text("Emprestar") }
                     IconButton(onClick = { undoable("Reserva de ${r.borrowerName} cancelada.") { store.cancelReservation(r.id) } }) {
                         Icon(Icons.Outlined.Close, contentDescription = "Cancelar reserva de ${r.borrowerName}")

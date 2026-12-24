@@ -424,6 +424,11 @@ class LibraryRepository(
         )
     }
 
+    /** Texto guardado no banco cifrado (identidade e aparelhos pareados da sincronização). */
+    suspend fun privateSetting(key: String): String? = configDao.getConfig(key)?.value
+
+    suspend fun setPrivateSetting(key: String, value: String) = configDao.insertConfig(ConfigEntity(key, value))
+
     /** O que aconteceria ao juntar a cópia, sem gravar nada. */
     suspend fun previewMerge(payload: BackupPayload): MergeReport =
         BackupMerge.merge(createBackupSnapshot(), payload, preferIncoming = false, now = clock()).report

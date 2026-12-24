@@ -38,6 +38,15 @@
 - [x] Computador: `biblioteca.json`, `.bak` e as cópias diárias cifrados com AES-256-GCM (`LocalCrypto`). Chave protegida pelo DPAPI no Windows e num arquivo só do dono em `~/.config/educlib` no Linux (`LocalKeyStore`). Os arquivos em texto são cifrados na primeira abertura, conferidos byte a byte.
 - [ ] Fotos dos leitores (`leitores/` no computador e a pasta privada do app no Android) continuam sem cifra própria.
 
+## Sincronização pelo Wi-Fi
+
+- [x] Núcleo em `shared/.../sync`: identidade P-256 por aparelho, aperto de mão com compromisso e código de seis dígitos, chave da conversa por três ECDH e HKDF, mensagens em AES-256-GCM, junção com `BackupMerge`. Testes em `SyncSessionTest` (pareamento, recusa sem pareamento, impostor com só a chave pública, nada em texto na rede, socket de verdade).
+- [x] Computador: janela em Ajustes que escuta enquanto aberta e responde à procura por UDP; estado em `sincronizacao.dat`, cifrado com a chave do computador.
+- [x] Android: página em Ajustes; estado no banco cifrado (`configs`, chave `sync_state`); permissão `ACCESS_LOCAL_NETWORK` pedida no Android 17+.
+- [ ] Testar num aparelho e num computador de verdade, no Wi-Fi da escola.
+- [ ] Exclusões não viajam: um cadastro apagado em só um lado volta. Para resolver, guardar exclusões (precisa de tabela nova e migração do banco).
+- [ ] Fotos não viajam na sincronização.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.

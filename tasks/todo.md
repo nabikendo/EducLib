@@ -53,6 +53,15 @@
 - [ ] Exclusões não viajam: um cadastro apagado em só um lado volta. Para resolver, guardar exclusões (precisa de tabela nova e migração do banco).
 - [ ] Fotos não viajam na sincronização.
 
+## Cadastro pelo código de barras
+
+- [x] Android: "Ler código de barras" no cadastro do livro. A câmera lê o ISBN e as bases abertas (BrasilAPI, Open Library, Apple Books, Google Books, sem chave) preenchem título, autor, ano, páginas, gênero e capa. Sem internet ou sem resultado, o ISBN fica no campo e o resto é à mão. Avisa quando o ISBN já está no acervo.
+- [x] Computador: no campo ISBN do cadastro, o leitor de código de barras USB (que digita o código e tecla Enter) preenche o livro do mesmo jeito. Em "Buscar livro", Enter busca na hora e, se o ISBN for achado, escolhe o livro sozinho.
+- [x] Regras em `shared/.../network/IsbnLookup.kt` (`isbnFrom` aceita ISBN-10, hífens, prefixo "ISBN" e o add-on de preço que alguns leitores USB digitam junto), com testes em `IsbnLookupTest`. O balcão e o inventário (`readCode`) também aceitam o add-on.
+- [x] Câmera num componente só (`app/.../ui/CodeScanner.kt`, `rememberCodeScanner` + `ScanTarget`), usado no cadastro, na busca do acervo, no balcão, no inventário e na busca de livro. Carteirinha com QR e inventário pela câmera usam o mesmo.
+- [ ] Testar num aparelho com livros de verdade (código de barras gasto, luz fraca) e com um leitor USB no computador.
+- [ ] Computador sem webcam: a câmera do computador não é usada; só o leitor USB ou a digitação.
+
 ## Relatórios em PDF
 
 - [x] Escritor de PDF próprio em `shared/.../pdf` (Kotlin puro, fontes padrão Helvetica, sem biblioteca nova nem regra de R8) e `ReportDocument` com tabelas que quebram página, cabeçalho repetido e "Página X de Y". Feito para ser reaproveitado (histórico de leitura do aluno).

@@ -24,6 +24,12 @@ import androidx.compose.ui.unit.dp
 import com.example.data.BackupCrypto
 import com.example.network.BookMatch
 import com.example.network.BookSearch
+import com.example.network.IsbnLookup
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import com.example.network.SearchOutcome
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -43,19 +49,28 @@ internal fun FinderDialog(onPick: (BookMatch, ByteArray?) -> Unit, onDismiss: ()
     var query by remember { mutableStateOf("") }
     var outcome by remember { mutableStateOf<SearchOutcome?>(null) }
     var searching by remember { mutableStateOf(false) }
+    // Enter busca na hora. O leitor de código de barras USB digita o ISBN e tecla Enter sozinho:
+    // aí, se o ISBN for achado, o livro é escolhido sem precisar clicar.
+    var entered by remember { mutableStateOf(false) }
+    val pick by rememberUpdatedState(onPick)
     val covers = remember { mutableStateMapOf<BookMatch, ByteArray>() }
-    LaunchedEffect(query) {
+    LaunchedEffect(query, entered) {
         outcome = null; searching = false
         if (query.trim().length < 3) return@LaunchedEffect
-        delay(600); searching = true
-        outcome = BookSearch.search(query); searching = false
+        val isbn = IsbnLookup.isbnFrom(query)
+        if (!entered) delay(600)
+        searching = true
+        val found = BookSearch.search(isbn ?: query)
+        outcome = found; searching = false
+        val result = if (isbn != null && entered) IsbnLookup.decide(isbn, found) else null
+        if (result is IsbnLookup.Result.Found) pick(result.match, downloadCover(result.match))
     }
     AlertDialog(
         onDismissRequest = onDismiss, modifier = Modifier.padding(bottom = LocalKeyboardSpace.current),
         title = { Text("Buscar livro") },
         text = {
             Column(Modifier.width(560.dp)) {
-                OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("Título, autor ou ISBN") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(query, { query = it; entered = false }, singleLine = true, label = { Text("Título, autor ou ISBN") }, modifier = Modifier.fillMaxWidth().onEnter { entered = true })
                 Column(Modifier.padding(top = 12.dp).heightIn(min = 160.dp, max = 420.dp).verticalScroll(rememberScrollState())) {
                     val found = outcome
                     when {
@@ -64,7 +79,7 @@ internal fun FinderDialog(onPick: (BookMatch, ByteArray?) -> Unit, onDismiss: ()
                         found.reached == 0 -> Text("Nenhuma base respondeu. Confira a internet.", color = StatusOverdueRedText)
                         found.matches.isEmpty() -> Text("Nenhum livro encontrado. Você pode preencher o cadastro à mão.", color = LibraryMuted)
                         else -> found.matches.forEach { m ->
-                            LaunchedEffect(m) { withContext(Dispatchers.IO) { m.covers.firstNotNullOfOrNull { DesktopCovers.download(it.url) } }?.let { covers[m] = it } }
+                            LaunchedEffect(m) { downloadCover(m)?.let { covers[m] = it } }
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(m, covers[m]) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val bytes = covers[m]
                                 Cover(remember(bytes) { bytes?.toBitmap() }, Modifier.size(46.dp, 68.dp))
@@ -82,6 +97,15 @@ internal fun FinderDialog(onPick: (BookMatch, ByteArray?) -> Unit, onDismiss: ()
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }
+
+/** Enter no campo. O leitor de código de barras USB funciona como teclado: digita o código e tecla Enter. */
+internal fun Modifier.onEnter(action: () -> Unit): Modifier = onPreviewKeyEvent { e ->
+    if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { action(); true } else false
+}
+
+/** A primeira capa que baixar, ou null. */
+internal suspend fun downloadCover(match: BookMatch): ByteArray? =
+    withContext(Dispatchers.IO) { match.covers.firstNotNullOfOrNull { DesktopCovers.download(it.url) } }
 
 /** Senha de uma cópia: ao criar, pede duas vezes; ao abrir, uma. */
 @Composable

@@ -1,8 +1,5 @@
 package com.example.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.animation.*
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -73,9 +70,7 @@ fun CatalogTab(
     var printingLabels by remember { mutableStateOf(false) }
     val loanCounts = remember(loans) { loans.groupingBy { it.bookId }.eachCount() }
 
-    val barcodeLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-        if (result.contents != null) viewModel.searchBooks(result.contents)
-    }
+    val scan = rememberCodeScanner { code -> viewModel.searchBooks(code) }
     val activeLoanBookIds = remember(loans) { loans.filter { it.returnDate == null }.map { it.bookId }.toSet() }
     val overdueBookIds = remember(loans) {
         loans.filter { it.returnDate == null && it.calculatedIsOverdue() }.map { it.bookId }.toSet()
@@ -140,14 +135,7 @@ fun CatalogTab(
             LibrarySearchToolbar(
                 query = searchQuery,
                 onQueryChange = { viewModel.searchBooks(it) },
-                onScan = {
-                    barcodeLauncher.launch(
-                        ScanOptions().apply {
-                            setOrientationLocked(false)
-                            setPrompt("Aponte a câmera para o código do livro")
-                        }
-                    )
-                }
+                onScan = { scan(ScanTarget("Aponte a câmera para o código do livro")) }
             )
         }
 

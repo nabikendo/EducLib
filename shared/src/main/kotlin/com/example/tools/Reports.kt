@@ -25,8 +25,8 @@ class LibraryReport(val classes: List<ClassRow>, val books: List<Ranked>, val re
         classes.map { listOf(it.name, "${it.readers}", "${it.borrowed}", "${it.open}", "${it.late}").joinToString(";") { c -> csvCell(c) } }).joinToString("\r\n") + "\r\n"
 }
 
-private const val NO_CLASS = "Sem turma"
-private fun String.roomOfLabel() = substringAfter(" - ", this).trim().let { if (it.isEmpty() || it == "Sem Turma") NO_CLASS else it }
+internal const val NO_CLASS = "Sem turma"
+internal fun String.roomOfLabel() = substringAfter(" - ", this).trim().let { if (it.isEmpty() || it == "Sem Turma") NO_CLASS else it }
 
 /** Emprestados contam no período; em aberto e atrasados são a situação de agora. */
 fun buildReport(loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, period: ReportPeriod, now: Long, top: Int = 10): LibraryReport {

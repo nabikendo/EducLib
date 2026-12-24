@@ -47,6 +47,13 @@
 - [ ] Exclusões não viajam: um cadastro apagado em só um lado volta. Para resolver, guardar exclusões (precisa de tabela nova e migração do banco).
 - [ ] Fotos não viajam na sincronização.
 
+## Relatórios em PDF
+
+- [x] Escritor de PDF próprio em `shared/.../pdf` (Kotlin puro, fontes padrão Helvetica, sem biblioteca nova nem regra de R8) e `ReportDocument` com tabelas que quebram página, cabeçalho repetido e "Página X de Y". Feito para ser reaproveitado (histórico de leitura do aluno).
+- [x] Relatórios > "Relatório do bimestre (PDF)": bimestre, ano e turma (todas, em resumo, ou uma, com a lista de leitores). Datas dos bimestres editáveis e guardadas no aparelho (Android: tabela `configs`, chave `bimestres`, sem migração; computador: `preferencias.properties`).
+- [x] O PDF só é criado quando a pessoa pede. Android: seletor de compartilhamento (cópia no cache, apagada por `SharedFiles.cleanUp`). Computador: janela Salvar.
+- [ ] Conferir o PDF aberto num celular e no Windows com dados reais.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.

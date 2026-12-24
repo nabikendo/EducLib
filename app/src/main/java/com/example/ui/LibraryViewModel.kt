@@ -48,6 +48,22 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         return result
     }
 
+    /** Datas dos bimestres para o relatório em PDF. Ficam só neste aparelho, no banco cifrado. */
+    private val _terms = MutableStateFlow(com.example.tools.Terms.DEFAULT)
+    val terms: StateFlow<List<com.example.tools.Term>> = _terms.asStateFlow()
+    private var termsLoaded = false
+
+    fun loadTerms() {
+        if (termsLoaded) return
+        termsLoaded = true
+        viewModelScope.launch { _terms.value = com.example.tools.Terms.decode(runCatching { repository.privateSetting(TERMS_KEY) }.getOrNull()) }
+    }
+
+    fun setTerms(terms: List<com.example.tools.Term>) {
+        _terms.value = terms
+        viewModelScope.launch { runCatching { repository.setPrivateSetting(TERMS_KEY, com.example.tools.Terms.encode(terms)) } }
+    }
+
     fun setStudentLimit(limit: Int) {
         viewModelScope.launch { repository.setStudentLimit(limit); _studentLimit.value = limit }
     }
@@ -843,3 +859,5 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 }
+
+private const val TERMS_KEY = "bimestres"

@@ -58,7 +58,7 @@ jobs:
         run: |
           PUB=desktop/src/main/resources/educlib-update-signing-key.pem
           if [ -z "$DESKTOP_UPDATE_SIGNING_KEY" ]; then
-            echo "Secret DESKTOP_UPDATE_SIGNING_KEY não configurado. Veja 'Assinatura das atualizações do computador' no README." >&2
+            echo "Secret DESKTOP_UPDATE_SIGNING_KEY não configurado. Veja 'Assinatura das atualizações do computador' no DESENVOLVIMENTO.md." >&2
             exit 1
           fi
           if [ ! -f "$PUB" ]; then
@@ -191,7 +191,7 @@ jobs:
 
           - **Qualquer Linux 64 bits (sem instalar):** baixe \`EducLib-Desktop-$V-Linux-x86_64.AppImage\`, rode \`chmod +x\` no arquivo e abra.
 
-          Os instaladores já trazem o Java. Para conferir os arquivos, use \`SHA256SUMS.txt\`; a lista é assinada em \`SHA256SUMS.txt.sig\` (veja o README).
+          Os instaladores já trazem o Java. Para conferir os arquivos, use \`SHA256SUMS.txt\`; a lista é assinada em \`SHA256SUMS.txt.sig\` (veja o DESENVOLVIMENTO.md).
 
           **Atualizações:** em *Ajustes*, o app procura versões novas, confere a assinatura da lista de instaladores, baixa o instalador e confere o SHA-256 antes de você abrir. Ele não instala nada sozinho.
 

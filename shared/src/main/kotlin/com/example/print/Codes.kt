@@ -21,6 +21,30 @@ internal fun encodeCode(content: String, format: BarcodeFormat): BitMatrix? = ru
 fun borrowerCode(borrower: BorrowerEntity): String =
     borrower.identifier.trim().takeIf { borrower.type == "Aluno" && it.isNotEmpty() && it != "Sem Matrícula" } ?: borrower.name.trim()
 
+/** A turma na hora de imprimir as carteirinhas. Professor fica à parte: o campo dele lista várias turmas. */
+fun ticketGroup(borrower: BorrowerEntity): String =
+    if (borrower.type != "Aluno") "Professores" else borrower.classRoom.trim().ifBlank { "Sem turma" }
+
+/** As turmas que existem na lista, em ordem, com os professores por último. */
+fun ticketGroups(borrowers: List<BorrowerEntity>): List<String> =
+    borrowers.map(::ticketGroup).distinctBy { it.lowercase() }.sortedWith(compareBy({ it == "Professores" }, { it.lowercase() }))
+
+/** Só as carteirinhas de [group]; null é a lista inteira. */
+fun ticketsOf(borrowers: List<BorrowerEntity>, group: String?): List<BorrowerEntity> =
+    if (group == null) borrowers else borrowers.filter { ticketGroup(it).equals(group, ignoreCase = true) }
+
+/**
+ * Aviso antes de imprimir: quem, entre [printing], tem o mesmo código de outra pessoa de [everyone].
+ * O balcão não escolhe entre os dois, então a carteirinha deles não adianta até corrigir o cadastro.
+ */
+fun repeatedCodeWarning(printing: List<BorrowerEntity>, everyone: List<BorrowerEntity>): String? {
+    val codes = everyone.groupingBy { borrowerCode(it).lowercase() }.eachCount()
+    val names = printing.filter { (codes[borrowerCode(it).lowercase()] ?: 0) > 1 }.map { it.name.trim() }
+    if (names.isEmpty()) return null
+    val shown = names.take(3).joinToString(", ") + if (names.size > 3) " e mais ${names.size - 3}" else ""
+    return "Código repetido em outro cadastro: $shown. O balcão vai pedir para escolher pelo nome. Confira a matrícula antes de imprimir."
+}
+
 /** Código de barras do livro: ISBN válido vira EAN-13; o resto, Code 128 curto, para continuar legível impresso. */
 data class BookCode(val text: String, val format: BarcodeFormat, val isIsbn: Boolean)
 

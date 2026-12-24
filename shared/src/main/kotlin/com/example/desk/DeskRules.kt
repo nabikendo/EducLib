@@ -66,7 +66,9 @@ fun readCode(code: String, borrowers: List<BorrowerEntity>, books: List<BookEnti
         if (found.size == 1) return Scanned.Title(found.single())
         if (found.size > 1) return Scanned.Ambiguous("Mais de um livro tem este ISBN. Escolha pelo título.")
     }
+    // Sem os acentos só quando não há igual: muitos leitores USB não sabem digitar "João".
     val readers = borrowers.filter { borrowerCode(it).equals(text, ignoreCase = true) }
+        .ifEmpty { text.normalizeForSearch().let { plain -> borrowers.filter { borrowerCode(it).normalizeForSearch() == plain } } }
     if (readers.size == 1) return Scanned.Reader(readers.single())
     if (readers.size > 1) return Scanned.Ambiguous("Mais de um leitor tem este código. Escolha pelo nome.")
     val titles = books.filter { bookCode(it).let { c -> !c.isIsbn && c.text.equals(text, ignoreCase = true) } }
@@ -76,6 +78,25 @@ fun readCode(code: String, borrowers: List<BorrowerEntity>, books: List<BookEnti
         else -> Scanned.Ambiguous("Mais de um livro tem esta etiqueta. Escolha pelo título.")
     }
 }
+
+/**
+ * O texto digitado seguido de Enter é um código, e não o começo de uma busca? É o que o leitor USB faz.
+ * Uma palavra só, com número, que não é de ninguém ("2024001", "AB-123") também conta como código: escolher
+ * o primeiro parecido da lista emprestaria para a pessoa errada. Começo de turma ("33.02") ou de título
+ * ("1984") continua sendo busca.
+ */
+fun isDeskCode(text: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>): Boolean {
+    val code = text.trim()
+    if (code.isEmpty()) return false
+    if (readCode(code, borrowers, books) != Scanned.Unknown) return true
+    if (IsbnLookup.isbnFrom(code) != null) return true
+    val plain = code.normalizeForSearch()
+    return code.any { it.isDigit() } && code.none { it.isWhitespace() } &&
+        borrowers.none { it.classRoom.normalizeForSearch().startsWith(plain) } && books.none { it.title.normalizeForSearch().startsWith(plain) }
+}
+
+internal fun unknownCode(code: String): String =
+    "O código “${code.trim().take(40)}” não é de nenhum leitor nem livro cadastrado. Se for uma carteirinha, a matrícula pode ter mudado: escolha pelo nome."
 
 /** Uma opção do campo de etiquetas: um leitor, um livro ou um empréstimo. */
 data class TokenOption(

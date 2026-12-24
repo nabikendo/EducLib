@@ -115,6 +115,7 @@ import com.example.popup.ShelfBook
 import com.example.popup.ShelfSearchResults
 import com.example.popup.findOnShelves
 import com.example.tools.InventoryView
+import com.example.tools.ReadingHistoryView
 import com.example.tools.ReportsView
 import com.example.tools.StudentImportForm
 import com.example.tools.confirmLabel
@@ -643,7 +644,7 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
         title = { Text("Emprestar") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations, store.overdueBlockDays)
+                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations, store.overdueBlockDays, startFocused = true)
                 problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
@@ -670,7 +671,7 @@ private fun ReturnDialog(data: LibraryData, store: LibraryStore, undoable: Undoa
         title = { Text("Devolver") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                ReturnForm(state, data.borrowers, data.loans)
+                ReturnForm(state, data.borrowers, data.books, data.loans, startFocused = true)
             }
         },
         confirmButton = {
@@ -691,6 +692,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BorrowerEntity?>(null) }
     var card by remember { mutableStateOf<BorrowerEntity?>(null) }
+    var history by remember { mutableStateOf<BorrowerEntity?>(null) }
     var printingAll by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf<List<SheetData>?>(null) }
     val now = System.currentTimeMillis()
@@ -720,6 +722,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
                             com.example.data.overdueBlockReason(b, data.loans, now, store.overdueBlockDays)?.let { Text(it, fontSize = 12.sp, color = StatusOverdueRedText) }
                         }
                         if (b.isBlocked(now)) TextButton(onClick = { act("Bloqueio removido.") { store.clearBlock(b.id) } }) { Text("Desbloquear") }
+                        IconButton(onClick = { history = b }) { Icon(Icons.AutoMirrored.Outlined.LibraryBooks, contentDescription = "Histórico de leitura") }
                         IconButton(onClick = { card = b }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Carteirinha") }
                         IconButton(onClick = { editing = b }) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
                         IconButton(onClick = { undoable("Cadastro de ${b.name} excluído.") { store.deleteBorrower(b.id) } }) { Icon(Icons.Outlined.Delete, contentDescription = "Excluir") }
@@ -729,7 +732,19 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
         }
     }
     card?.let { TicketDialog(it) { card = null } }
-    if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList()) { printingAll = false }
+    history?.let { b ->
+        AlertDialog(
+            onDismissRequest = { history = null },
+            title = { Text("Histórico de leitura de ${b.name}") },
+            text = {
+                Column(Modifier.widthIn(min = 480.dp, max = 640.dp).heightIn(max = 620.dp).verticalScroll(rememberScrollState())) {
+                    ReadingHistoryView(b, data.loans, data.borrowers, data.books, onExportPdf = { name, pdf -> savePdf(name, pdf, act) })
+                }
+            },
+            confirmButton = { TextButton(onClick = { history = null }) { Text("Fechar") } }
+        )
+    }
+    if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList(), data.borrowers) { printingAll = false }
     editing?.let { b -> ReaderEditor(b, store, act) { editing = null } }
     importing?.let { sheets -> StudentImportDialog(sheets, data.borrowers, store, undoable) { importing = null } }
 }

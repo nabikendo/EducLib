@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.LoanEntity
 import com.example.data.BorrowerEntity
+import com.example.tools.ReadingHistoryView
 import com.example.tools.confirmLabel
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -90,8 +91,6 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
-    if (printingTickets) PrintTicketsDialog(groupedByTurma.values.flatten()) { printingTickets = false }
-
     // Importar alunos de uma planilha (.xlsx ou .csv): lê, confere e só então grava.
     val importScope = rememberCoroutineScope()
     var importSheets by remember { mutableStateOf<List<com.example.data.SheetData>?>(null) }
@@ -102,6 +101,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
         }
     }
     val everyone by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    if (printingTickets) PrintTicketsDialog(groupedByTurma.values.flatten(), everyone) { printingTickets = false }
     importSheets?.let { sheets ->
         StudentImportDialog(sheets, everyone, onDismiss = { importSheets = null }) { toAdd ->
             viewModel.importStudents(context, toAdd) { added ->
@@ -592,6 +592,7 @@ fun BorrowerDetailsDialog(
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
     var showCarteirinha by remember { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
 
     var menuOpen by remember { mutableStateOf(false) }
     val shareStatement: () -> Unit = {
@@ -743,11 +744,15 @@ fun BorrowerDetailsDialog(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = if (userLoans.isEmpty()) "Empréstimos" else "Empréstimos (${userLoans.size})",
-                style = MaterialTheme.typography.titleSmall,
-                color = ThemeSecondaryText
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (userLoans.isEmpty()) "Empréstimos" else "Empréstimos (${userLoans.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ThemeSecondaryText,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { showHistory = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("reading_history_button")) { Text("Histórico de leitura") }
+            }
             if (userLoans.isEmpty()) {
                 Text("Este leitor ainda não pegou livros emprestados.", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
             }
@@ -845,6 +850,22 @@ fun BorrowerDetailsDialog(
             borrower = borrower,
             onDismiss = { showCarteirinha = false }
         )
+    }
+
+    if (showHistory) {
+        // Listas inteiras: as da tela seguem a busca e esconderiam livros e leitores.
+        val everyone by viewModel.allBorrowers.collectAsStateWithLifecycle()
+        val allBooks by viewModel.allBooks.collectAsStateWithLifecycle()
+        EducDialog(
+            onDismiss = { showHistory = false },
+            title = "Histórico de leitura",
+            subtitle = borrower.name + if (borrower.classRoom.isNotBlank()) " · ${borrower.classRoom}" else "",
+            maxWidth = 620.dp,
+            modifier = Modifier.testTag("reading_history_dialog"),
+            actions = { TextButton(onClick = { showHistory = false }) { Text("Fechar", color = ThemeSecondaryText) } }
+        ) {
+            ReadingHistoryView(borrower, loans, everyone, allBooks, onExportPdf = { name, pdf -> sharePdf(context, name, pdf) })
+        }
     }
 }
 

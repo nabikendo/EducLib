@@ -44,6 +44,20 @@ class TermReportTest {
         assertEquals(2025 to Terms.DEFAULT[3], Terms.current(Terms.DEFAULT, at(2026, 1, 15), utc))
     }
 
+    @Test fun term_range_leapDay_staysInsideFebruary_whenTheYearHasNone() {
+        fun day(y: Int, m: Int, d: Int) = Calendar.getInstance(utc).apply { clear(); set(y, m - 1, d) }.timeInMillis
+        val first = Term(1, MonthDay(2, 1), MonthDay(2, 29))
+        assertEquals(day(2026, 2, 1) to day(2026, 3, 1), first.range(2026, utc)) // termina em 28/02
+        assertEquals(day(2028, 2, 1) to day(2028, 3, 1), first.range(2028, utc)) // bissexto: 29/02 entra
+        val second = Term(2, MonthDay(2, 29), MonthDay(4, 30))
+        assertEquals(day(2026, 3, 1), second.range(2026, utc).first)
+        assertEquals(day(2028, 2, 29), second.range(2028, utc).first)
+        // Bimestres vizinhos não dividem nem perdem dia.
+        val before = Term(1, MonthDay(2, 1), MonthDay(2, 28))
+        assertEquals(before.range(2026, utc).second, second.range(2026, utc).first)
+        assertEquals(before.range(2028, utc).second, second.range(2028, utc).first)
+    }
+
     @Test fun report_countsOnlyTheTerm_participation_andLate() {
         val now = at(2026, 12, 24)
         val loans = listOf(

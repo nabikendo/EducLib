@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -65,6 +67,28 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     fun setTerms(terms: List<com.example.tools.Term>) {
         _terms.value = terms
         viewModelScope.launch { runCatching { repository.setPrivateSetting(TERMS_KEY, com.example.tools.Terms.encode(terms)) } }
+    }
+
+    /** O inventário guardado neste aparelho, no banco cifrado; nulo enquanto não foi lido. */
+    data class SavedInventory(val state: com.example.tools.InventoryState?)
+    private val _inventory = MutableStateFlow<SavedInventory?>(null)
+    val inventory: StateFlow<SavedInventory?> = _inventory.asStateFlow()
+    private val inventoryWrites = Mutex()
+
+    fun loadInventory() {
+        if (_inventory.value != null) return
+        viewModelScope.launch {
+            val saved = SavedInventory(com.example.tools.InventoryState.decode(runCatching { repository.privateSetting(INVENTORY_KEY) }.getOrNull()))
+            _inventory.compareAndSet(null, saved)
+        }
+    }
+
+    /** Uma gravação por vez, sempre com o estado mais novo: leituras rápidas não se atropelam. */
+    fun setInventory(state: com.example.tools.InventoryState?) {
+        _inventory.value = SavedInventory(state)
+        viewModelScope.launch {
+            inventoryWrites.withLock { runCatching { repository.setPrivateSetting(INVENTORY_KEY, _inventory.value?.state?.encode().orEmpty()) } }
+        }
     }
 
     fun setStudentLimit(limit: Int) {
@@ -895,3 +919,4 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 }
 
 private const val TERMS_KEY = "bimestres"
+private const val INVENTORY_KEY = "inventario"

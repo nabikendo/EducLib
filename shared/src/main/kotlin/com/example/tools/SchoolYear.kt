@@ -1,15 +1,32 @@
 package com.example.tools
 
+import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.data.ReservationEntity
 import com.example.data.isOf
+import java.util.Calendar
+import java.util.TimeZone
 
 /** Nome que fica no histórico no lugar do de quem saiu da escola. */
 const val FORMER_READER = "Ex-aluno"
 
-/** "8º A" vira "9º A". Sem número, a turma fica como está. É só uma proposta: cada linha pode ser mudada. */
-fun nextClass(room: String): String = Regex("\\d+").find(room)?.let { m -> room.replaceRange(m.range, (m.value.toInt() + 1).toString()) } ?: room
+/** Código de turma do ensino médio no SGE: "13.02" é a turma 02 da 1ª série, "33.02" a da 3ª. */
+private val HIGH_SCHOOL_CODE = Regex("(?<!\\d)([123])3(?=\\.\\d)")
+private val LAST_GRADE = Regex("(?<!\\d)3\\s*ª\\s*s[ée]rie", RegexOption.IGNORE_CASE)
+
+/**
+ * "8º A" vira "9º A", e "13.02" vira "23.02". Nulo quer dizer que a turma se forma (3ª série do ensino médio). Sem
+ * número, fica como está. É só uma proposta: cada linha pode ser mudada.
+ */
+fun nextClass(room: String): String? {
+    HIGH_SCHOOL_CODE.find(room)?.let { m ->
+        val grade = m.groupValues[1].toInt()
+        return if (grade == 3) null else room.replaceRange(m.range, "${grade + 1}3")
+    }
+    if (LAST_GRADE.containsMatchIn(room)) return null
+    return Regex("\\d+").find(room)?.let { m -> room.replaceRange(m.range, (m.value.toInt() + 1).toString()) } ?: room
+}
 
 /** Destino de uma turma. [to] nulo quer dizer que os alunos saem da escola. */
 data class ClassMove(val from: String, val students: Int, val to: String?)
@@ -23,6 +40,14 @@ class NewYear(
     val borrowers: List<BorrowerEntity>, val loans: List<LoanEntity>, val reservations: List<ReservationEntity>,
     val moved: Int, val left: List<BorrowerEntity>, val kept: List<BorrowerEntity>
 )
+
+/** Os alunos que saem com [moves] e têm o que guardar: o histórico deles perde o nome na virada. */
+fun leaversHistories(
+    moves: List<ClassMove>, borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, books: List<BookEntity>, zone: TimeZone = TimeZone.getDefault()
+): List<ReaderHistory> = buildReadingHistories(turnYear(moves.filter { it.to == null }, borrowers, loans, emptyList()).left, loans, borrowers, books, zone)
+
+fun leaversPdfName(now: Long, zone: TimeZone = TimeZone.getDefault()): String =
+    "educlib-historico-de-quem-sai-${Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.YEAR)}.pdf"
 
 /**
  * Passa todas as turmas de uma vez, a partir da turma antiga de cada aluno. Quem sai tem o cadastro

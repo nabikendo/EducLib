@@ -93,4 +93,22 @@ class ReadingHistoryTest {
         assertEquals("educlib-historico-joao-d-avila-2026.pdf", readingHistoryFileName(student(3, "João d'Ávila", ""), 2026))
         assertEquals("educlib-historico-leitor.pdf", readingHistoryFileName(student(3, "李", ""), null))
     }
+
+    @Test fun pdfOfManyReaders_startsEachOnANewSheet_withItsOwnNumbers() {
+        val now = at(2026, 12, 24)
+        val alvaro = student(3, "Álvaro", "9º A"); val bia = student(4, "Bia", "9º A"); val ze = student(5, "Zé", "8º A")
+        val many = (1..80).map { loan(it, book(it, "Livro $it", "Autor $it", 100), bia, at(2026, 1 + it % 12, 1 + it % 28), at(2026, 12, 1)) }
+        val more = listOf(loan(90, dom, alvaro, at(2025, 3, 1), at(2025, 3, 9)), loan(91, iracema, ze, at(2026, 3, 1), at(2026, 3, 9)))
+        val people = listOf(bia, alvaro, ze)
+        val bytes = readingHistoriesPdf(buildReadingHistories(people, many + more, people, books, utc), now, utc)
+        val pages = Regex("/Count (\\d+)").find(String(bytes, Charsets.ISO_8859_1))!!.groupValues[1].toInt()
+        // Fora do ASCII, o texto do PDF vai em octal.
+        val text = pageText(bytes).replace(Regex("\\\\([0-7]{3})")) { it.groupValues[1].toInt(8).toChar().toString() }
+        // Zé, Álvaro e Bia: por turma e depois pelo nome, com o acento na ordem do português.
+        val order = listOf("Zé · Turma 8º A", "Álvaro · Turma 9º A", "Bia · Turma 9º A").map { text.indexOf(it) }
+        assertTrue(order.toString(), order.all { it >= 0 } && order == order.sorted())
+        assertEquals(2, Regex("Página 1 de 1\\b").findAll(text).count())
+        assertTrue(text.contains("Página 1 de ${pages - 2}") && text.contains("Página ${pages - 2} de ${pages - 2}"))
+        assertTrue(text.contains("Dom Casmurro") && text.contains("Iracema") && text.contains("Livro 80"))
+    }
 }

@@ -6,15 +6,27 @@ package com.example.pdf
  * relatório do app (turmas, histórico de um leitor...).
  * [running] é o texto do alto das páginas seguintes.
  */
-class ReportDocument(private val title: String, private val subtitle: String, private val footer: String, private val running: String = title) {
+class ReportDocument(private var title: String, private var subtitle: String, private val footer: String, private var running: String = title) {
     data class Column(val title: String, val weight: Float, val alignEnd: Boolean = false)
 
     private val pdf = PdfDocument(title)
     private lateinit var page: PdfPage
     private var y = 0f
     private val contentWidth = A4_WIDTH - 2 * MARGIN
+    /** Índice da primeira página de cada parte. */
+    private val starts = mutableListOf(0)
 
     init { newPage(first = true) }
+
+    /**
+     * Começa outra parte numa folha nova, com cabeçalho próprio e a numeração de volta ao 1: cada parte pode ser
+     * impressa e entregue sozinha.
+     */
+    fun startPart(title: String, subtitle: String, running: String = title) {
+        this.title = title; this.subtitle = subtitle; this.running = running
+        starts += pdf.pageList.size
+        newPage(first = true)
+    }
 
     private fun newPage(first: Boolean = false) {
         page = pdf.addPage()
@@ -117,7 +129,9 @@ class ReportDocument(private val title: String, private val subtitle: String, pr
         val pages = pdf.pageList
         pages.forEachIndexed { i, p ->
             p.line(MARGIN, A4_HEIGHT - 40f, A4_WIDTH - MARGIN, A4_HEIGHT - 40f, 0.4f, RULE)
-            val number = "Página ${i + 1} de ${pages.size}"
+            val start = starts.last { it <= i }
+            val end = starts.firstOrNull { it > i } ?: pages.size
+            val number = "Página ${i - start + 1} de ${end - start}"
             val left = PdfText.fit(footer, PdfFont.REGULAR, 8f, contentWidth - PdfFont.REGULAR.width(number, 8f) - 16f)
             p.text(MARGIN, A4_HEIGHT - 26f, left, PdfFont.REGULAR, 8f, MUTED)
             p.text(A4_WIDTH - MARGIN - PdfFont.REGULAR.width(number, 8f), A4_HEIGHT - 26f, number, PdfFont.REGULAR, 8f, MUTED)

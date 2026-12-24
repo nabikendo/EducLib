@@ -5,6 +5,7 @@ import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.data.borrowerIn
 import com.example.pdf.ReportDocument
+import java.text.Collator
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -36,11 +37,27 @@ class ReadingHistory(val entries: List<ReadingEntry>) {
  */
 fun buildReadingHistory(
     borrower: BorrowerEntity, loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, books: List<BookEntity>, zone: TimeZone = TimeZone.getDefault()
-): ReadingHistory {
-    val pages = books.associate { it.id to it.pageCount?.takeIf { n -> n > 0 } }
+): ReadingHistory = historyOf(loans.filter { it.borrowerIn(borrowers)?.id == borrower.id }, pageCounts(books), zone)
+
+/** Histórico de cada um de [readers], com os empréstimos separados uma vez só. Quem nunca pegou livro fica de fora. */
+fun buildReadingHistories(
+    readers: List<BorrowerEntity>, loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, books: List<BookEntity>, zone: TimeZone = TimeZone.getDefault()
+): List<ReaderHistory> {
+    if (readers.isEmpty()) return emptyList()
+    val pages = pageCounts(books)
+    val byReader = loans.groupBy { it.borrowerId ?: it.borrowerIn(borrowers)?.id }
+    return readers.mapNotNull { r -> byReader[r.id]?.let { ReaderHistory(r, historyOf(it, pages, zone)) } }
+}
+
+class ReaderHistory(val reader: BorrowerEntity, val history: ReadingHistory)
+
+private fun pageCounts(books: List<BookEntity>): Map<Int, Int?> = books.associate { it.id to it.pageCount?.takeIf { n -> n > 0 } }
+
+/** [loans] já são só de um leitor. */
+private fun historyOf(loans: List<LoanEntity>, pages: Map<Int, Int?>, zone: TimeZone): ReadingHistory {
     val calendar = Calendar.getInstance(zone)
     return ReadingHistory(
-        loans.filter { it.borrowerIn(borrowers)?.id == borrower.id }
+        loans
             // Devolver parte dos exemplares divide o empréstimo em dois registros; aqui ele volta a ser um só.
             .groupBy { it.bookId to it.loanDate }.values.map { parts ->
                 val l = parts[0]
@@ -62,9 +79,39 @@ private fun thousands(n: Int) = String.format(Locale.forLanguageTag("pt-BR"), "%
 
 /** PDF para o boletim ou o portfólio: só o que foi lido. Atrasos e bloqueios ficam de fora. */
 fun readingHistoryPdf(borrower: BorrowerEntity, history: ReadingHistory, year: Int?, now: Long, zone: TimeZone = TimeZone.getDefault()): ByteArray {
+    val date = historyDate(zone)
     val shown = history.of(year)
-    val ptBr = Locale.forLanguageTag("pt-BR")
-    val date = SimpleDateFormat("dd/MM/yyyy", ptBr).apply { timeZone = zone }
+    val doc = ReportDocument(HISTORY_TITLE, historySubtitle(borrower, shown, year), historyFooter(date, now), historyRunning(borrower))
+    doc.readingHistory(shown, date)
+    return doc.build()
+}
+
+/**
+ * Um PDF só com o histórico de todos em [readers], por turma e nome. Cada aluno começa numa folha nova, com a
+ * numeração própria, para imprimir tudo de uma vez e entregar separado.
+ */
+fun readingHistoriesPdf(readers: List<ReaderHistory>, now: Long, zone: TimeZone = TimeZone.getDefault()): ByteArray {
+    require(readers.isNotEmpty())
+    val date = historyDate(zone)
+    val collator = Collator.getInstance(Locale.forLanguageTag("pt-BR"))
+    val sorted = readers.sortedWith(compareBy<ReaderHistory> { it.reader.classRoom.trim() }.thenBy(collator) { it.reader.name.trim() })
+    var doc: ReportDocument? = null
+    sorted.forEach { r ->
+        val subtitle = historySubtitle(r.reader, r.history, null)
+        val part = doc?.apply { startPart(HISTORY_TITLE, subtitle, historyRunning(r.reader)) }
+            ?: ReportDocument(HISTORY_TITLE, subtitle, historyFooter(date, now), historyRunning(r.reader)).also { doc = it }
+        part.readingHistory(r.history, date)
+    }
+    return doc!!.build()
+}
+
+private const val HISTORY_TITLE = "Histórico de leitura"
+private fun historyDate(zone: TimeZone) = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("pt-BR")).apply { timeZone = zone }
+private fun historyFooter(date: SimpleDateFormat, now: Long) = "EducLib · gerado em ${date.format(Date(now))}"
+/** Uma folha solta do portfólio ainda diz de quem é. */
+private fun historyRunning(borrower: BorrowerEntity) = "$HISTORY_TITLE · ${borrower.name.trim()}"
+
+private fun historySubtitle(borrower: BorrowerEntity, shown: ReadingHistory, year: Int?): String {
     val room = borrower.classRoom.trim()
     val years = shown.years
     val period = when {
@@ -72,25 +119,22 @@ fun readingHistoryPdf(borrower: BorrowerEntity, history: ReadingHistory, year: I
         years.size > 1 -> "de ${years.last()} a ${years.first()}"
         else -> years.firstOrNull()?.let { "ano de $it" }
     }
-    val doc = ReportDocument(
-        "Histórico de leitura",
-        listOfNotNull(
-            borrower.name.trim(), room.ifEmpty { null }?.let { if (borrower.type == "Aluno") "Turma $it" else "Turmas $it" }, period
-        ).joinToString(" · "),
-        "EducLib · gerado em ${date.format(Date(now))}",
-        // Uma folha solta do portfólio ainda diz de quem é.
-        running = "Histórico de leitura · ${borrower.name.trim()}"
-    )
-    doc.figures(listOfNotNull(
+    return listOfNotNull(
+        borrower.name.trim(), room.ifEmpty { null }?.let { if (borrower.type == "Aluno") "Turma $it" else "Turmas $it" }, period
+    ).joinToString(" · ")
+}
+
+private fun ReportDocument.readingHistory(shown: ReadingHistory, date: SimpleDateFormat) {
+    figures(listOfNotNull(
         "${shown.booksRead}" to if (shown.booksRead == 1) "livro lido" else "livros lidos",
         "${shown.authors}" to if (shown.authors == 1) "autor diferente" else "autores diferentes",
         (thousands(shown.pages) to if (shown.pages == 1) "página lida" else "páginas lidas").takeIf { shown.pages > 0 },
         ("${shown.reading}" to "em leitura agora").takeIf { shown.reading > 0 }
     ))
-    if (shown.entries.isEmpty()) doc.paragraph("Nenhum livro emprestado neste período.")
+    if (shown.entries.isEmpty()) paragraph("Nenhum livro emprestado neste período.")
     shown.entries.groupBy { it.year }.forEach { (y, list) ->
-        doc.heading("$y")
-        doc.table(
+        heading("$y")
+        table(
             listOf(
                 ReportDocument.Column("Livro", 3.8f), ReportDocument.Column("Autor", 2.6f), ReportDocument.Column("Páginas", 0.9f, true),
                 ReportDocument.Column("Pegou em", 1.2f, true), ReportDocument.Column("Devolveu em", 1.3f, true)
@@ -98,11 +142,10 @@ fun readingHistoryPdf(borrower: BorrowerEntity, history: ReadingHistory, year: I
             list.map { e -> listOf(e.title, e.author.ifBlank { "–" }, e.pages?.toString() ?: "–", date.format(Date(e.taken)), e.returned?.let { date.format(Date(it)) } ?: "em leitura") }
         )
     }
-    doc.paragraph(
+    paragraph(
         "Feito com os empréstimos registrados na biblioteca da escola. Cada livro devolvido conta como lido." +
             if (shown.pages > 0 && shown.entries.any { it.returned != null && it.pages == null }) " O total de páginas soma só os livros que têm esse número no acervo." else ""
     )
-    return doc.build()
 }
 
 fun readingHistoryFileName(borrower: BorrowerEntity, year: Int?): String =

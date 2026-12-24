@@ -28,6 +28,8 @@ class ToolsTest {
 
     @Test fun newYear_movesEveryoneOnce_andForgetsWhoLeft_exceptWithBooks() {
         assertEquals(listOf("9º A", "2ª série B", "Maternal", "10º"), listOf("8º A", "1ª série B", "Maternal", "9º").map(::nextClass))
+        // Os códigos do ensino médio: a 3ª série se forma.
+        assertEquals(listOf("23.01", "33.02", null, null, "Turma 23.01"), listOf("13.01", "23.02", "33.03", "3ª série B", "Turma 13.01").map(::nextClass))
         val eight = student(1, "Ana", "8º A"); val nine = student(2, "Bia", "9º A"); val owes = student(4, "Caio", "9º A")
         val loans = listOf(loan(1, a, nine, 30, back = true), loan(2, b, owes, 3), loan(3, a, eight, 1))
         val waiting = listOf(ReservationEntity(1, 1, "Areia", "Bia", nine.loanClassLabel(), borrowerId = 2), ReservationEntity(2, 1, "Areia", "Ana", eight.loanClassLabel(), borrowerId = 1))
@@ -37,6 +39,25 @@ class ToolsTest {
         assertEquals(listOf(FORMER_READER, "Caio", "Ana"), y.loans.map { it.borrowerName })
         assertNull(y.loans[0].borrowerId)
         assertEquals(listOf("Ana"), y.reservations.map { it.borrowerName })
+    }
+
+    @Test fun leaversHistories_haveOnlyWhoLosesTheName_andSomethingToKeep() {
+        val dora = student(10, "Dora", "33.01"); val beto = student(11, "Beto", "33.01")
+        val never = student(12, "Nina", "33.01"); val owes = student(13, "Caio", "33.01"); val stays = student(14, "Ana", "13.01")
+        val people = listOf(dora, beto, never, owes, stays)
+        val old = loan(3, b, beto, 400, back = true).copy(borrowerId = null)
+        val loans = listOf(loan(1, a, dora, 30, back = true), loan(2, b, dora, 20, back = true), old, loan(4, a, owes, 3), loan(5, a, stays, 9, back = true))
+        val moves = proposeMoves(people)
+        assertEquals(listOf("13.01" to "23.01", "33.01" to null), moves.map { it.from to it.to })
+        val histories = leaversHistories(moves, people, loans, listOf(a, b))
+        assertEquals(listOf("Dora" to 2, "Beto" to 1), histories.map { it.reader.name to it.history.entries.size })
+        // O mesmo que a ficha de cada um mostra.
+        histories.forEach { assertEquals(buildReadingHistory(it.reader, loans, people, listOf(a, b)).entries, it.history.entries) }
+        // Todo empréstimo que perde o nome na virada está no PDF.
+        val lost = turnYear(moves, people, loans, emptyList()).loans.count { it.borrowerName == FORMER_READER }
+        assertEquals(lost, histories.sumOf { it.history.entries.size })
+        assertTrue(leaversHistories(moves.map { it.copy(to = "x") }, people, loans, listOf(a, b)).isEmpty())
+        assertEquals("educlib-historico-de-quem-sai-2024.pdf", leaversPdfName(now, TimeZone.getTimeZone("UTC")))
     }
 
     @Test fun undo_knowsExactlyWhatToPutBack_andRefusesAfterOtherChanges() {

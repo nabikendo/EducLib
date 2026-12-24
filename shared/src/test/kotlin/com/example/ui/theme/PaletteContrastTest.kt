@@ -27,6 +27,8 @@ class PaletteContrastTest {
             check("ok", p.okText, p.okBg, 4.5)
             check("warn", p.warnText, p.warnBg, 4.5)
             check("danger", p.dangerText, p.dangerBg, 4.5)
+            // Botões de perigo (por exemplo, "Virar o ano") usam o vermelho como fundo e a superfície como texto.
+            check("surface/dangerText", p.surface, p.dangerText, 4.5)
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }

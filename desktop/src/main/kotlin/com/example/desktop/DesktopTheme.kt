@@ -19,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.*
 
@@ -43,13 +45,26 @@ internal fun DesktopTheme(prefs: DesktopPreferences?, content: @Composable () ->
     // As telas leem as cores de EducColors; escrever aqui, antes delas, evita um quadro com a paleta antiga.
     if (EducColors.current != palette) EducColors.current = palette
     val round = if (expressive) 1.5f else 1f
+    // Letra maior: muda a escala de fonte da janela inteira. Diálogos e menus do Compose no computador
+    // herdam a densidade de quem os abre, então a escolha chega a eles também (DesktopThemeTest).
+    val base = LocalDensity.current
+    val scale = prefs?.textSize?.scale ?: 1f
+    val density = remember(base, scale) { if (scale == 1f) base else Density(base.density, base.fontScale * scale) }
     MaterialTheme(
         colorScheme = schemeOf(palette),
         shapes = Shapes(
             extraSmall = RoundedCornerShape((10 * round).dp), small = RoundedCornerShape((12 * round).dp), medium = RoundedCornerShape((16 * round).dp),
             large = RoundedCornerShape((20 * round).dp), extraLarge = RoundedCornerShape((26 * round).dp)
         )
-    ) { CompositionLocalProvider(LocalReduceTransparency provides (prefs?.reduceTransparency == true || expressive), content = content) }
+    ) {
+        CompositionLocalProvider(
+            LocalReduceTransparency provides (prefs?.reduceTransparency == true || expressive),
+            LocalDensity provides density,
+            // Texto sem cor própria fora de cartões e diálogos: sem isto o Compose usa preto, que some no escuro.
+            LocalContentColor provides palette.ink,
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -60,6 +75,10 @@ internal fun ThemeSettings(prefs: DesktopPreferences) = Column(verticalArrangeme
     }
     SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
         AppMode.entries.forEachIndexed { i, m -> SegmentedButton(prefs.mode == m, { prefs.mode = m }, SegmentedButtonDefaults.itemShape(i, AppMode.entries.size)) { Text(m.label, maxLines = 1) } }
+    }
+    Text("Tamanho da letra", color = LibraryMuted, style = MaterialTheme.typography.labelLarge)
+    SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+        TextSize.entries.forEachIndexed { i, t -> SegmentedButton(prefs.textSize == t, { prefs.textSize = t }, SegmentedButtonDefaults.itemShape(i, TextSize.entries.size)) { Text(t.label, maxLines = 1) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         EducAccent.entries.forEach { a ->

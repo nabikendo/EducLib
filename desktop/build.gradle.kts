@@ -54,6 +54,8 @@ dependencies {
     // DPAPI do Windows, que protege a chave dos dados deste computador (veja LocalKeyStore).
     implementation("net.java.dev.jna:jna-platform:5.19.1")
     testImplementation(kotlin("test-junit"))
+    // Mede telas de verdade nos testes (por exemplo, se a letra maior chega aos diálogos).
+    testImplementation(compose.desktop.uiTestJUnit4)
 }
 
 // Os testes guardam a chave dos dados numa pasta própria, sem criar nada em ~/.config ou %APPDATA%.

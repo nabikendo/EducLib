@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -134,7 +136,9 @@ fun MyApplicationTheme(
         colorScheme = colorScheme,
         motionScheme = if (expressive) MotionScheme.expressive() else MotionScheme.standard(),
         shapes = if (expressive) ExpressiveShapes else AppleShapes,
-        typography = if (expressive) ExpressiveTypography else SchoolLibraryTypography,
-        content = content
-    )
+        typography = if (expressive) ExpressiveTypography else SchoolLibraryTypography
+    ) {
+        // Texto sem cor própria fora de Surface e cartões: sem isto o Compose usa preto, que some no modo escuro.
+        CompositionLocalProvider(LocalContentColor provides palette.ink, content = content)
+    }
 }

@@ -926,6 +926,7 @@ private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, s
 private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: DesktopPreferences) {
     var pending by remember { mutableStateOf<Triple<File, OpenedCopy, com.example.data.MergeReport>?>(null) }
     var creatingPassword by remember { mutableStateOf(false) }
+    var syncing by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf<File?>(null) }
     var lockedProblem by remember { mutableStateOf<String?>(null) }
     var student by remember { mutableStateOf(store.studentLoanDays.toString()) }
@@ -981,6 +982,16 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
         }
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sincronizar com o celular", fontWeight = FontWeight.Bold)
+                Text(
+                    "Junta os dados deste computador e do celular pelo Wi-Fi, sem internet e sem nuvem. Na primeira vez, os dois mostram um código para você conferir.",
+                    fontSize = 13.sp, color = LibraryMuted
+                )
+                Button(onClick = { syncing = true }) { Text("Abrir sincronização") }
+            }
+        }
+        RowCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Prazos (dias) e limite por aluno", fontWeight = FontWeight.Bold)
                 Text("Limite 0 quer dizer sem limite. Professores não têm limite.", fontSize = 13.sp, color = LibraryMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1002,6 +1013,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
         Text("EducLib é software livre sob a licença GPL-3.0-or-later.", fontSize = 12.sp, color = LibraryMuted)
     }
 
+    if (syncing) SyncDialog(store) { syncing = false }
     if (creatingPassword) PasswordDialog(creating = true, problem = null, onDismiss = { creatingPassword = false }) { password ->
         creatingPassword = false
         val file = chooseFile(save = true, suggested = "EducLib_${SimpleDateFormat("yyyy-MM-dd").format(Date())}.educlib")

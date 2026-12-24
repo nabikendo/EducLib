@@ -451,6 +451,43 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    // --- Sincronização com o computador pelo Wi-Fi ---
+
+    private val phoneSync = com.example.sync.PhoneSync(repository)
+
+    /** Computadores com a sincronização aberta nesta rede. */
+    fun searchComputers(onResult: (List<com.example.sync.FoundComputer>, String?) -> Unit) {
+        viewModelScope.launch {
+            val found = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.search() } }
+            onResult(found.getOrDefault(emptyList()), found.exceptionOrNull()?.let { "Não deu para procurar na rede: ${it.localizedMessage}" })
+        }
+    }
+
+    /**
+     * Sincroniza com o computador. [prompt] é chamado fora da thread principal e espera a pessoa conferir o código.
+     * Depois de juntar, atualiza a cópia automática e o widget, como numa importação.
+     */
+    fun syncWithComputer(context: Context, host: String, port: Int, prompt: com.example.sync.SyncPrompt, onResult: (com.example.sync.SyncResult?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(host, port, prompt) } }
+            if (result.isSuccess) triggerAutoBackup(context)
+            onResult(result.getOrNull(), result.exceptionOrNull()?.let { it.localizedMessage ?: "A sincronização falhou." })
+        }
+    }
+
+    fun pairedComputers(onResult: (List<com.example.sync.SyncPeer>) -> Unit) {
+        viewModelScope.launch {
+            onResult(kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.computers() }.getOrDefault(emptyList()) })
+        }
+    }
+
+    fun forgetComputer(fingerprint: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.forget(fingerprint) } }
+            onDone()
+        }
+    }
+
     /** Fotos cadastradas que não podem mais ser lidas; a tela pergunta antes de gravar uma cópia parcial. */
     fun findMissingPhotos(context: Context, onResult: (List<com.example.data.PortableMediaBackup.MissingPhoto>) -> Unit) {
         viewModelScope.launch {

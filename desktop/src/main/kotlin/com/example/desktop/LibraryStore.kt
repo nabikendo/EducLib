@@ -13,6 +13,9 @@ import com.example.data.linkReservations
 import com.example.data.BackupFormat
 import com.example.data.BackupMerge
 import com.example.data.MergeReport
+import com.example.sync.SyncLibrary
+import com.example.sync.SyncState
+import com.example.sync.SyncStateStore
 import com.example.data.stampedSince
 import com.example.data.withIdentity
 import com.example.data.BackupPayload
@@ -415,10 +418,15 @@ class LibraryStore(
         BackupMerge.merge(_data.value.toSnapshot(), payload.withoutPhotos(), preferIncoming = false, now = clock()).report
 
     /** Junta a cópia aos dados deste computador sem apagar nada; veja [BackupMerge]. */
-    fun mergeBackup(payload: BackupPayload, preferIncoming: Boolean) = mergeBackup(OpenedCopy(payload, emptyMap(), emptyMap()), preferIncoming)
+    fun mergeBackup(payload: BackupPayload, preferIncoming: Boolean): MergeReport = mergeBackup(OpenedCopy(payload, emptyMap(), emptyMap()), preferIncoming)
 
-    /** As fotos da cópia só entram onde o registro dela venceu ou onde não havia foto. */
-    fun mergeBackup(copy: OpenedCopy, preferIncoming: Boolean) {
+    /**
+     * As fotos da cópia só entram onde o registro dela venceu ou onde não havia foto.
+     * Sincronizado: a sincronização com o celular chama isto de outra thread, e uma edição feita na tela ao mesmo
+     * tempo não pode se perder entre a leitura e a gravação.
+     */
+    @Synchronized
+    fun mergeBackup(copy: OpenedCopy, preferIncoming: Boolean): MergeReport {
         val before = _data.value
         val merged = BackupMerge.merge(before.toSnapshot(), copy.payload.withoutPhotos(), preferIncoming, clock())
         replaceWith { LibraryData.from(merged.snapshot).sanitized() }
@@ -429,6 +437,36 @@ class LibraryStore(
         }
         covers.take(copy.covers, merged.bookIds, merged.booksFromCopy, before.books.map { it.id }.toSet())
         readerPhotos.take(copy.readers, merged.readerIds, merged.readersFromCopy, before.borrowers.map { it.id }.toSet())
+        return merged.report
+    }
+
+    // ---------------------------------------------------------------- Sincronização com o celular
+
+    private val syncFile: Path = dataFile.resolveSibling("sincronizacao.dat")
+
+    /** Identidade deste computador e celulares pareados, cifrados com a mesma chave dos dados. */
+    val syncState: SyncStateStore = object : SyncStateStore {
+        override fun load(): SyncState = synchronized(this) {
+            if (Files.exists(syncFile)) SyncState.decode(sealed.read(syncFile)) else SyncState.create().also(::save)
+        }
+
+        override fun save(state: SyncState): Unit = synchronized(this) {
+            Files.createDirectories(syncFile.toAbsolutePath().parent)
+            val tmp = syncFile.resolveSibling("sincronizacao.tmp")
+            Files.write(tmp, sealed.seal(state.encode()))
+            try {
+                Files.move(tmp, syncFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp, syncFile, StandardCopyOption.REPLACE_EXISTING)
+            }
+            Unit
+        }
+    }
+
+    /** Os dados vistos pela sincronização: os mesmos do .json exportado e da junção de cópias. */
+    val syncLibrary: SyncLibrary = object : SyncLibrary {
+        override fun exportJson(): String = this@LibraryStore.exportJson()
+        override fun merge(payload: BackupPayload, preferIncoming: Boolean): MergeReport = mergeBackup(payload, preferIncoming)
     }
 
     private fun BackupPayload.withoutPhotos() = copy(books = books?.map { it.copy(photoPath = null) })

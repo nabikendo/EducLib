@@ -125,6 +125,13 @@ fun overdueNoticeText(
     return sb.toString()
 }
 
+/**
+ * O número digitado vai para o cadastro só quando a mensagem é para o próprio leitor. O número do
+ * responsável não substitui o do aluno.
+ */
+fun savesPhoneToCadastro(group: OverdueGroup, recipient: NoticeRecipient): Boolean =
+    group.borrower != null && (recipient == NoticeRecipient.READER || !group.isStudent)
+
 /** Por que o número não serve, ou nulo se serve (ou se está vazio, e aí a pessoa escolhe o contato). */
 fun phoneProblem(raw: String): String? =
     if (raw.isBlank() || whatsAppNumber(raw) != null) null

@@ -99,6 +99,17 @@ class OverdueNoticeTest {
     }
 
     @Test
+    fun guardianNumberNeverReplacesTheStudentsPhone() {
+        val student = overdueGroupFor(loan(1, "A", due = now - DAY_MS), emptyList(), listOf(ana), now)
+        val teacher = overdueGroupFor(loan(6, "B", due = now - DAY_MS, borrowerId = 3, name = "Bia Lima", cls = "Prof - Sem Turma"), emptyList(), listOf(bia), now)
+        val noCadastro = overdueGroupFor(loan(7, "C", due = now - DAY_MS, borrowerId = null, name = "Caio", cls = "Aluno - 6º A"), emptyList(), emptyList(), now)
+        assertTrue(savesPhoneToCadastro(student, NoticeRecipient.READER))
+        assertFalse(savesPhoneToCadastro(student, NoticeRecipient.GUARDIAN))
+        assertTrue(savesPhoneToCadastro(teacher, NoticeRecipient.GUARDIAN))
+        assertFalse(savesPhoneToCadastro(noCadastro, NoticeRecipient.READER))
+    }
+
+    @Test
     fun normalizesBrazilianPhones() {
         assertEquals("5563988887777", whatsAppNumber("(63) 98888-7777"))
         assertEquals("5563988887777", whatsAppNumber("+55 63 98888-7777"))

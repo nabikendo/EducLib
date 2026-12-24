@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import com.example.data.BookEntity
+import com.example.data.BorrowerEntity
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -71,5 +74,27 @@ class TokenFieldTest {
         press(listOf(Key.DirectionDown))
         rule.onNodeWithText("Bruno Lima").performClick()
         assertEquals(listOf(2), chosen.map { it.id })
+    }
+
+    /** O leitor USB digita o código e aperta Enter, sempre no campo em que o cursor já estava. */
+    @Test fun usbReader_fillsBothFields_andNeverPicksALookAlike() {
+        val ana = BorrowerEntity(1, "Ana Souza", "Aluno", "20240011", classRoom = "8º A")
+        val bia = BorrowerEntity(2, "Bia Lima", "Aluno", "2024002", classRoom = "8º A")
+        val book = BookEntity(id = 1, title = "Capitães da Areia", author = "Jorge Amado", genre = "", year = 1937, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1, isbn = "978-85-359-1406-1")
+        val state = LendState()
+        rule.setContent { MyApplicationTheme { LendForm(state, listOf(ana, bia), listOf(book), emptyList(), 7, 14, startFocused = true) } }
+        rule.waitForIdle()
+        val reader = rule.onNodeWithTag("campo_leitor")
+        fun read(code: String) { reader.performTextInput(code); rule.waitForIdle(); reader.performKeyInput { pressKey(Key.Enter) }; rule.waitForIdle() }
+        reader.assertIsFocused()
+        read("2024001")
+        assertEquals("a matrícula parecida não é escolhida", emptyList<Int>(), state.reader.map { it.id })
+        read("2024002")
+        read("9788535914061")
+        assertEquals(listOf(2), state.reader.map { it.id })
+        assertEquals(listOf(1), state.chosen.map { it.id })
+        assertEquals(null, state.note)
+        read("9788535914061")
+        assertEquals("ler duas vezes não tira o livro", listOf(1), state.chosen.map { it.id })
     }
 }

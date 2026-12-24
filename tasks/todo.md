@@ -69,6 +69,15 @@
 - [x] O PDF só é criado quando a pessoa pede. Android: seletor de compartilhamento (cópia no cache, apagada por `SharedFiles.cleanUp`). Computador: janela Salvar.
 - [ ] Conferir o PDF aberto num celular e no Windows com dados reais.
 
+## Carteirinha com QR no balcão
+
+- [x] Já existia: carteirinha com QR (matrícula do aluno; nome do professor), imagem para enviar, folhas A4 e câmera no balcão, que lia um código por vez.
+- [x] Android: a câmera lê a carteirinha e os livros em sequência (`LendState.scanNext`, `ReturnState.scanNext`) e volta à janela quando algo precisa da pessoa (código desconhecido, leitor bloqueado, livro sem exemplar, limite). O bloqueio aparece assim que a carteirinha é lida, antes de escolher livro.
+- [x] Devolução pela carteirinha: com um livro só, ele já vem marcado; livro lido antes da carteirinha entra quando ela é lida; quem não tem livro recebe aviso.
+- [x] Leitor USB: `TokenField.onCode` trata o Enter como código antes de procurar na lista. ISBN com hífen, nome sem acento e devolução por ISBN funcionam em qualquer campo, e uma matrícula desconhecida não escolhe mais o aluno parecido.
+- [x] Impressão por turma (Android e computador), PDF para enviar no Android e aviso de código repetido.
+- [ ] Testar com carteirinhas impressas (câmera e leitor USB 2D) num aparelho e num computador de verdade.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.

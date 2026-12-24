@@ -28,9 +28,9 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Dados dos leitores cifrados no aparelho: no Android, o banco usa o SQLCipher com a chave guardada pelo Android Keystore; no computador, os arquivos de dados e as cópias diárias usam AES-256-GCM com uma chave protegida pelo Windows (DPAPI) ou, no Linux, guardada em `~/.config/educlib` só para o dono. Os dados de versões anteriores são cifrados na primeira abertura, sem perda.
 - Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
 - No Android, o app abre direto no acervo; lembretes e bloqueio são ligados em Ajustes, e a câmera só é pedida na hora de ler um código. No computador, a primeira abertura apresenta aviso de atrasos, cópia diária e busca de versões novas.
-- Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas).
+- Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas). As carteirinhas saem por turma; no Android, também num PDF para enviar.
 - Estantes em livro pop-up, com busca que mostra em que prateleira o livro está.
-- Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros com a câmera.
+- Empréstimo e devolução de vários livros por vez; no Android, lendo a carteirinha e os livros em sequência com a câmera; no computador, com um leitor USB em qualquer campo da janela.
 - Teclado opcional em estilo de máquina de escrever, só dentro do app; as senhas usam sempre o do aparelho.
 - Relatórios por turma, livros mais lidos e quem mais leu; inventário por estante com leitor de código; virada de ano, que passa as turmas e apaga os dados de quem saiu.
 - Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.

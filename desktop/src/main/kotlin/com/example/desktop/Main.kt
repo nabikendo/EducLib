@@ -641,7 +641,7 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
         title = { Text("Emprestar") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations, store.overdueBlockDays)
+                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations, store.overdueBlockDays, startFocused = true)
                 problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
@@ -668,7 +668,7 @@ private fun ReturnDialog(data: LibraryData, store: LibraryStore, undoable: Undoa
         title = { Text("Devolver") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                ReturnForm(state, data.borrowers, data.loans)
+                ReturnForm(state, data.borrowers, data.books, data.loans, startFocused = true)
             }
         },
         confirmButton = {
@@ -741,7 +741,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
             confirmButton = { TextButton(onClick = { history = null }) { Text("Fechar") } }
         )
     }
-    if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList()) { printingAll = false }
+    if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList(), data.borrowers) { printingAll = false }
     editing?.let { b -> ReaderEditor(b, store, act) { editing = null } }
     importing?.let { sheets -> StudentImportDialog(sheets, data.borrowers, store, undoable) { importing = null } }
 }

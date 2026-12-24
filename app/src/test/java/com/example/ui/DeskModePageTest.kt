@@ -57,9 +57,12 @@ class DeskModePageTest {
         model = LibraryViewModel(repository)
         model.openDesk(rule.activity)
         rule.setContent { LibraryApp(model) }
-        rule.waitUntil(5_000) { model.allBooks.value.isNotEmpty() && model.allBorrowers.value.size == 2 }
+        waitFor { model.allBooks.value.isNotEmpty() && model.allBorrowers.value.size == 2 }
         rule.waitForIdle()
     }
+
+    /** O ViewModel responde pela fila da tela principal, que no Robolectric só anda com waitForIdle. */
+    private fun waitFor(condition: () -> Boolean) = rule.waitUntil(5_000) { rule.waitForIdle(); condition() }
 
     private fun read(field: String, code: String) {
         rule.onNodeWithTag(field).performClick()
@@ -80,19 +83,19 @@ class DeskModePageTest {
         read("campo_leitor", "9788535914061")
         rule.onRoot().captureRoboImage("build/telas/balcao-pronto.png")
         rule.onNodeWithTag("confirmar_emprestimo").assertIsEnabled().performClick()
-        rule.waitUntil(5_000) { model.loans.value.size == 1 }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Ana Souza levou 1 livro.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitFor { model.loans.value.size == 1 }
+        waitFor { rule.onAllNodesWithText("Ana Souza levou 1 livro.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("confirmar_emprestimo").assertIsNotEnabled()
 
         rule.onNodeWithTag("balcao_devolver").performClick()
         rule.waitForIdle()
         read("campo_leitor", "2024001")
         rule.onNodeWithTag("confirmar_devolucao").assertIsEnabled().performClick()
-        rule.waitUntil(5_000) { model.loans.value.single().returnDate != null }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Livro devolvido.").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { model.loans.value.single().returnDate != null }
+        waitFor { rule.onAllNodesWithText("Livro devolvido.").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("desfazer_balcao").performClick()
-        rule.waitUntil(5_000) { model.loans.value.single().returnDate == null }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Devolução desfeita.").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { model.loans.value.single().returnDate == null }
+        waitFor { rule.onAllNodesWithText("Devolução desfeita.").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test @Config(qualifiers = "w1100dp-h700dp-hdpi") fun blockedReaderIsRefused_andNobodyIsRegisteredHere() {

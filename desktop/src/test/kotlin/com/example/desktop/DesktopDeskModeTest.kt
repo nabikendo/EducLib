@@ -86,12 +86,14 @@ class DesktopDeskModeTest {
         rule.onNodeWithTag("confirmar_saida").performClick()
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithText("Senha incorreta.").assertExists() }.isSuccess }
         assertTrue(prefs.deskMode)
+        assertEquals(1, DesktopPreferences(dir).deskPinMistakes, "o erro fica guardado para a próxima abertura")
         rule.onNodeWithTag("senha_sair").performTextInput("4821")
         rule.onNodeWithTag("confirmar_saida").performClick()
         rule.waitUntil(10_000) { !prefs.deskMode }
         rule.waitForIdle()
         rule.onNodeWithText("Ajustes").assertExists()
         assertFalse(DesktopPreferences(dir).deskMode)
+        assertEquals(0, DesktopPreferences(dir).deskPinMistakes)
     }
 
     @Test fun openingCreatesThePin_beforeEnteringTheDesk() {

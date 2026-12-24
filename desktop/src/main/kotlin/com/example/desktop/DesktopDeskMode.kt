@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
 internal fun DesktopDeskMode(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
     val data by store.data.collectAsState()
     val state = remember { DeskModeState() }
-    val gate = remember { PinGate() }
+    val gate = remember { PinGate(prefs.deskPinMistakes) }
     var undo by remember { mutableStateOf<UndoStep?>(null) }
     var leaving by remember { mutableStateOf(false) }
 
@@ -64,7 +64,9 @@ internal fun DesktopDeskMode(store: LibraryStore, dataDir: Path, prefs: DesktopP
         onExit = { if (PasswordHasher.isHashed(prefs.deskPin)) leaving = true else prefs.deskMode = false },
         startFocused = true
     )
-    if (leaving) DeskExitDialog(prefs.deskPin, gate, onDismiss = { leaving = false; state.refocus() }) { leaving = false; prefs.deskMode = false }
+    if (leaving) DeskExitDialog(
+        prefs.deskPin, gate, onDismiss = { leaving = false; state.refocus() }, onMistake = { gate.wrong(); prefs.deskPinMistakes = gate.mistakes }
+    ) { leaving = false; prefs.deskPinMistakes = 0; prefs.deskMode = false }
 }
 
 /** Executa e devolve o motivo se não deu certo: o da regra, quando há um, ou [fallback]. */
@@ -77,7 +79,7 @@ private fun problemOf(fallback: String, action: () -> Unit): String? = try {
 }
 
 @Composable
-private fun DeskExitDialog(stored: String?, gate: PinGate, onDismiss: () -> Unit, onUnlocked: () -> Unit) {
+private fun DeskExitDialog(stored: String?, gate: PinGate, onDismiss: () -> Unit, onMistake: () -> Unit, onUnlocked: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
@@ -91,7 +93,7 @@ private fun DeskExitDialog(stored: String?, gate: PinGate, onDismiss: () -> Unit
         scope.launch {
             val ok = withContext(Dispatchers.Default) { PasswordHasher.verify(pin, stored) }
             checking = false
-            if (ok) onUnlocked() else { gate.wrong(); pin = ""; problem = "Senha incorreta." }
+            if (ok) onUnlocked() else { onMistake(); pin = ""; problem = "Senha incorreta." }
         }
     }
     AlertDialog(
@@ -126,7 +128,7 @@ internal fun DeskStartDialog(prefs: DesktopPreferences, onDismiss: () -> Unit) {
         scope.launch {
             // A senha é gravada antes: o balcão nunca abre com uma senha que não ficou guardada.
             val saved = runCatching {
-                if (creating) { val hash = withContext(Dispatchers.Default) { PasswordHasher.hash(first) }; prefs.deskPin = hash }
+                if (creating) { val hash = withContext(Dispatchers.Default) { PasswordHasher.hash(first) }; prefs.deskPin = hash; prefs.deskPinMistakes = 0 }
                 prefs.deskMode = true
             }
             working = false

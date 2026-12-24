@@ -36,6 +36,11 @@ class DesktopPreferences(private val dataDir: Path) {
         get() = values.getProperty("balcao_senha")
         set(value) { if (value != null) store("balcao_senha", value) }
 
+    /** Erros seguidos na senha do balcão, para reabrir o programa não dar tentativas novas. Se não der para gravar, vale até fechar. */
+    var deskPinMistakes: Int
+        get() = values.getProperty("balcao_erros")?.toIntOrNull() ?: 0
+        set(value) { runCatching { store("balcao_erros", value.toString()) } }
+
     private var deskState by mutableStateOf(values.getProperty("balcao_aberto") == "sim")
 
     /**

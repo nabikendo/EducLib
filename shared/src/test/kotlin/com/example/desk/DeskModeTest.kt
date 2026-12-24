@@ -67,4 +67,17 @@ class DeskModeTest {
         repeat(100) { gate.wrong() }
         assertEquals(PinGate.MAX_WAIT_MS, gate.waitMs())
     }
+
+    @Test fun reopeningTheApp_doesNotGiveFreshGuesses() {
+        var now = 0L
+        val first = PinGate { now }
+        repeat(PinGate.FREE) { first.wrong() }
+        val reopened = PinGate(first.mistakes) { now }
+        assertEquals(PinGate.FIRST_WAIT_MS, reopened.waitMs())
+        now += PinGate.FIRST_WAIT_MS
+        assertEquals(0L, reopened.waitMs())
+        reopened.wrong()
+        assertEquals(2 * PinGate.FIRST_WAIT_MS, reopened.waitMs())
+        assertEquals(0L, PinGate(PinGate.FREE - 1) { now }.waitMs())
+    }
 }

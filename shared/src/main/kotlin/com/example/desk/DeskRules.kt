@@ -81,14 +81,18 @@ fun readCode(code: String, borrowers: List<BorrowerEntity>, books: List<BookEnti
 
 /**
  * O texto digitado seguido de Enter é um código, e não o começo de uma busca? É o que o leitor USB faz.
- * Um número que não é de ninguém também conta como código: escolher o primeiro nome parecido da lista
- * emprestaria para a pessoa errada. Título que começa com número ("1984") continua sendo busca.
+ * Uma palavra só, com número, que não é de ninguém ("2024001", "AB-123") também conta como código: escolher
+ * o primeiro parecido da lista emprestaria para a pessoa errada. Começo de turma ("33.02") ou de título
+ * ("1984") continua sendo busca.
  */
 fun isDeskCode(text: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>): Boolean {
     val code = text.trim()
     if (code.isEmpty()) return false
     if (readCode(code, borrowers, books) != Scanned.Unknown) return true
-    return IsbnLookup.isbnFrom(code) != null || (code.all { it.isDigit() } && books.none { it.title.normalizeForSearch().startsWith(code) })
+    if (IsbnLookup.isbnFrom(code) != null) return true
+    val plain = code.normalizeForSearch()
+    return code.any { it.isDigit() } && code.none { it.isWhitespace() } &&
+        borrowers.none { it.classRoom.normalizeForSearch().startsWith(plain) } && books.none { it.title.normalizeForSearch().startsWith(plain) }
 }
 
 internal fun unknownCode(code: String): String =

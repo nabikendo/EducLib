@@ -20,3 +20,6 @@ debug.keystore
 *.jks
 *.keystore
 .build-outputs/
+
+# Chave privada de assinatura das atualizações do computador: só no secret do GitHub.
+*.private.pem

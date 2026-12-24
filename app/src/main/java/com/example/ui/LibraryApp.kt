@@ -39,7 +39,10 @@ fun LibraryApp(viewModel: LibraryViewModel) {
         if (com.example.security.AppLock.locked) {
             LockScreen()
         } else saved.SaveableStateProvider("app") {
-            AppUpdatePrompt()
+            // Primeiro as novidades da versão que acabou de ser instalada; só depois o aviso de versão nova,
+            // para as duas janelas nunca abrirem uma em cima da outra.
+            var newsDone by rememberSaveable { mutableStateOf(false) }
+            if (!newsDone) WhatsNewPrompt(onDone = { newsDone = true }) else AppUpdatePrompt()
             MainLibraryAppContent(viewModel)
         }
         }

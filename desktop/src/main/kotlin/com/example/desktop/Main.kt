@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.ImportContacts
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.People
@@ -118,6 +119,7 @@ import com.example.popup.findOnShelves
 import com.example.tools.InventoryView
 import com.example.tools.ReadingHistoryView
 import com.example.tools.ReportsView
+import com.example.tools.TeacherPanelView
 import com.example.tools.StudentImportForm
 import com.example.tools.confirmLabel
 import com.example.tools.rememberStudentImportState
@@ -708,6 +710,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
     var editing by remember { mutableStateOf<BorrowerEntity?>(null) }
     var card by remember { mutableStateOf<BorrowerEntity?>(null) }
     var history by remember { mutableStateOf<BorrowerEntity?>(null) }
+    var panel by remember { mutableStateOf<BorrowerEntity?>(null) }
     var printingAll by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf<List<SheetData>?>(null) }
     val now = System.currentTimeMillis()
@@ -737,6 +740,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
                             com.example.data.overdueBlockReason(b, data.loans, now, store.overdueBlockDays)?.let { Text(it, fontSize = 12.sp, color = StatusOverdueRedText) }
                         }
                         if (b.isBlocked(now)) TextButton(onClick = { act("Bloqueio removido.") { store.clearBlock(b.id) } }) { Text("Desbloquear") }
+                        if (b.type != "Aluno") IconButton(onClick = { panel = b }) { Icon(Icons.Outlined.Groups, contentDescription = "Painel do professor") }
                         IconButton(onClick = { history = b }) { Icon(Icons.AutoMirrored.Outlined.LibraryBooks, contentDescription = "Histórico de leitura") }
                         IconButton(onClick = { card = b }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Carteirinha") }
                         IconButton(onClick = { editing = b }) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
@@ -757,6 +761,18 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
                 }
             },
             confirmButton = { TextButton(onClick = { history = null }) { Text("Fechar") } }
+        )
+    }
+    panel?.let { b ->
+        AlertDialog(
+            onDismissRequest = { panel = null },
+            title = { Text("Painel do professor: ${b.name}") },
+            text = {
+                Column(Modifier.widthIn(min = 480.dp, max = 640.dp).heightIn(max = 620.dp).verticalScroll(rememberScrollState())) {
+                    TeacherPanelView(b, data.loans, data.borrowers, onExportPdf = { name, pdf -> savePdf(name, pdf, act) })
+                }
+            },
+            confirmButton = { TextButton(onClick = { panel = null }) { Text("Fechar") } }
         )
     }
     if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList(), data.borrowers) { printingAll = false }

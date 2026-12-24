@@ -33,8 +33,6 @@ object BackupCrypto {
     private const val MAX_ITERATIONS = 2_000_000
     private const val SALT = 16
     private const val PREFIX = 7
-    private const val TAG = 16
-    private const val CHUNK = 1024 * 1024
     private const val HEADER = 4 + 1 + 4 + SALT + PREFIX
 
     fun isEncrypted(firstBytes: ByteArray): Boolean =
@@ -48,19 +46,7 @@ object BackupCrypto {
         val header = ByteBuffer.allocate(HEADER)
             .put(MAGIC).put(VERSION).putInt(iterations).put(salt).put(prefix).array()
         output.write(header)
-        val key = deriveKey(password, salt, iterations)
-
-        var index = 0
-        var current = readChunk(input, CHUNK)
-        while (true) {
-            val next = if (current.size == CHUNK) readChunk(input, CHUNK) else ByteArray(0)
-            val last = next.isEmpty()
-            output.write(cipher(Cipher.ENCRYPT_MODE, key, prefix, index, last, header).doFinal(current))
-            if (last) break
-            current = next
-            index = Math.addExact(index, 1)
-        }
-        output.flush()
+        ChunkCipher.seal(deriveKey(password, salt, iterations), prefix, header, input, output)
     }
 
     /** Quem chama deve descartar [output] se isto lançar exceção: os blocos já escritos não valem sozinhos. */
@@ -80,33 +66,7 @@ object BackupCrypto {
         require(iterations in 1..MAX_ITERATIONS) { "O cabeçalho da cópia é inválido." }
         val salt = ByteArray(SALT).also { buffer.get(it) }
         val prefix = ByteArray(PREFIX).also { buffer.get(it) }
-        val key = deriveKey(password, salt, iterations)
-
-        var index = 0
-        var current = readChunk(input, CHUNK + TAG)
-        while (true) {
-            val next = if (current.size == CHUNK + TAG) readChunk(input, CHUNK + TAG) else ByteArray(0)
-            val last = next.isEmpty()
-            if (current.size < TAG) throw BackupPasswordException()
-            val plain = try {
-                cipher(Cipher.DECRYPT_MODE, key, prefix, index, last, header).doFinal(current)
-            } catch (_: AEADBadTagException) {
-                throw BackupPasswordException()
-            }
-            output.write(plain)
-            if (last) break
-            current = next
-            index = Math.addExact(index, 1)
-        }
-        output.flush()
-    }
-
-    private fun cipher(mode: Int, key: SecretKeySpec, prefix: ByteArray, index: Int, last: Boolean, header: ByteArray): Cipher {
-        val nonce = ByteBuffer.allocate(12).put(prefix).putInt(index).put(if (last) 1 else 0).array()
-        return Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(mode, key, GCMParameterSpec(TAG * 8, nonce))
-            updateAAD(header)
-        }
+        if (!ChunkCipher.open(deriveKey(password, salt, iterations), prefix, header, input, output)) throw BackupPasswordException()
     }
 
     /** Um bloco de PBKDF2 basta: a saída do SHA-256 tem os 32 bytes da chave. */
@@ -122,6 +82,61 @@ object BackupCrypto {
             for (j in out.indices) out[j] = (out[j].toInt() xor u[j].toInt()).toByte()
         }
         return SecretKeySpec(out, "AES")
+    }
+}
+
+/**
+ * O miolo das duas proteções ([BackupCrypto] com senha, [LocalCrypto] com a chave do computador): AES-256-GCM
+ * em blocos de 1 MB, cada um autenticado. O nonce de cada bloco leva o número dele e a marca de "último", e o
+ * cabeçalho do arquivo entra como dado autenticado: trocar a ordem, cortar, emendar ou mudar o cabeçalho faz
+ * a leitura falhar.
+ */
+internal object ChunkCipher {
+    const val TAG = 16
+    private const val CHUNK = 1024 * 1024
+
+    fun seal(key: SecretKeySpec, prefix: ByteArray, header: ByteArray, input: InputStream, output: OutputStream) {
+        var index = 0
+        var current = readChunk(input, CHUNK)
+        while (true) {
+            val next = if (current.size == CHUNK) readChunk(input, CHUNK) else ByteArray(0)
+            val last = next.isEmpty()
+            output.write(cipher(Cipher.ENCRYPT_MODE, key, prefix, index, last, header).doFinal(current))
+            if (last) break
+            current = next
+            index = Math.addExact(index, 1)
+        }
+        output.flush()
+    }
+
+    /** false se a chave não é a certa ou o conteúdo foi alterado; aí [output] deve ser descartado. */
+    fun open(key: SecretKeySpec, prefix: ByteArray, header: ByteArray, input: InputStream, output: OutputStream): Boolean {
+        var index = 0
+        var current = readChunk(input, CHUNK + TAG)
+        while (true) {
+            val next = if (current.size == CHUNK + TAG) readChunk(input, CHUNK + TAG) else ByteArray(0)
+            val last = next.isEmpty()
+            if (current.size < TAG) return false
+            val plain = try {
+                cipher(Cipher.DECRYPT_MODE, key, prefix, index, last, header).doFinal(current)
+            } catch (_: AEADBadTagException) {
+                return false
+            }
+            output.write(plain)
+            if (last) break
+            current = next
+            index = Math.addExact(index, 1)
+        }
+        output.flush()
+        return true
+    }
+
+    private fun cipher(mode: Int, key: SecretKeySpec, prefix: ByteArray, index: Int, last: Boolean, header: ByteArray): Cipher {
+        val nonce = ByteBuffer.allocate(12).put(prefix).putInt(index).put(if (last) 1 else 0).array()
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, key, GCMParameterSpec(TAG * 8, nonce))
+            updateAAD(header)
+        }
     }
 
     private fun readChunk(input: InputStream, size: Int): ByteArray {

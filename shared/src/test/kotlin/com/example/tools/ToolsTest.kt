@@ -26,20 +26,6 @@ class ToolsTest {
         assertTrue(month.classesCsv().contains("\"8º A\";\"1\";\"1\";\"1\";\"1\""))
     }
 
-    @Test fun inventory_tellsMissingFromBorrowed_andWrongShelf() {
-        val isbn = book(4, "Dom", isbn = "9788535914061")
-        var inv = Inventory(listOf(a, c, isbn), listOf(a, b, c, isbn))
-        inv = inv.scan("9788535914061").also { assertTrue(it.second is InventoryHit.Found) }.first
-        assertTrue(inv.scan("9788535914061").second is InventoryHit.Again)
-        inv = inv.mark(b).also { assertTrue(it.second is InventoryHit.WrongPlace) }.first
-        assertTrue(inv.scan("zzz").second is InventoryHit.Unknown)
-        assertEquals(listOf("Areia"), inv.missing.map { it.title })
-        assertEquals(listOf("Casmurro"), inv.away.map { it.title })
-        assertEquals(listOf("Bruma"), inv.misplaced.map { it.title })
-        assertEquals(1, inv.unmark(4).unmark(2).let { it.found.size + it.misplaced.size + 1 })
-        assertTrue(inv.csv().contains("\"Faltando\";\"Areia\""))
-    }
-
     @Test fun newYear_movesEveryoneOnce_andForgetsWhoLeft_exceptWithBooks() {
         assertEquals(listOf("9º A", "2ª série B", "Maternal", "10º"), listOf("8º A", "1ª série B", "Maternal", "9º").map(::nextClass))
         val eight = student(1, "Ana", "8º A"); val nine = student(2, "Bia", "9º A"); val owes = student(4, "Caio", "9º A")

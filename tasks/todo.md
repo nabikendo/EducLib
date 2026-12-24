@@ -69,6 +69,16 @@
 - [x] O PDF só é criado quando a pessoa pede. Android: seletor de compartilhamento (cópia no cache, apagada por `SharedFiles.cleanUp`). Computador: janela Salvar.
 - [ ] Conferir o PDF aberto num celular e no Windows com dados reais.
 
+## Inventário anual
+
+- [x] Já existia: leitura contínua pela câmera, leitor USB, lista do que falta sem contar os emprestados, livros fora do lugar e planilha.
+- [x] Conta exemplares (`shared/.../tools/Inventory.kt`): o leitor USB soma um a cada leitura; a câmera nunca soma sozinha e pergunta quantos há quando o título tem mais de um.
+- [x] Fica guardado para continuar outro dia (Android: tabela `configs`, chave `inventario`, sem migração; computador: `preferencias.properties`). Usa o `uid` dos livros, então aguenta restaurar uma cópia. O esperado de cada título é o da hora da contagem, e concluir congela o resultado.
+- [x] No acervo inteiro, dá para dizer em que estante se está. Livro que consta emprestado e está na estante aparece numa lista própria.
+- [x] Resultado em PDF (`inventoryPdf`), sem nome de aluno.
+- [ ] Testar num aparelho com livros de verdade e com um leitor USB no computador.
+- [ ] O inventário é de um aparelho só: não viaja na sincronização nem na cópia de segurança.
+
 ## Carteirinha com QR no balcão
 
 - [x] Já existia: carteirinha com QR (matrícula do aluno; nome do professor), imagem para enviar, folhas A4 e câmera no balcão, que lia um código por vez.

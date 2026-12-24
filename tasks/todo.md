@@ -68,3 +68,11 @@
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.
 - [ ] Apagar as branches remotas já integradas e a tag duplicada `V16.6.0` (decisão do dono do repositório).
 - [ ] Mover os textos fixos para `strings.xml` se o app for traduzido.
+
+## Histórico de leitura do aluno
+
+- [x] Página com tudo o que o leitor já leu, por ano, com o total de livros, autores e páginas (`tools/ReadingHistory.kt` e `ReadingHistoryView.kt`, os mesmos no Android e no computador). Android: ficha do leitor > Histórico de leitura. Computador: Leitores > ícone Histórico de leitura.
+- [x] PDF para o boletim ou o portfólio, de tudo ou de um ano, sem atrasos nem bloqueios. Só é criado quando a pessoa pede, pelos mesmos caminhos do relatório do bimestre.
+- [x] Bimestre com 29/02: em ano que não é bissexto, termina em 28/02 ou começa em 01/03 (revisão do PR #86).
+- Quem saiu na virada de ano vira "Ex-aluno" e perde o histórico: gere o PDF antes de virar o ano.
+- [ ] Conferir a página e o PDF num celular e no Windows com dados reais.

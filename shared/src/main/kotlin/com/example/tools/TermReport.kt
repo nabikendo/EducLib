@@ -204,11 +204,12 @@ fun termReportPdf(
     return doc.build()
 }
 
-/** Nome de arquivo sem acento nem espaço, aceito em qualquer sistema. */
+/** Pedaço de nome de arquivo sem acento nem espaço, aceito em qualquer sistema. */
+internal fun fileSlug(text: String, fallback: String): String =
+    java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        .replace("º", "").replace("ª", "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { fallback }
+
 fun termReportFileName(term: Term, year: Int, room: String?): String {
-    val slug = room?.let {
-        java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            .replace("º", "").replace("ª", "").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "turma" }
-    } ?: "todas-as-turmas"
+    val slug = room?.let { fileSlug(it, "turma") } ?: "todas-as-turmas"
     return "educlib-relatorio-${year}-${term.number}bim-$slug.pdf"
 }

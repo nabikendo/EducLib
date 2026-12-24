@@ -101,7 +101,7 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 
 ## Releases e atualização pelo app
 
-A versão preparada para publicação é **17.1.1** (`versionCode` 36). Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
+A versão preparada para publicação é **17.2.0** (`versionCode` 37), com o computador **1.7.0**. Consulte a página [Releases](https://github.com/nabikendo/EducLib/releases) para identificar o artefato efetivamente publicado.
 
 Ao abrir, o app consulta a release pública mais recente no máximo uma vez a cada 12 horas. Se encontrar um APK com versão superior à instalada, mostra um aviso dentro do app. **Baixar atualização** baixa o APK para o cache e valida pacote, nome/código de versão e certificado SHA-256 contra o app instalado antes de encaminhá-lo ao instalador Android. No Android 8 ou superior pode ser necessário autorizar a instalação para esta origem. A pessoa ainda precisa confirmar a instalação; ela nunca é silenciosa.
 

@@ -71,6 +71,25 @@ class EncryptedDatabaseTest {
         again.close()
     }
 
+    /** A migração chamada direto: se falhar, o erro aparece aqui (no app, ela só deixa o banco em texto). */
+    @Test
+    fun migrationStepsSucceedWithTheRealSqlCipher() = runBlocking {
+        val plain = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*AppDatabase.MIGRATIONS).build()
+        sample(plain)
+        plain.close()
+        val passphrase = com.example.security.DatabaseKey.passphrase(ByteArray(32) { it.toByte() })
+        val before = SqlCipherEngine.summary(file, null)
+        val copy = PlaintextMigration.tmp(file)
+        SqlCipherEngine.export(file, copy, passphrase, before.version)
+        val after = SqlCipherEngine.summary(copy, passphrase)
+        assertEquals(before.version, after.version)
+        assertEquals(before.schema.joinToString("\n"), after.schema.joinToString("\n"))
+        assertEquals(before.tables.toSortedMap().toString(), after.tables.toSortedMap().toString())
+        copy.delete()
+        PlaintextMigration(SqlCipherEngine).migrate(file, passphrase)
+        assertFalse(DatabaseHeader.isPlaintext(file))
+    }
+
     @Test
     fun newDatabaseIsEncryptedFromTheStart() = runBlocking {
         val db = AppDatabase.openEncrypted(context, name)

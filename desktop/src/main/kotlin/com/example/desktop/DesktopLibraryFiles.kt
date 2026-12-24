@@ -68,10 +68,18 @@ object PortableCopy {
 
     fun needsPassword(file: Path): Boolean = Files.newInputStream(file).use { BackupCrypto.isEncrypted(it.readNBytes(4)) }
 
-    /** Abre `.educlib`, `.zip` ou `.json`; o começo do arquivo diz qual é. */
-    fun open(file: Path, password: String? = null): OpenedCopy {
+    /**
+     * Abre `.educlib`, `.zip`, `.json` ou uma cópia diária cifrada com a chave deste computador ([local]);
+     * o começo do arquivo diz qual é.
+     */
+    fun open(file: Path, password: String? = null, local: ((ByteArray) -> String)? = null): OpenedCopy {
         val start = Files.newInputStream(file).use { it.readNBytes(4) }
         return when {
+            com.example.data.LocalCrypto.isSealed(start) -> {
+                if (Files.size(file) > BackupFormat.MAX_BACKUP_BYTES + 1024 * 1024) throw StoreException("O arquivo é maior que 10 MB.")
+                val unseal = local ?: throw StoreException("Esta cópia foi cifrada por um computador e só abre no EducLib dele.")
+                OpenedCopy(check(unseal(Files.readAllBytes(file))), emptyMap(), emptyMap())
+            }
             BackupCrypto.isEncrypted(start) -> {
                 val plain = ByteArrayOutputStream()
                 Files.newInputStream(file).buffered().use { BackupCrypto.decrypt(password ?: throw StoreException("Esta cópia pede uma senha."), it, plain) }

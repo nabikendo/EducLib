@@ -24,6 +24,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores. Se uma foto não puder mais ser lida, o app avisa e permite salvar uma cópia parcial, que leva a lista do que faltou.
 - Cópia protegida (`.educlib`): o mesmo conteúdo do ZIP, trancado com senha (AES-256-GCM, chave por PBKDF2-HMAC-SHA256 com 210.000 iterações).
 - Bloqueio opcional do app com a digital, o rosto ou o PIN do Android.
+- Dados dos leitores cifrados no aparelho: no Android, o banco usa o SQLCipher com a chave guardada pelo Android Keystore; no computador, os arquivos de dados e as cópias diárias usam AES-256-GCM com uma chave protegida pelo Windows (DPAPI) ou, no Linux, guardada em `~/.config/educlib` só para o dono. Os dados de versões anteriores são cifrados na primeira abertura, sem perda.
 - Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
 - No Android, o app abre direto no acervo; lembretes e bloqueio são ligados em Ajustes, e a câmera só é pedida na hora de ler um código. No computador, a primeira abertura apresenta aviso de atrasos, cópia diária e busca de versões novas.
 - Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas).
@@ -63,7 +64,7 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 
-**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido, e a versão anterior fica em `biblioteca.json.bak`. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
+**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido cifrado com a chave daquele computador, e a versão anterior fica em `biblioteca.json.bak`. Copiar a pasta para outro computador não leva os dados junto: a chave fica com o usuário e o computador onde foi criada. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
 
 **Desenvolvimento:** com JDK 17+, dentro de `desktop/` (o Gradle Wrapper da raiz baixa o Gradle certo na primeira vez; no Windows use `..\gradlew.bat`):
 

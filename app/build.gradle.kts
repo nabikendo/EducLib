@@ -111,6 +111,8 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  // Cifra o banco no aparelho (SQLCipher); a chave fica protegida pelo Android Keystore. Veja DatabaseKey.
+  implementation(libs.sqlcipher.android)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
   implementation(libs.kotlinx.coroutines.android)

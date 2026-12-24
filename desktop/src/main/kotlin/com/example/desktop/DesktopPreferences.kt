@@ -59,20 +59,27 @@ class DesktopPreferences(private val dataDir: Path) {
     }
 }
 
-/** Cópia diária da biblioteca na pasta `copias`, guardando as mais recentes. */
+/**
+ * Cópia diária da biblioteca na pasta `copias`, guardando as mais recentes. O conteúdo é o do .json, cifrado
+ * com a chave deste computador ([LibraryStore.sealedCopy]); abre em *Importar cópia* aqui mesmo.
+ */
 object DailyCopies {
     const val KEEP = 7
     private val pattern = Regex("biblioteca-\\d{4}-\\d{2}-\\d{2}\\.json")
 
     fun folder(dataDir: Path): Path = dataDir.resolve("copias")
 
+    /** As cópias que existem, só as com o nome que ela mesma usa. */
+    fun existing(folder: Path): List<Path> =
+        if (!Files.isDirectory(folder)) emptyList() else Files.list(folder).use { f -> f.filter { pattern.matches(it.fileName.toString()) }.toList() }
+
     /** Devolve true se criou a cópia de hoje. Só apaga arquivos que têm exatamente o nome que ela mesma usa. */
-    fun run(dataDir: Path, json: String, today: LocalDate = LocalDate.now()): Boolean {
+    fun run(dataDir: Path, content: ByteArray, today: LocalDate = LocalDate.now()): Boolean {
         val folder = Files.createDirectories(folder(dataDir))
         val target = folder.resolve("biblioteca-$today.json")
         if (Files.exists(target)) return false
         val staging = folder.resolve("copia.tmp")
-        Files.writeString(staging, json)
+        Files.write(staging, content)
         Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING)
         Files.list(folder).use { files ->
             files.filter { pattern.matches(it.fileName.toString()) }.toList()

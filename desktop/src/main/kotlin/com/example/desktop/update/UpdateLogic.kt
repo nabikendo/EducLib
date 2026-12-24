@@ -42,23 +42,27 @@ enum class InstallerPlatform(val assetSuffix: String) {
     }
 }
 
-/** Atualização validada: instalador e arquivo de checksums da mesma release. */
+/** Atualização validada: instalador, arquivo de checksums e a assinatura dele, todos da mesma release. */
 data class AvailableUpdate(
     val version: SemVer,
     val installer: ReleaseAsset,
     val checksums: ReleaseAsset,
+    val checksumsSignature: ReleaseAsset,
 )
 
 object UpdatePolicy {
     const val TAG_PREFIX = "desktop-v"
     const val CHECKSUMS_NAME = "SHA256SUMS.txt"
+    const val CHECKSUMS_SIGNATURE_NAME = CHECKSUMS_NAME + UpdateSignature.SIGNATURE_SUFFIX
 
     /** Nome do instalador: `EducLib-Desktop-<versão>-...`. A versão do computador sai daqui. */
     private val INSTALLER_NAME = Regex("""^EducLib-Desktop-(\d+\.\d+\.\d+)-""")
 
     /**
      * Escolhe a release com o instalador de desktop mais novo que a versão atual. Ignora rascunhos,
-     * pré-lançamentos e releases sem o instalador e o SHA256SUMS.txt (por exemplo, só com o APK).
+     * pré-lançamentos e releases sem o instalador, o SHA256SUMS.txt ou a assinatura dele
+     * (SHA256SUMS.txt.sig). Releases antigas, de antes da assinatura, ficam de fora; como são de versões
+     * menores que a atual, isso não esconde nenhuma atualização.
      *
      * A versão vem do nome do instalador, então serve tanto para releases `desktop-vX.Y.Z` quanto para
      * uma release do Android (`v16.6.0`) que tenha os instaladores anexados. Em tags `desktop-v…`,
@@ -79,7 +83,8 @@ object UpdatePolicy {
                 }
                 if (version <= current) return@mapNotNull null
                 val checksums = release.assets.firstOrNull { it.name == CHECKSUMS_NAME } ?: return@mapNotNull null
-                AvailableUpdate(version, installer, checksums)
+                val signature = release.assets.firstOrNull { it.name == CHECKSUMS_SIGNATURE_NAME } ?: return@mapNotNull null
+                AvailableUpdate(version, installer, checksums, signature)
             }
             .maxByOrNull { it.version }
 

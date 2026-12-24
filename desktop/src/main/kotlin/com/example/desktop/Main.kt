@@ -1078,8 +1078,8 @@ private fun chooseFile(save: Boolean, suggested: String? = null): File? {
 }
 
 /**
- * Verifica releases de desktop no GitHub. Baixa o instalador só com o SHA-256 conferido e
- * deixa a instalação para o usuário; nada é executado sem ele clicar.
+ * Verifica releases de desktop no GitHub. Baixa o instalador só com a assinatura da lista de
+ * hashes e o SHA-256 conferidos, e deixa a instalação para o usuário; nada é executado sem ele clicar.
  */
 @Composable
 private fun UpdateCard(dataDir: Path) {

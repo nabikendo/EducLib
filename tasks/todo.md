@@ -18,7 +18,7 @@
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.
 - [ ] Cifrar os dados de leitores no aparelho (Room no Android, `biblioteca.json` no computador) ou avisar no app. São dados de menores (LGPD). Exige migração dos dados existentes.
-- [ ] Assinar os instaladores do computador e a lista `SHA256SUMS.txt`, para o atualizador conferir a origem e não só a integridade.
+- [ ] Assinatura das atualizações do computador: o código está pronto (lista `SHA256SUMS.txt` assinada com Ed25519 e conferida pelo atualizador). Falta criar a chave, salvar o secret `DESKTOP_UPDATE_SIGNING_KEY` e enviar a chave pública (ver README). Assinatura Authenticode dos instaladores do Windows exige certificado pago: decisão do dono do repositório.
 - [ ] Atualizar dependências: `biometric` alfa, lifecycle, navigation, activity e Room. Testar cada atualização no CI e num aparelho.
 - [ ] Ligar `exportSchema` no Room, versionar `app/schemas` e criar testes de migração com o MigrationTestHelper, junto da próxima mudança de esquema.
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.

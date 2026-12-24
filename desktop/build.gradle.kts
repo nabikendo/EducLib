@@ -63,7 +63,8 @@ compose.desktop {
             vendor = "EducLib"
             copyright = "EducLib contributors — GPL-3.0-or-later"
             licenseFile.set(project.file("../LICENSE"))
-            modules("java.naming", "java.sql")
+            // jdk.crypto.ec traz o Ed25519 que confere a assinatura das atualizações (no Java 17 ele fica fora do java.base).
+            modules("java.naming", "java.sql", "jdk.crypto.ec")
             linux {
                 packageName = "educlib"
                 debPackageVersion = project.version.toString()

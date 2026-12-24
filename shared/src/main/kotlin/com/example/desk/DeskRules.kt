@@ -6,6 +6,7 @@ import com.example.data.Isbn
 import com.example.data.LoanEntity
 import com.example.data.ReservationEntity
 import com.example.data.queueLendRefusal
+import com.example.network.IsbnLookup
 import com.example.data.isOf
 import com.example.data.loanRefusal
 import com.example.print.bookCode
@@ -47,7 +48,8 @@ sealed interface Scanned {
 fun readCode(code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>): Scanned {
     val text = code.trim()
     if (text.isEmpty()) return Scanned.Unknown
-    Isbn.toIsbn13(text)?.let { isbn ->
+    // O add-on de preço que alguns leitores USB digitam junto ("…484951990") não atrapalha.
+    (Isbn.toIsbn13(text) ?: IsbnLookup.isbnFrom(text))?.let { isbn ->
         val found = books.filter { Isbn.toIsbn13(it.isbn) == isbn }
         if (found.size == 1) return Scanned.Title(found.single())
         if (found.size > 1) return Scanned.Ambiguous("Mais de um livro tem este ISBN. Escolha pelo título.")

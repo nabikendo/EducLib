@@ -30,6 +30,8 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +73,9 @@ fun AddEditBookScreen(
     var saving by remember { mutableStateOf(false) }
     var coverOptions by remember { mutableStateOf<List<com.example.network.CoverOption>>(emptyList()) }
     var searchNote by remember { mutableStateOf<String?>(null) }
+    var readingIsbn by remember { mutableStateOf(false) }
+    var scanNote by remember { mutableStateOf<String?>(null) }
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
 
     var dropdownExpanded by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
@@ -131,6 +136,27 @@ fun AddEditBookScreen(
         }
     }
     if (showFinder) BookFinderDialog(onPick = fillFrom, onDismiss = { showFinder = false })
+
+    // Cadastro pelo código de barras: a câmera lê o ISBN e as bases abertas preenchem o resto.
+    // Sem internet ou sem resultado, o ISBN fica no campo e o resto é preenchido à mão.
+    val fillFromCode: (String) -> Unit = { code ->
+        val isbn = com.example.network.IsbnLookup.isbnFrom(code)
+        if (isbn == null) {
+            scanNote = com.example.network.IsbnLookup.message(com.example.network.IsbnLookup.Result.NotIsbn(code))
+        } else {
+            isbnToSearch = isbn
+            scanNote = null
+            readingIsbn = true
+            scope.launch {
+                val result = com.example.network.IsbnLookup.lookup(isbn)
+                if (result is com.example.network.IsbnLookup.Result.Found) fillFrom(result.match)
+                val existing = com.example.network.IsbnLookup.inCollection(isbn, books, editingId = bookToEdit?.id)
+                scanNote = com.example.network.IsbnLookup.message(result, existing)
+                readingIsbn = false
+            }
+        }
+    }
+    val scanIsbn = rememberCodeScanner(fillFromCode)
 
     val saveBook: () -> Unit = {
                     val parsedYear = year.toIntOrNull()
@@ -235,15 +261,40 @@ fun AddEditBookScreen(
     }
 
     val finderButton: @Composable () -> Unit = {
-        FilledTonalButton(
-            onClick = { showFinder = true },
-            shape = EducShapes.control,
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("open_book_finder")
-        ) {
-            Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(if (bookToEdit == null) "Buscar e preencher" else "Buscar dados")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(
+                onClick = { scanIsbn(ScanTarget.BOOK_ISBN) },
+                enabled = !readingIsbn,
+                shape = EducShapes.control,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = LibrarySage, contentColor = LibraryForestDeep),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("scan_isbn_button")
+            ) {
+                if (readingIsbn) {
+                    EducLoading(size = 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Buscando o livro…")
+                } else {
+                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Ler código de barras")
+                }
+            }
+            OutlinedButton(
+                onClick = { showFinder = true },
+                shape = EducShapes.control,
+                border = BorderStroke(1.dp, ThemeBorder),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_book_finder")
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (bookToEdit == null) "Buscar e preencher" else "Buscar dados")
+            }
+            scanNote?.let {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText,
+                    modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("scan_isbn_note")
+                )
+            }
         }
     }
     val isbnSection: @Composable () -> Unit = {

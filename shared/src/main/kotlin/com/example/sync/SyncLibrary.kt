@@ -4,6 +4,8 @@ import com.example.data.BackupMerge
 import com.example.data.BackupPayload
 import com.example.data.BackupSnapshot
 import com.example.data.MergeReport
+import com.example.data.MergeResult
+import com.example.tools.FORMER_READER
 import com.squareup.moshi.JsonReader
 import okio.Buffer
 
@@ -64,8 +66,29 @@ class SyncMerge(
         ): SyncMerge {
             val here = SyncDeletions.apply(mine.data, mine.base, deletedThere)
             val there = SyncDeletions.apply(theirs.toSnapshot(), ours, ours.missingIn(mine.data))
-            val merged = BackupMerge.merge(here.data, theirs.with(there.data), preferIncoming, now)
+            val merged = join(here.data, theirs.with(there.data), preferIncoming, now)
             return SyncMerge(merged.snapshot, merged.report, here.removed, here.kept + there.kept, there.removed)
+        }
+
+        /**
+         * A junção de cópias, sem que a virada de ano de um lado tire o nome do histórico de quem continua no outro.
+         *
+         * A virada apaga o cadastro de quem sai e troca o nome dele por [FORMER_READER] nos empréstimos. Se o cadastro
+         * fica (foi mudado no outro aparelho, ou alguém escolheu manter), o histórico tem de ficar com ele: a versão com
+         * dono passa a ser a mais nova. Quando o cadastro sai dos dois lados, não há dono e o nome some dos dois.
+         */
+        fun join(mine: BackupSnapshot, theirs: BackupPayload, preferIncoming: Boolean, now: Long): MergeResult {
+            val incoming = theirs.toSnapshot()
+            fun keepingOwners(data: BackupSnapshot, other: BackupSnapshot): BackupSnapshot {
+                val nameless = other.loans.filter { it.borrowerId == null && it.borrowerName == FORMER_READER }.associate { it.uid to it.updatedAt }
+                if (nameless.isEmpty()) return data
+                val readers = data.borrowers.mapTo(HashSet()) { it.id }
+                return data.copy(loans = data.loans.map { loan ->
+                    // Um a mais que a outra versão: o relógio deste aparelho pode estar atrasado.
+                    nameless[loan.uid]?.takeIf { loan.borrowerId in readers }?.let { loan.copy(updatedAt = maxOf(now, it + 1)) } ?: loan
+                })
+            }
+            return BackupMerge.merge(keepingOwners(mine, incoming), theirs.with(keepingOwners(incoming, mine)), preferIncoming, now)
         }
     }
 }

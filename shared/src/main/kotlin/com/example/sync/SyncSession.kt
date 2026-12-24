@@ -1,7 +1,6 @@
 package com.example.sync
 
 import com.example.data.BackupFormat
-import com.example.data.BackupMerge
 import com.example.data.BackupPayload
 import com.example.data.MergeReport
 import java.io.InputStream
@@ -149,7 +148,7 @@ class SyncSession(
 
     /** A junção da 17.3.0: soma os dois lados, sem exclusões e sem mexer na base. */
     private fun mergeOnly(peer: String, theirs: BackupPayload, preferIncoming: Boolean): MergeReport = library.update(peer) { view ->
-        BackupMerge.merge(view.data, theirs, preferIncoming, clock()).let { SyncWrite(it.snapshot, null, it.report) }
+        SyncMerge.join(view.data, theirs, preferIncoming, clock()).let { SyncWrite(it.snapshot, null, it.report) }
     }
 
     private fun mayRemove(peer: String, peerName: String, deleted: Set<SyncKey>, prompt: SyncPrompt): Boolean {

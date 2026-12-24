@@ -406,6 +406,76 @@ class FullSyncTest {
         }
     }
 
+    /** Vira o ano como o app: apaga quem sai e tira o nome do histórico. */
+    private fun Device.leaveSchool(vararg rooms: String) {
+        val year = turnYear(rooms.map { ClassMove(it, 1, null) }, data.borrowers, data.loans, data.reservations)
+        val before = data
+        data = data.copy(borrowers = year.borrowers, loans = year.loans, reservations = year.reservations).stampedSince(before, ++time)
+    }
+
+    private fun Device.historyOf(name: String) = data.borrowers.firstOrNull { it.name == name }?.let { b -> data.loans.filter { it.borrowerId == b.id && it.borrowerName == name }.map { it.bookTitle }.sorted() }
+
+    @Test fun aLeaverKeptByTheOtherDeviceKeepsTheReadingHistory() {
+        for (turnOnPhone in listOf(true, false)) {
+            val (phone, pc) = pair()
+            phone.lend("Iracema", "Ana", returned = true)
+            phone.lend("Senhora", "Bia", returned = true)
+            sync(phone, pc)
+            val (turned, other) = if (turnOnPhone) phone to pc else pc to phone
+            turned.leaveSchool("7A")
+            // A Ana não saiu de verdade: no outro aparelho, alguém acabou de mudar o telefone dela.
+            other.editReader("Ana") { it.copy(phone = "1") }
+            sync(phone, pc)
+            for (d in listOf(phone, pc)) {
+                assertEquals(listOf("Ana"), d.readers)
+                assertEquals(listOf("Iracema"), d.historyOf("Ana"))
+                assertEquals(FORMER_READER, d.data.loans.first { it.bookTitle == "Senhora" }.borrowerName)
+            }
+        }
+    }
+
+    @Test fun refusingAWholeSchoolYearLosesNoHistoryOnEitherSide() {
+        for (turnOnPhone in listOf(true, false)) {
+            val names = (1..30).map { "Aluno$it" }
+            val (phone, pc) = pair(readers = names)
+            names.forEach { phone.lend("Iracema", it, returned = true) }
+            sync(phone, pc)
+            (if (turnOnPhone) phone else pc).leaveSchool("7A")
+            syncWithoutChecking(phone, pc) // o outro aparelho responde "Manter tudo"
+            sync(phone, pc)
+            for (d in listOf(phone, pc)) for (n in names) assertEquals("$n, virada no celular $turnOnPhone", listOf("Iracema"), d.historyOf(n))
+        }
+    }
+
+    @Test fun aWholeSchoolYearAcceptedIsTheSameOnBothSides() {
+        val names = (1..30).map { "Aluno$it" }
+        val (phone, pc) = pair(readers = names)
+        val away = Device("Outro celular")
+        sync(away, pc)
+        names.forEach { phone.lend("Iracema", it, returned = true) }
+        sync(phone, pc)
+        phone.leaveSchool("7A")
+        pc.allowRemoval = true
+        away.allowRemoval = true
+        sync(phone, pc)
+        time += 200L * 24 * 3600 * 1000
+        sync(away, pc)
+        sync(phone, pc)
+        for (d in listOf(phone, pc, away)) {
+            assertTrue(d.readers.isEmpty())
+            assertEquals(30, d.data.loans.count { it.borrowerName == FORMER_READER && it.borrowerId == null })
+        }
+    }
+
+    @Test fun aLeaverBroughtBackBy1730ComesWithTheHistory() {
+        val (phone, pc) = pair()
+        phone.lend("Iracema", "Ana", returned = true)
+        sync(phone, pc)
+        pc.leaveSchool("7A")
+        connect({ i, o -> phone.old.asClient(i, o, phone.prompt) }, { i, o -> pc.session.asServer(i, o, true, pc.prompt) }).phone.getOrThrow()
+        for (d in listOf(phone, pc)) assertEquals(listOf("Iracema"), d.historyOf("Ana"))
+    }
+
     @Test fun recordsJoinedByAThirdDeviceAreNotMistakenForDeletions() {
         // A mesma aluna foi cadastrada nos dois celulares, com uids diferentes: a junção escolhe um deles.
         val a = Device("Celular A", snap(listOf(book(1, "Iracema")), listOf(reader(1, "Ana").copy(uid = "zz"))))

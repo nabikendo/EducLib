@@ -37,6 +37,7 @@ import com.example.data.borrowerIn
 import com.example.desk.TokenField
 import com.example.desk.TokenOption
 import com.example.desk.readerOptions
+import com.example.notice.ReadyReservation
 import com.example.ui.isFuzzyMatch
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
@@ -64,6 +65,8 @@ internal fun ReservationList(
     undoable: (String, () -> Unit) -> Unit
 ) {
     val booksById = remember(data.books) { data.books.associateBy { it.id } }
+    var notice by remember { mutableStateOf<ReadyReservation?>(null) }
+    notice?.let { ReservationNoticeDialog(it, data, store, act) { notice = null } }
     val shown = remember(data.reservations, query) {
         data.reservations
             .filter { query.isBlank() || isFuzzyMatch(query, it.bookTitle) || isFuzzyMatch(query, it.borrowerName) }
@@ -113,6 +116,7 @@ internal fun ReservationList(
                             Text("Aprovar")
                         }
                     }
+                    if (hasCopy && blockReason == null) TextButton(onClick = { notice = ReadyReservation(r, r.borrowerIn(data.borrowers)) }) { Text("Avisar") }
                     if (hasCopy && blockReason == null) Button(onClick = { act("Empréstimo registrado para ${r.borrowerName}. Boa leitura!") { store.promoteReservation(r.id) } }) { Text("Emprestar") }
                     IconButton(onClick = { undoable("Reserva de ${r.borrowerName} cancelada.") { store.cancelReservation(r.id) } }) {
                         Icon(Icons.Outlined.Close, contentDescription = "Cancelar reserva de ${r.borrowerName}")

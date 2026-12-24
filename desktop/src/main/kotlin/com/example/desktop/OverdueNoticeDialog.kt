@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notice.NoticeRecipient
+import com.example.notice.NoticeTarget
 import com.example.notice.OverdueGroup
 import com.example.notice.overdueNoticeText
 import com.example.notice.phoneProblem
@@ -35,11 +36,7 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.net.URI
 
-/**
- * Aviso de atraso no computador: o texto vem pronto com todos os livros atrasados do leitor.
- * "Copiar" põe o texto na área de transferência e "Abrir no WhatsApp" abre o WhatsApp (app ou Web)
- * com a mensagem escrita. Nada é enviado sem a pessoa apertar enviar lá.
- */
+/** Aviso de atraso no computador: o texto vem pronto com todos os livros atrasados do leitor. */
 @Composable
 internal fun OverdueNoticeDialog(
     group: OverdueGroup,
@@ -48,25 +45,43 @@ internal fun OverdueNoticeDialog(
     onClose: () -> Unit
 ) {
     val now = remember { System.currentTimeMillis() }
+    WhatsAppNoticeDialog(group, "Avisar ${group.name} sobre o atraso", { overdueNoticeText(group, it, now) }, onSavePhone, onMessage, onClose)
+}
+
+/**
+ * Um aviso pronto, de atraso ou de reserva, para o leitor ou para o responsável.
+ * "Copiar" põe o texto na área de transferência e "Abrir no WhatsApp" abre o WhatsApp (app ou Web)
+ * com a mensagem escrita. Nada é enviado sem a pessoa apertar enviar lá. [onOpened] roda quando a conversa abriu.
+ */
+@Composable
+internal fun WhatsAppNoticeDialog(
+    target: NoticeTarget,
+    title: String,
+    text: (NoticeRecipient) -> String,
+    onSavePhone: (String) -> Unit,
+    onMessage: (String) -> Unit,
+    onClose: () -> Unit,
+    onOpened: () -> Unit = onClose
+) {
     var recipient by remember { mutableStateOf(NoticeRecipient.READER) }
-    var phone by remember { mutableStateOf(group.phone) }
-    var message by remember(recipient) { mutableStateOf(overdueNoticeText(group, recipient, now)) }
+    var phone by remember { mutableStateOf(target.phone) }
+    var message by remember(recipient) { mutableStateOf(text(recipient)) }
     val problem = phoneProblem(phone)
 
     fun savePhoneIfChanged() {
         val typed = phone.trim()
-        if (savesPhoneToCadastro(group, recipient) && typed.isNotEmpty() && problem == null && typed != group.phone.trim()) onSavePhone(typed)
+        if (savesPhoneToCadastro(target, recipient) && typed.isNotEmpty() && problem == null && typed != target.phone.trim()) onSavePhone(typed)
     }
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Avisar ${group.name} sobre o atraso") },
+        title = { Text(title) },
         text = {
             Column(
                 Modifier.widthIn(min = 420.dp, max = 560.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (group.isStudent) {
+                if (target.isStudent) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(recipient == NoticeRecipient.READER, { recipient = NoticeRecipient.READER }, label = { Text("Para o aluno") })
                         FilterChip(recipient == NoticeRecipient.GUARDIAN, { recipient = NoticeRecipient.GUARDIAN }, label = { Text("Para o responsável") })
@@ -74,7 +89,7 @@ internal fun OverdueNoticeDialog(
                 }
                 OutlinedTextField(
                     phone, { phone = it },
-                    label = { Text(if (recipient == NoticeRecipient.GUARDIAN && group.isStudent) "Telefone do responsável" else "Telefone") },
+                    label = { Text(if (recipient == NoticeRecipient.GUARDIAN && target.isStudent) "Telefone do responsável" else "Telefone") },
                     placeholder = { Text("(63) 98888-7777") },
                     singleLine = true,
                     isError = problem != null,
@@ -82,8 +97,8 @@ internal fun OverdueNoticeDialog(
                         Text(
                             problem ?: when {
                                 phone.isBlank() -> "Sem número, o WhatsApp abre para você escolher o contato."
-                                savesPhoneToCadastro(group, recipient) -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
-                                group.isStudent && recipient == NoticeRecipient.GUARDIAN -> "Este número não muda o cadastro do aluno."
+                                savesPhoneToCadastro(target, recipient) -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
+                                target.isStudent && recipient == NoticeRecipient.GUARDIAN -> "Este número não muda o cadastro do aluno."
                                 else -> ""
                             }
                         )
@@ -102,7 +117,7 @@ internal fun OverdueNoticeDialog(
                 onClick = {
                     savePhoneIfChanged()
                     val opened = runCatching { Desktop.getDesktop().browse(URI(whatsAppLink(whatsAppNumber(phone), message))) }.isSuccess
-                    if (opened) onClose() else onMessage("Não foi possível abrir o WhatsApp. Use Copiar e cole a mensagem.")
+                    if (opened) onOpened() else onMessage("Não foi possível abrir o WhatsApp. Use Copiar e cole a mensagem.")
                 },
                 enabled = problem == null && message.isNotBlank()
             ) { Text("Abrir no WhatsApp") }

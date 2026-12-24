@@ -19,15 +19,22 @@ import java.util.Locale
 /** Para quem vai o aviso. Professores recebem sempre como leitores. */
 enum class NoticeRecipient(val label: String) { READER("Leitor"), GUARDIAN("Responsável") }
 
+/** Quem recebe um aviso, de atraso ou de reserva. Sem cadastro ([borrower] nulo) não há telefone guardado. */
+interface NoticeTarget {
+    val borrower: BorrowerEntity?
+    val name: String
+    val isStudent: Boolean
+    val phone: String get() = borrower?.phone.orEmpty()
+}
+
 /** Os empréstimos atrasados de um leitor, juntos num só aviso. */
 data class OverdueGroup(
-    val borrower: BorrowerEntity?,
-    val name: String,
+    override val borrower: BorrowerEntity?,
+    override val name: String,
     val loanClass: String,
     val loans: List<LoanEntity>
-) {
-    val phone: String get() = borrower?.phone.orEmpty()
-    val isStudent: Boolean get() = !isTeacherLoanClass(loanClass)
+) : NoticeTarget {
+    override val isStudent: Boolean get() = !isTeacherLoanClass(loanClass)
     val books: Int get() = loans.sumOf { it.quantity }
     fun daysLate(now: Long): Int = loans.maxOfOrNull { daysLate(it, now) } ?: 0
 }
@@ -129,8 +136,8 @@ fun overdueNoticeText(
  * O número digitado vai para o cadastro só quando a mensagem é para o próprio leitor. O número do
  * responsável não substitui o do aluno.
  */
-fun savesPhoneToCadastro(group: OverdueGroup, recipient: NoticeRecipient): Boolean =
-    group.borrower != null && (recipient == NoticeRecipient.READER || !group.isStudent)
+fun savesPhoneToCadastro(target: NoticeTarget, recipient: NoticeRecipient): Boolean =
+    target.borrower != null && (recipient == NoticeRecipient.READER || !target.isStudent)
 
 /** Por que o número não serve, ou nulo se serve (ou se está vazio, e aí a pessoa escolhe o contato). */
 fun phoneProblem(raw: String): String? =

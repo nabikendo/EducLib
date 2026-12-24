@@ -2,6 +2,8 @@ package com.example.desktop
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +22,7 @@ import com.example.data.BorrowerEntity
 import com.example.print.*
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryOutline
+import com.example.ui.theme.StatusOverdueRedText
 import java.awt.FileDialog
 import java.awt.Graphics2D
 import java.awt.RenderingHints
@@ -159,18 +162,24 @@ internal fun LabelDialog(book: BookEntity, onDismiss: () -> Unit) {
     }
 }
 
+/** [everyone] é o cadastro inteiro, para avisar de matrícula repetida mesmo com a lista filtrada. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, books: List<BookEntity>, onDismiss: () -> Unit) {
+internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, books: List<BookEntity>, everyone: List<BorrowerEntity> = borrowers, onDismiss: () -> Unit) {
     val (printing, job) = rememberTools()
     val cards = kind == SheetKind.TICKETS
-    val count = if (cards) borrowers.size else books.size
+    val groups = remember(borrowers) { ticketGroups(borrowers) }
+    var group by remember { mutableStateOf<String?>(null) }
+    val people = remember(borrowers, group) { ticketsOf(borrowers, group) }
+    val warning = remember(people, everyone) { repeatedCodeWarning(people, everyone) }
+    val count = if (cards) people.size else books.size
     val pages = (count + kind.perPage - 1) / kind.perPage
     PrintDialog(
         if (cards) "Imprimir carteirinhas" else "Imprimir etiquetas", job, onDismiss, onSave = null,
         onPrint = {
             job.run {
                 val sent = if (cards) {
-                    val infos = withContext(Dispatchers.Default) { borrowers.map { ticketOf(it) } }
+                    val infos = withContext(Dispatchers.Default) { people.map { ticketOf(it) } }
                     printing.print("Carteirinhas do EducLib", kind, count) { i, m -> drawTicket(infos[i], m) }
                 } else {
                     val infos = withContext(Dispatchers.Default) { books.map(::labelOf) }
@@ -180,11 +189,19 @@ internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, bo
             }
         }
     ) {
+        if (cards && groups.size > 1) FlowRow(
+            Modifier.width(460.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = group == null, onClick = { group = null }, label = { Text("Todos") })
+            groups.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g) }) }
+        }
         Text(
             "$count ${if (cards) "carteirinha(s)" else "etiqueta(s)"} em $pages folha(s) A4. " +
-                (if (cards) "Entram os leitores que aparecem na lista; busque por uma turma para imprimir só a dela."
+                (if (cards) "Entram os leitores que aparecem na lista."
                 else "Entram os livros que aparecem na lista. A medida é a das folhas de 24 etiquetas (63,5 × 33,9 mm); imprima em tamanho real."),
             color = LibraryMuted
         )
+        if (cards) warning?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
     }
 }

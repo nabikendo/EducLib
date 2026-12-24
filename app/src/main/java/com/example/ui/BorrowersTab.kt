@@ -90,8 +90,6 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
-    if (printingTickets) PrintTicketsDialog(groupedByTurma.values.flatten()) { printingTickets = false }
-
     // Importar alunos de uma planilha (.xlsx ou .csv): lê, confere e só então grava.
     val importScope = rememberCoroutineScope()
     var importSheets by remember { mutableStateOf<List<com.example.data.SheetData>?>(null) }
@@ -102,6 +100,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
         }
     }
     val everyone by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    if (printingTickets) PrintTicketsDialog(groupedByTurma.values.flatten(), everyone) { printingTickets = false }
     importSheets?.let { sheets ->
         StudentImportDialog(sheets, everyone, onDismiss = { importSheets = null }) { toAdd ->
             viewModel.importStudents(context, toAdd) { added ->

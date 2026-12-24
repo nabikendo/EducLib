@@ -94,6 +94,10 @@ private val Initials = listOf(Color(0xFF26606B), Color(0xFF7A2E3A), Color(0xFF4A
 /**
  * Campo que junta escolhas em etiquetas. Digitar filtra a lista; tocar ou apertar Enter marca e desmarca;
  * as setas andam na lista, Backspace com o campo vazio tira a última etiqueta e Esc fecha a lista.
+ *
+ * [onCode] recebe o texto no Enter, antes de a lista escolher: devolve true se era um código (carteirinha
+ * ou livro lido por um leitor USB) e já cuidou dele. Quem andou com as setas escolhe na lista mesmo assim.
+ * [startFocused] deixa o campo pronto para o leitor USB assim que a janela abre.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,12 +113,15 @@ fun TokenField(
     emptyText: String = "Nada encontrado.",
     tag: String = label,
     onQueryChange: (String) -> Unit = {},
+    onCode: ((String) -> Boolean)? = null,
+    startFocused: Boolean = false,
     action: (@Composable () -> Unit)? = null
 ) {
     var query by remember { mutableStateOf("") }
     var open by remember { mutableStateOf(startOpen) }
     var focused by remember { mutableStateOf(false) }
     var active by remember { mutableIntStateOf(0) }
+    var moved by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val list = rememberLazyListState()
     val shown = remember(query, options) { filterOptions(query, options) }
@@ -127,7 +134,9 @@ fun TokenField(
         if (!whole) list.animateScrollToItem((active - 1).coerceAtLeast(0))
     }
 
-    fun type(value: String) { query = value; onQueryChange(value); active = 0; open = true }
+    LaunchedEffect(Unit) { if (startFocused) focus.requestFocus() }
+
+    fun type(value: String) { query = value; onQueryChange(value); active = 0; moved = false; open = true }
     fun toggle(option: TokenOption) {
         val already = selected.any { it.id == option.id }
         if (!already && !option.enabled) return
@@ -135,6 +144,13 @@ fun TokenField(
         if (query.isNotEmpty()) { query = ""; onQueryChange("") }
         if (single && !already) open = false
         shown.indexOf(option).takeIf { it >= 0 && query.isEmpty() }?.let { active = options.indexOf(option).coerceAtLeast(0) }
+    }
+
+    fun enter() {
+        if (query.isNotBlank() && !moved && onCode?.invoke(query.trim()) == true) {
+            query = ""; onQueryChange(""); active = 0
+            if (single) open = false
+        } else shown.getOrNull(active)?.let(::toggle)
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -160,7 +176,7 @@ fun TokenField(
                     value = query, onValueChange = ::type, singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = LibraryInk), cursorBrush = SolidColor(LibraryForest),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) shown.getOrNull(active)?.let(::toggle) else open = false }),
+                    keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) enter() else open = false }),
                     modifier = Modifier
                         .weight(1f)
                         // A largura pedida decide a quebra; o peso depois estica até o fim da linha.
@@ -171,9 +187,9 @@ fun TokenField(
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (event.key) {
-                                Key.DirectionDown -> { if (open) active = (active + 1).coerceAtMost(shown.lastIndex.coerceAtLeast(0)) else open = true; true }
-                                Key.DirectionUp -> { active = (active - 1).coerceAtLeast(0); true }
-                                Key.Enter, Key.NumPadEnter -> if (open) { shown.getOrNull(active)?.let(::toggle); true } else false
+                                Key.DirectionDown -> { moved = true; if (open) active = (active + 1).coerceAtMost(shown.lastIndex.coerceAtLeast(0)) else open = true; true }
+                                Key.DirectionUp -> { moved = true; active = (active - 1).coerceAtLeast(0); true }
+                                Key.Enter, Key.NumPadEnter -> if (open) { enter(); true } else false
                                 Key.Backspace -> if (query.isEmpty() && selected.isNotEmpty()) { onChange(selected.dropLast(1)); true } else false
                                 Key.Escape -> if (open) { open = false; true } else false
                                 else -> false

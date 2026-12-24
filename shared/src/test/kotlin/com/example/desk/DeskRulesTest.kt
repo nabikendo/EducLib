@@ -69,6 +69,72 @@ class DeskRulesTest {
         assertEquals("Atrasado", loanOptions(loans, now).first().alert)
     }
 
+    @Test fun usbReaderWithoutAccents_stillFindsTheCard_butAnExactNameWins() {
+        val joao = BorrowerEntity(7, "João Conceição", "Professor", "História")
+        assertEquals(Scanned.Reader(joao), readCode("Joao Conceicao", listOf(ana, joao), books))
+        val plain = joao.copy(id = 8, name = "Joao Conceicao")
+        assertEquals(Scanned.Reader(plain), readCode("Joao Conceicao", listOf(joao, plain), books))
+    }
+
+    @Test fun enterIsACode_onlyWhenItIsNotTheStartOfASearch() {
+        val people = listOf(ana, rui)
+        val withYear = books + book(4, "1984")
+        assertTrue(isDeskCode("2024001", people, books))
+        assertTrue("matrícula que ninguém tem não vira o nome mais parecido", isDeskCode("202400", people, books))
+        assertTrue(isDeskCode("9788575594919", people, books))
+        assertFalse(isDeskCode("ana", people, books))
+        assertFalse(isDeskCode("capit", people, books))
+        assertFalse("título que começa com número é busca", isDeskCode("198", people, withYear))
+        assertFalse(isDeskCode("  ", people, books))
+        val s = LendState()
+        s.scan("202400", people, books, emptyList(), now)
+        assertTrue(s.reader.isEmpty() && s.note!!.contains("202400"))
+    }
+
+    @Test fun lendCamera_goesOnUntilSomethingNeedsThePerson() {
+        val people = listOf(ana, rui)
+        val s = LendState()
+        assertTrue(s.scanNext("2024001", people, books, emptyList(), now)!!.startsWith("Ana Conceição"))
+        assertTrue(s.scanNext("9788535914061", people, books, emptyList(), now)!!.contains("1 livro"))
+        assertNotNull("a câmera ainda apontada para o mesmo livro", s.scanNext("9788535914061", people, books, emptyList(), now))
+        assertNull(s.note)
+        assertTrue(s.scanNext("Memorias Postumas de", people, books, emptyList(), now)!!.contains("2 livros"))
+        assertNull("livro sem exemplar volta para a janela", s.scanNext("Iracema", people, books, emptyList(), now))
+        assertNotNull(s.note)
+        assertEquals(listOf(DeskItem(1), DeskItem(2)), s.items)
+
+        assertNull("leitor bloqueado", LendState().scanNext("2024001", listOf(ana.copy(blockedUntil = now + day)), books, emptyList(), now))
+        assertNull("acima do limite", LendState(areia).scanNext("2024001", people, books, listOf(loan(1, memorias, ana, now + day)), now, studentLimit = 1))
+        assertNull(LendState().scanNext("xyz", people, books, emptyList(), now))
+        assertTrue("livro antes da carteirinha", LendState().scanNext("9788535914061", people, books, emptyList(), now)!!.contains("carteirinha"))
+    }
+
+    @Test fun returnCard_marksTheOnlyBook_andSettlesWhoseCopyItIs() {
+        val people = listOf(ana, rui)
+        val loans = listOf(loan(1, areia, ana, now + day), loan(2, areia, rui, now + day), loan(3, memorias, rui, now - day))
+        val one = ReturnState()
+        assertNull("tudo marcado: falta só confirmar", one.scanNext("2024001", people, books, loans, now))
+        assertEquals(listOf(1), one.chosen.map { it.id })
+
+        val two = ReturnState()
+        assertTrue(two.scanNext("Rui Costa", people, books, loans, now)!!.contains("2 livros"))
+        assertTrue("com dois livros, só o que voltou é marcado", two.chosen.isEmpty())
+        assertTrue(two.scanNext("Memorias Postumas de", people, books, loans, now)!!.contains("1 livro marcado"))
+        assertNotNull(two.scanNext("Memorias Postumas de", people, books, loans, now))
+        assertNull(two.scanNext("9788535914061", people, books, loans, now))
+        assertEquals(listOf(3, 2), two.chosen.map { it.id })
+
+        val bookFirst = ReturnState()
+        assertTrue(bookFirst.scanNext("9788535914061", people, books, loans, now)!!.contains("carteirinha"))
+        assertNull(bookFirst.note)
+        bookFirst.scanNext("Rui Costa", people, books, loans, now)
+        assertEquals("o livro lido antes entra com a carteirinha", listOf(2), bookFirst.chosen.map { it.id })
+
+        val nobody = ReturnState()
+        assertNull(nobody.scanNext("2024001", people, books, emptyList(), now))
+        assertTrue(nobody.note!!.contains("não está com nenhum livro"))
+    }
+
     @Test fun search_ignoresAccents_ranksStarts_andMarksTheMatch() {
         val options = listOf(TokenOption(1, "Mariana Conceição"), TokenOption(2, "Conceição Lima"), TokenOption(3, "Ana", keywords = "2024001"))
         assertEquals(listOf(2, 1), filterOptions("concei", options).map { it.id })

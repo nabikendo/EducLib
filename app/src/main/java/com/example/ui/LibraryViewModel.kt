@@ -212,6 +212,15 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     val reservations: StateFlow<List<ReservationEntity>> = repository.allReservations
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /**
+     * As reservas que têm exemplar guardado agora, inclusive as de leitores bloqueados, com o motivo. Sai só
+     * depois de ler tudo do banco: com os leitores ainda por carregar, o aviso abriria sem o telefone.
+     */
+    val readyReservations: StateFlow<List<com.example.notice.ReadyReservation>> =
+        combine(repository.allBooks, repository.allReservations, repository.allBorrowers, repository.allLoans, _overdueBlockDays) { books, reservations, borrowers, loans, blockDays ->
+            com.example.notice.readyReservations(books, reservations, borrowers, loans, System.currentTimeMillis(), blockDays)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, replayExpirationMillis = 0), emptyList())
+
     val shelves: StateFlow<List<ShelfEntity>> = repository.allShelves
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

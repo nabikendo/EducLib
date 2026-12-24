@@ -86,7 +86,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
     var noticeList by remember { mutableStateOf(false) }
     var readyList by remember { mutableStateOf(false) }
     var noticeReady by remember { mutableStateOf<ReadyReservation?>(null) }
-    val ready = rememberReadyReservations(viewModel)
+    val ready by viewModel.readyReservations.collectAsStateWithLifecycle()
     val overdueReaders = remember(loans, allBorrowers) { overdueGroups(loans, allBorrowers, System.currentTimeMillis()) }
 
     val filteredLoans = remember(loans, loanFilter, loanSearchQuery) {

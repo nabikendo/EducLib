@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.notice.ReadyReservation
-import com.example.notice.readyReservations
 import com.example.notice.reservationNoticeText
 import com.example.ui.theme.StatusAvailableGreenBg
 import com.example.ui.theme.StatusAvailableGreenText
@@ -37,19 +36,6 @@ import com.example.ui.theme.ThemeBorder
 import com.example.ui.theme.ThemeOnBackground
 import com.example.ui.theme.ThemePurplePrimary
 import com.example.ui.theme.ThemeSecondaryText
-
-/** As reservas que têm exemplar guardado agora, inclusive as de leitores bloqueados, com o motivo. */
-@Composable
-internal fun rememberReadyReservations(viewModel: LibraryViewModel): List<ReadyReservation> {
-    val books by viewModel.allBooks.collectAsStateWithLifecycle()
-    val reservations by viewModel.reservations.collectAsStateWithLifecycle()
-    val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
-    val loans by viewModel.loans.collectAsStateWithLifecycle()
-    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
-    return remember(books, reservations, borrowers, loans, overdueBlockDays) {
-        readyReservations(books, reservations, borrowers, loans, System.currentTimeMillis(), overdueBlockDays)
-    }
-}
 
 /**
  * Logo depois de uma devolução, em qualquer tela, abre a mensagem para o próximo da fila. Com mais de um
@@ -60,7 +46,8 @@ internal fun ReadyReservationsPrompt(viewModel: LibraryViewModel) {
     val reached by viewModel.reached.collectAsStateWithLifecycle()
     if (reached.isEmpty()) return
     // Só o que continua com exemplar: desfazer a devolução ou emprestar o livro tira o aviso.
-    val ready = rememberReadyReservations(viewModel).filter { it.id in reached }
+    val all by viewModel.readyReservations.collectAsStateWithLifecycle()
+    val ready = all.filter { it.id in reached }
     var picked by remember { mutableStateOf<ReadyReservation?>(null) }
     val only = ready.singleOrNull()?.takeIf { it.blockReason == null }
     val current = picked ?: only

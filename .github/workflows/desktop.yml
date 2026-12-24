@@ -55,6 +55,15 @@ jobs:
       - name: Build installers
         run: ../gradlew ${{ matrix.tasks }} --stacktrace
 
+      # A sincronização usa chaves P-256, que no JDK 17 estão no módulo jdk.crypto.ec. Sem ele no runtime do
+      # instalador, o EducLib instalado não sincroniza, mesmo com os testes passando no JDK completo.
+      - name: Check installer runtime has the EC provider
+        run: |
+          RELEASE="$(find build/compose/tmp -path '*runtime*' -name release | head -n 1)"
+          test -n "$RELEASE"
+          grep '^MODULES=' "$RELEASE"
+          grep -q 'jdk.crypto.ec' "$RELEASE"
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

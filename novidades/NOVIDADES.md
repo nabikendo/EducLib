@@ -38,7 +38,7 @@ Nomes, turmas, telefones e empréstimos ficam cifrados no aparelho. Os dados que
 Depois de cada atualização, o EducLib mostra uma vez o que mudou. Para ver de novo, toque em Ajustes › Novidades desta versão.
 
 **Por dentro**
-O APK ficou menor e mais difícil de copiar.
+O APK ficou menor e mais difícil de copiar, e as bibliotecas do app, como a do bloqueio com a digital, passaram para versões estáveis.
 
 ### Computador 1.7.0
 

@@ -84,7 +84,26 @@ internal fun ReportsPage(viewModel: LibraryViewModel) {
     val context = LocalContext.current
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
-    ReportsView(loans, borrowers, { name, csv -> shareCsv(context, name, csv) })
+    val terms by viewModel.terms.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.loadTerms() }
+    ReportsView(
+        loans, borrowers, { name, csv -> shareCsv(context, name, csv) },
+        onExportPdf = { name, pdf -> sharePdf(context, name, pdf) }, terms = terms, onTermsChange = viewModel::setTerms
+    )
+}
+
+/**
+ * Abre o seletor do Android para a pessoa escolher onde o PDF vai (Drive, e-mail, WhatsApp, Arquivos...). A cópia
+ * fica no cache do app e é apagada por [SharedFiles.cleanUp]; nenhum outro app recebe o arquivo sem a escolha dela.
+ */
+internal fun sharePdf(context: Context, name: String, pdf: ByteArray) {
+    runCatching {
+        val file = SharedFiles.file(context, name).apply { writeBytes(pdf) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); clipData = ClipData.newRawUri(name, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, "Enviar relatório em PDF"))
+    }.onFailure { Toast.makeText(context, "Não foi possível abrir o relatório.", Toast.LENGTH_LONG).show() }
 }
 
 @Composable

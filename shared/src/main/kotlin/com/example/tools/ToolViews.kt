@@ -23,9 +23,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.ui.theme.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -192,9 +194,56 @@ private fun RankRow(position: Int, item: Ranked) = Row(Modifier.fillMaxWidth().p
 // ------------------------------------------------------------------ Virada de ano
 
 @Composable
-fun SchoolYearView(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, onApply: (List<ClassMove>) -> Unit, modifier: Modifier = Modifier) {
+private fun LeaversHistory(histories: List<ReaderHistory>, saved: Boolean, onSave: (String, ByteArray) -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Section("Histórico de quem sai", "Quem nunca pegou livro não entra no PDF.") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                (if (histories.size == 1) "1 aluno que sai tem livros no histórico." else "${histories.size} alunos que saem têm livros no histórico.") +
+                    " Salve o PDF antes de virar o ano, porque depois o nome é apagado. Cada aluno começa numa folha nova, para imprimir e entregar.",
+                style = MaterialTheme.typography.bodyMedium, color = LibraryInk
+            )
+            Button(
+                enabled = !busy,
+                onClick = {
+                    busy = true; failed = false
+                    scope.launch {
+                        val now = System.currentTimeMillis()
+                        val result = runCatching { withContext(Dispatchers.Default) { readingHistoriesPdf(histories, now) } }
+                        busy = false
+                        result.onSuccess { onSave(leaversPdfName(now), it) }.onFailure { if (it is CancellationException) throw it; failed = true }
+                    }
+                },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("salvar_historicos")
+            ) { Text(if (busy) "Gerando…" else if (saved) "Salvar de novo" else "Salvar histórico em PDF") }
+            if (saved || failed) Text(
+                if (failed) "Não foi possível gerar o PDF." else "Histórico salvo.",
+                style = MaterialTheme.typography.bodyMedium, color = if (failed) StatusOverdueRedText else LibraryForest,
+                modifier = Modifier.testTag("historicos_salvos").semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+    }
+}
+
+/**
+ * [onSavePdf] recebe o nome sugerido, os bytes e um aviso para chamar só depois de o arquivo estar gravado: é ele que
+ * libera a virada, porque o histórico de quem sai não volta.
+ */
+@Composable
+fun SchoolYearView(
+    borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, books: List<BookEntity>,
+    onSavePdf: (name: String, pdf: ByteArray, onSaved: () -> Unit) -> Unit, onApply: (List<ClassMove>) -> Unit, modifier: Modifier = Modifier
+) {
     val moves = remember(borrowers) { mutableStateListOf<ClassMove>().apply { addAll(proposeMoves(borrowers)) } }
     var confirming by remember { mutableStateOf(false) }
+    val leavingRooms = moves.filter { it.to == null }
+    val histories = remember(leavingRooms, borrowers, loans, books) { leaversHistories(leavingRooms, borrowers, loans, books) }
+    // O PDF salvo vale para estes alunos e estes empréstimos. Se algo mudar depois, é preciso salvar outro.
+    val contents = remember(histories) { histories.map { it.reader to it.history.entries } }
+    var savedContents by remember { mutableStateOf<List<Pair<BorrowerEntity, List<ReadingEntry>>>?>(null) }
+    val pending = contents.isNotEmpty() && savedContents != contents
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (moves.isEmpty()) { Text("Cadastre alunos com turma para usar a virada de ano.", style = MaterialTheme.typography.bodyLarge, color = LibraryMuted); return@Column }
         Text("Confira para onde vai cada turma. Marque “Sai da escola” nas que se formam.", style = MaterialTheme.typography.bodyLarge, color = LibraryMuted)
@@ -211,29 +260,41 @@ fun SchoolYearView(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, onA
                             modifier = Modifier.width(170.dp).semantics { contentDescription = "Nova turma de ${m.from}" }
                         )
                     }
-                    Row(Modifier.toggleable(m.to == null, role = Role.Checkbox) { moves[i] = m.copy(to = if (it) null else nextClass(m.from)) }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.toggleable(m.to == null, role = Role.Checkbox) { moves[i] = m.copy(to = if (it) null else nextClass(m.from) ?: m.from) }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(m.to == null, null)
                         Text("Sai da escola", style = MaterialTheme.typography.bodyMedium, color = LibraryInk, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
         }
+        if (histories.isNotEmpty()) LeaversHistory(histories, saved = !pending) { name, pdf -> onSavePdf(name, pdf) { savedContents = contents } }
         Button(onClick = { confirming = true }, enabled = moves.none { it.to?.isBlank() == true }, modifier = Modifier.heightIn(min = 50.dp)) { Text("Revisar e aplicar") }
     }
     if (confirming) {
-        val preview = remember(moves.toList()) { turnYear(moves.toList(), borrowers, loans, emptyList()) }
+        var skipPdf by remember(contents) { mutableStateOf(false) }
+        val preview = remember(moves.toList(), borrowers, loans) { turnYear(moves.toList(), borrowers, loans, emptyList()) }
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Virar o ano?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("${preview.moved} ${if (preview.moved == 1) "aluno muda" else "alunos mudam"} de turma.")
-                    if (preview.left.isNotEmpty()) Text("${preview.left.size} ${if (preview.left.size == 1) "cadastro será apagado" else "cadastros serão apagados"}, com foto e telefone. No histórico, o nome vira “$FORMER_READER”.")
+                    if (preview.left.isNotEmpty()) Text((if (leavingRooms.size == 1) "Sai a turma " else "Saem as turmas ") + leavingRooms.joinToString { it.from } + ". ${preview.left.size} ${if (preview.left.size == 1) "cadastro será apagado" else "cadastros serão apagados"}, com foto e telefone. No histórico, o nome vira “$FORMER_READER”.")
                     if (preview.kept.isNotEmpty()) Text("Ficam, porque ainda estão com livros: " + preview.kept.take(6).joinToString { it.name } + if (preview.kept.size > 6) " e mais ${preview.kept.size - 6}." else ".")
+                    if (pending) {
+                        Text(
+                            "O histórico de leitura de ${if (histories.size == 1) "1 aluno" else "${histories.size} alunos"} ainda não foi salvo em PDF.",
+                            fontWeight = FontWeight.SemiBold, color = StatusOverdueRedText
+                        )
+                        Row(Modifier.toggleable(skipPdf, role = Role.Checkbox) { skipPdf = it }.heightIn(min = 48.dp).testTag("virar_sem_pdf"), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(skipPdf, null)
+                            Text("Virar sem guardar o histórico", modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
                     Text("Isto não pode ser desfeito. Salve uma cópia de segurança antes.", fontWeight = FontWeight.SemiBold)
                 }
             },
-            confirmButton = { Button(onClick = { confirming = false; onApply(moves.toList()) }, colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText, contentColor = LibrarySurface)) { Text("Virar o ano") } },
+            confirmButton = { Button(onClick = { confirming = false; onApply(moves.toList()) }, enabled = !pending || skipPdf, modifier = Modifier.testTag("virar_o_ano"), colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText, contentColor = LibrarySurface)) { Text("Virar o ano") } },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancelar") } }
         )
     }

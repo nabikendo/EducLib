@@ -3,7 +3,10 @@ package com.example.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,7 +40,10 @@ import com.example.tools.SchoolYearView
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibrarySurfaceAlt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val UNDO_MS = 9_000L
 
@@ -129,12 +135,35 @@ private fun ContinuousScan(prompt: String?, onPrompted: () -> Unit, onCode: (Str
     }
 }
 
+/** Grava no arquivo que a pessoa escolheu. Só devolve true com tudo escrito e o arquivo fechado sem erro. */
+internal fun writeDocument(context: Context, uri: Uri, content: ByteArray): Boolean = runCatching {
+    val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("sem acesso ao arquivo")
+    output.use { it.write(content) }
+}.isSuccess
+
 @Composable
 internal fun SchoolYearPage(viewModel: LibraryViewModel) {
     val context = LocalContext.current
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
-    SchoolYearView(borrowers, loans, onApply = { moves ->
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    // Aqui não basta a folha de compartilhar: ela não diz se o arquivo foi mesmo guardado.
+    var waiting by remember { mutableStateOf<Pair<ByteArray, () -> Unit>?>(null) }
+    val scope = rememberCoroutineScope()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        // Nulo se o Android fechou a tela enquanto a pessoa escolhia o lugar: o arquivo fica vazio e não conta como salvo.
+        val request = waiting
+        waiting = null
+        if (uri != null) scope.launch {
+            val done = request != null && withContext(Dispatchers.IO) { writeDocument(context, uri, request.first) }
+            if (done) request?.second?.invoke()
+            Toast.makeText(context, if (done) "Histórico salvo." else "O PDF não foi gravado. Salve de novo.", Toast.LENGTH_LONG).show()
+        }
+    }
+    SchoolYearView(borrowers, loans, books, onSavePdf = { name, pdf, onSaved ->
+        waiting = pdf to onSaved
+        runCatching { save.launch(name) }.onFailure { waiting = null; Toast.makeText(context, "Não foi possível abrir a tela de salvar.", Toast.LENGTH_LONG).show() }
+    }, onApply = { moves ->
         viewModel.turnYear(context, moves) { year ->
             Toast.makeText(context, if (year == null) "Não foi possível virar o ano. Nada foi alterado." else "Ano virado: ${year.moved} mudaram de turma e ${year.left.size} saíram.", Toast.LENGTH_LONG).show()
         }

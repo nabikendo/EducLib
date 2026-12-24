@@ -11,11 +11,15 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.PublicKey
 import java.time.Duration
 
 /** Acesso HTTP mínimo, trocável em testes. Só aceita endereços confiáveis (ver [UpdatePolicy.isTrustedUrl]). */
 interface UpdateHttp {
-    fun getText(url: String, maxBytes: Long): String
+    /** Corpo da resposta, byte a byte: a assinatura vale para os bytes exatos do arquivo. */
+    fun getBytes(url: String, maxBytes: Long): ByteArray
+
+    fun getText(url: String, maxBytes: Long): String = String(getBytes(url, maxBytes), Charsets.UTF_8)
 
     /** Baixa para [target] e devolve o caminho. Apaga o arquivo parcial se der erro. */
     fun download(url: String, target: Path, maxBytes: Long): Path
@@ -26,10 +30,10 @@ interface UpdateHttp {
  * computador sai daqui. A única coisa consultada é a API pública de releases do GitHub.
  */
 class JdkUpdateHttp(private val client: HttpClient = defaultClient()) : UpdateHttp {
-    override fun getText(url: String, maxBytes: Long): String {
+    override fun getBytes(url: String, maxBytes: Long): ByteArray {
         val response = send(url, HttpResponse.BodyHandlers.ofByteArray())
         if (response.body().size > maxBytes) throw IOException("Resposta maior que o limite permitido.")
-        return String(response.body(), Charsets.UTF_8)
+        return response.body()
     }
 
     override fun download(url: String, target: Path, maxBytes: Long): Path {
@@ -78,6 +82,8 @@ class DesktopUpdateChecker(
     private val http: UpdateHttp,
     private val current: SemVer,
     private val platform: InstallerPlatform?,
+    /** Chave que assina o SHA256SUMS.txt das releases. Sem ela, nenhum instalador é aceito. */
+    private val signingKey: PublicKey? = runCatching { UpdateSignature.embeddedPublicKey() }.getOrNull(),
 ) {
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val releasesAdapter = moshi.adapter<List<GithubRelease>>(
@@ -97,13 +103,19 @@ class DesktopUpdateChecker(
     }
 
     /**
-     * Baixa o instalador, confere o SHA-256 contra o SHA256SUMS.txt da mesma release e só então
-     * devolve o caminho. Não executa nada: quem instala é o usuário.
+     * Confere a assinatura do SHA256SUMS.txt, baixa o instalador, confere o SHA-256 dele contra essa
+     * lista e só então devolve o caminho. Não executa nada: quem instala é o usuário.
      */
     fun download(update: AvailableUpdate, dir: Path): Path {
         val name = update.installer.name
         require(SAFE_FILE_NAME.matches(name)) { "Nome de arquivo inesperado na release." }
-        val sums = parseChecksums(http.getText(update.checksums.downloadUrl, maxBytes = 64 * 1024))
+        val key = signingKey ?: throw IOException("Esta versão do EducLib não tem a chave para conferir a assinatura. Baixe a atualização pela página do projeto no GitHub.")
+        val sumsBytes = http.getBytes(update.checksums.downloadUrl, maxBytes = 64 * 1024)
+        val signature = http.getBytes(update.checksumsSignature.downloadUrl, maxBytes = 1024)
+        if (!UpdateSignature.verify(sumsBytes, signature, key)) {
+            throw IOException("A assinatura da lista de instaladores não confere. A atualização foi recusada.")
+        }
+        val sums = parseChecksums(String(sumsBytes, Charsets.UTF_8))
         val expected = sums[name] ?: throw IOException("Hash do instalador não está publicado.")
         val file = http.download(update.installer.downloadUrl, dir.resolve(name), maxBytes = 300L * 1024 * 1024)
         if (!verifyDownload(file.toFile(), expected)) throw IOException("O arquivo baixado não confere com o hash publicado. Ele foi removido.")

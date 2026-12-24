@@ -15,16 +15,16 @@ class OverdueBlockRulesTest {
     private val book = BookEntity(id = 1, title = "Iracema", author = "Alencar", genre = "", year = 1865, location = "", photoPath = null, totalQuantity = 2, availableQuantity = 2)
     private val ana = BorrowerEntity(id = 1, name = "Ana", type = "Aluno", identifier = "1", classRoom = "7º A")
     private val bia = BorrowerEntity(id = 2, name = "Bia", type = "Aluno", identifier = "2", classRoom = "7º A")
-    private fun lateBy(days: Long, extraMs: Long = 0, title: String = "Dom Casmurro", returned: Long? = null) = LoanEntity(
+    private fun lateBy(days: Long, title: String = "Dom Casmurro", returned: Long? = null) = LoanEntity(
         id = 9, bookId = 2, bookTitle = title, bookAuthor = "Machado", borrowerName = "Ana", borrowerClass = "Aluno - 7º A",
-        loanDate = 0, dueDate = now - days * DAY_MS - extraMs, returnDate = returned, borrowerId = 1
+        loanDate = 0, dueDate = now - days * DAY_MS, returnDate = returned, borrowerId = 1
     )
 
     @Test
     fun defaultBlocksFromTheFirstDayLikeTheOldDeskRule() {
         assertEquals(0, DEFAULT_OVERDUE_BLOCK_DAYS)
-        assertNotNull(loanRefusal(book, 1, ana, listOf(lateBy(0, extraMs = 1)), now))
-        assertNull(loanRefusal(book, 1, ana, listOf(lateBy(0)), now)) // vence agora: ainda não atrasou
+        assertNotNull(loanRefusal(book, 1, ana, listOf(lateBy(1)), now))
+        assertNull(loanRefusal(book, 1, ana, listOf(lateBy(0)), now)) // vence hoje: ainda não atrasou
     }
 
     @Test
@@ -32,7 +32,7 @@ class OverdueBlockRulesTest {
         val loans = listOf(lateBy(3))
         assertNull(loanRefusal(book, 1, ana, loans, now, overdueBlockDays = 3))
         assertNull(loanRefusal(book, 1, ana, loans, now, overdueBlockDays = 5))
-        assertNotNull(loanRefusal(book, 1, ana, listOf(lateBy(3, extraMs = 1)), now, overdueBlockDays = 3))
+        assertNotNull(loanRefusal(book, 1, ana, listOf(lateBy(4)), now, overdueBlockDays = 3))
         assertNotNull(loanRefusal(book, 1, ana, loans, now, overdueBlockDays = 2))
     }
 
@@ -56,7 +56,7 @@ class OverdueBlockRulesTest {
         )
         assertEquals(
             "Ana está bloqueado(a) por atraso: “Dom Casmurro” está atrasado há 1 dia. Registre a devolução antes de um novo empréstimo.",
-            overdueBlockReason(ana, listOf(lateBy(0, extraMs = 60_000)), now, 0)
+            overdueBlockReason(ana, listOf(lateBy(1)), now, 0)
         )
         val two = listOf(lateBy(2, title = "Iracema").copy(id = 10), lateBy(8))
         assertTrue(overdueBlockReason(ana, two, now, 0)!!.startsWith("Ana está bloqueado(a) por atraso: “Dom Casmurro” está atrasado há 8 dias, e mais 1 livro também"))

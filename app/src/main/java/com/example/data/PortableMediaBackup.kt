@@ -16,9 +16,8 @@ import java.util.zip.ZipOutputStream
  * URLs remotas e avatares predefinidos continuam como referências; fotos locais são copiadas.
  */
 object PortableMediaBackup {
-    private const val MAX_TOTAL_BYTES = 200L * 1024 * 1024
-    private const val MAX_ENTRY_BYTES = 12L * 1024 * 1024
-    private const val MAX_ENTRIES = 1000
+    /** As fotos, o manifesto e o índice. */
+    private const val MAX_ENTRIES = BackupFormat.MAX_COPY_PHOTOS + 2
     private const val MEDIA_INDEX_NAME = "media-index.json"
 
     data class Imported(
@@ -54,8 +53,7 @@ object PortableMediaBackup {
             pending += MissingPhoto(kind, id, name, exception.message.orEmpty())
             null
         }
-        val manifest = BackupManager.toJson(snapshot).toByteArray(Charsets.UTF_8)
-        require(manifest.size <= MAX_ENTRY_BYTES) { "O manifesto do backup excede 12 MB." }
+        val manifest = BackupFormat.toFile(snapshot)
 
         var totalBytes = 0L
         var entryCount = 0
@@ -64,11 +62,10 @@ object PortableMediaBackup {
 
         ZipOutputStream(output.buffered()).use { zip ->
             fun addEntry(name: String, bytes: ByteArray) {
-                require(bytes.size <= MAX_ENTRY_BYTES) { "Uma entrada do backup excede 12 MB." }
                 entryCount++
-                require(entryCount <= MAX_ENTRIES) { "O backup contém arquivos demais." }
+                require(entryCount <= MAX_ENTRIES) { BackupFormat.TOO_MANY_PHOTOS }
                 totalBytes += bytes.size
-                require(totalBytes <= MAX_TOTAL_BYTES) { "O backup excede o limite de 200 MB." }
+                require(totalBytes <= BackupFormat.MAX_COPY_BYTES) { BackupFormat.COPY_TOO_BIG }
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(bytes)
                 zip.closeEntry()
@@ -117,7 +114,7 @@ object PortableMediaBackup {
         } ?: throw IllegalStateException("A foto local de $owner não está mais acessível. Atualize ou remova essa foto antes de exportar.")
 
         input.use {
-            val bytes = readBounded(it, MAX_ENTRY_BYTES)
+            val bytes = readBounded(it, BackupFormat.MAX_PHOTO_BYTES, BackupFormat.PHOTO_TOO_BIG)
             require(bytes.isNotEmpty()) { "A foto local de $owner está vazia." }
             return bytes
         }
@@ -137,15 +134,16 @@ object PortableMediaBackup {
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     count++
-                    require(count <= MAX_ENTRIES) { "O backup contém arquivos demais." }
+                    require(count <= MAX_ENTRIES) { BackupFormat.TOO_MANY_PHOTOS }
                     require(!entry.isDirectory) { "O backup contém uma pasta inesperada." }
                     val name = entry.name
                     val allowed = name == "manifest.json" || name == MEDIA_INDEX_NAME ||
                         Regex("media/(books|borrowers)/[0-9]+").matches(name)
                     require(allowed) { "O backup contém uma entrada inválida." }
-                    val bytes = readBounded(zip, MAX_ENTRY_BYTES)
+                    val bytes = if (name.startsWith("media/")) readBounded(zip, BackupFormat.MAX_PHOTO_BYTES, BackupFormat.PHOTO_TOO_BIG)
+                    else readBounded(zip, BackupFormat.MAX_BACKUP_BYTES, BackupFormat.TOO_BIG)
                     total += bytes.size
-                    require(total <= MAX_TOTAL_BYTES) { "O backup excede o limite de 200 MB." }
+                    require(total <= BackupFormat.MAX_COPY_BYTES) { BackupFormat.COPY_TOO_BIG }
                     when {
                         name == "manifest.json" -> {
                             require(manifest == null) { "Manifesto duplicado." }
@@ -221,7 +219,7 @@ object PortableMediaBackup {
         }
     }
 
-    private fun readBounded(input: InputStream, max: Long): ByteArray {
+    private fun readBounded(input: InputStream, max: Int, problem: String): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         var count = 0L
@@ -229,7 +227,7 @@ object PortableMediaBackup {
             val n = input.read(buffer)
             if (n < 0) break
             count += n
-            require(count <= max) { "Fotografia ou manifesto excede o limite permitido." }
+            require(count <= max) { problem }
             output.write(buffer, 0, n)
         }
         return output.toByteArray()

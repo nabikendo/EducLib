@@ -7,7 +7,7 @@ import java.util.TimeZone
 /**
  * Relatório CSV de empréstimos em atraso (item "Relatórios de atraso" do plano).
  *
- * Regras iguais às de [LoanEntity.calculatedIsOverdue]: empréstimo sem devolução cujo vencimento
+ * Regras iguais às das telas ([isOverdue], [daysLate]): empréstimo sem devolução cujo dia de vencimento
  * já passou. Usa ";" como separador, porque é o padrão do Excel em português, e BOM UTF-8 para
  * que acentos apareçam certos ao abrir o arquivo.
  */
@@ -21,10 +21,9 @@ object LoanReport {
     ): String {
         val dateFormat = SimpleDateFormat("dd/MM/yyyy", java.util.Locale("pt", "BR")).apply { this.timeZone = timeZone }
         val rows = loans
-            .filter { it.returnDate == null && now > it.dueDate }
+            .filter { it.isOverdue(now, timeZone) }
             .sortedBy { it.dueDate }
             .map { loan ->
-                val overdueDays = (now - loan.dueDate) / DAY_MS
                 listOf(
                     loan.bookTitle,
                     loan.bookAuthor,
@@ -33,7 +32,7 @@ object LoanReport {
                     loan.quantity.toString(),
                     dateFormat.format(Date(loan.loanDate)),
                     dateFormat.format(Date(loan.dueDate)),
-                    overdueDays.toString(),
+                    loan.daysLate(now, timeZone).toString(),
                 ).joinToString(";") { csvCell(it) }
             }
         return "\uFEFF" + (listOf(HEADER) + rows).joinToString("\r\n") + "\r\n"

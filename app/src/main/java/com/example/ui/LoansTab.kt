@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import com.example.data.borrowerIn
+import com.example.data.daysLate
 import com.example.data.renewals
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -349,7 +350,7 @@ fun LoanCard(
     val shareContext = LocalContext.current
     var menuOpen by remember(loan.id) { mutableStateOf(false) }
     val daysLate = remember(loan.dueDate) {
-        ((System.currentTimeMillis() - loan.dueDate) / (24L * 60 * 60 * 1000)).toInt().coerceAtLeast(1)
+        loan.daysLate(System.currentTimeMillis())
     }
 
 
@@ -493,7 +494,7 @@ fun LoanCard(
                         color = StatusAvailableGreenText
                     )
                     isOverdue -> Text(
-                        text = if (daysLate == 1) "Atrasado há 1 dia" else "Atrasado há $daysLate dias",
+                        text = if (daysLate == 1L) "Atrasado há 1 dia" else "Atrasado há $daysLate dias",
                         style = MaterialTheme.typography.labelLarge,
                         color = StatusOverdueRedText
                     )

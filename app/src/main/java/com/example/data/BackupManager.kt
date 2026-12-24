@@ -32,29 +32,18 @@ object BackupManager {
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
-                require(output.size() + count <= MAX_BACKUP_BYTES) { "O arquivo é maior que 10 MB." }
+                require(output.size() + count <= MAX_BACKUP_BYTES) { BackupFormat.TOO_BIG }
                 output.write(buffer, 0, count)
             }
             output.toString(Charsets.UTF_8.name())
         }
 
-    fun saveAutoBackup(context: Context, snapshot: BackupSnapshot) {
-        val destination = File(context.filesDir, "library_backup_auto.json")
-        val staging = File(context.filesDir, "library_backup_auto.tmp")
-        try {
-            staging.writeText(toJson(snapshot))
-            check(staging.renameTo(destination)) { "Não foi possível substituir o backup automático anterior com segurança." }
-        } catch (exception: Exception) {
-            staging.delete()
-            android.util.Log.e("BackupManager", "Automatic backup failed; retaining the previous backup.", exception)
-        }
-    }
-
-    fun getShareIntent(context: Context, snapshot: BackupSnapshot): Intent? = runCatching {
+    /** Lança [BackupTooBigException] se os dados passam do limite que o próprio EducLib abre. */
+    fun getShareIntent(context: Context, snapshot: BackupSnapshot): Intent {
         val file = SharedFiles.file(context, "EducLib_backup_v2.json")
-        file.writeText(toJson(snapshot))
+        file.writeBytes(BackupFormat.toFile(snapshot))
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        Intent(Intent.ACTION_SEND).apply {
+        return Intent(Intent.ACTION_SEND).apply {
             type = "application/json"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "Backup do EducLib")
@@ -63,7 +52,7 @@ object BackupManager {
             clipData = android.content.ClipData.newRawUri("Backup do EducLib", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-    }.getOrNull()
+    }
 
     fun getShareBooksCsvIntent(context: Context, books: List<BookEntity>): Intent? = runCatching {
         val sb = StringBuilder()

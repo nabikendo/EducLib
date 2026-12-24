@@ -55,6 +55,64 @@ class PortableCopyTest {
         assertNull(b.readerPhotos.find(readers.getValue("Bia")))
     }
 
+    @Test fun thousandsOfPhotosFitInOneCopy() {
+        val s = store("mil")
+        val books = (1..1500).map { BookEntity(id = it, title = "L$it", author = "A", genre = "", year = 1, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1) }
+        s.importBackup(BackupPayload(BackupFormat.CURRENT_FORMAT_VERSION, 1, books, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+        books.forEach { s.covers.save(it.id, "capa ${it.id}".toByteArray()) }
+        val file = dir.resolve("mil.educlib"); s.saveProtected("tres-palavras-1", file)
+
+        val copy = PortableCopy.open(file, "tres-palavras-1")
+        assertEquals(1500, copy.coverIds.size)
+        val other = store("mil-de-volta").also { it.restore(copy) }
+        assertEquals((1..1500).toSet(), other.covers.ids().toSet())
+        assertEquals("capa 1207", Files.readString(other.covers.file(1207)))
+        assertFalse(Files.exists(dir.resolve("mil-de-volta/fotos-importando")))
+    }
+
+    @Test fun ifTheCopyDisappearsBeforeImporting_nothingChanges() {
+        val s = store("d1"); val other = store("d2")
+        fun LibraryStore.add(title: String, cover: Byte) = saveBook(BookEntity(title = title, author = "A", genre = "", year = 1, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1)).also { covers.save(it, byteArrayOf(cover)) }
+        s.add("Da cópia", 1); val mine = other.add("Daqui", 2)
+        val file = dir.resolve("d.educlib"); s.saveProtected("tres-palavras-1", file)
+        val whole = Files.readAllBytes(file)
+        val copy = PortableCopy.open(file, "tres-palavras-1")
+        val before = other.data.value
+        for (damage in listOf<() -> Unit>({ Files.write(file, whole.copyOf(whole.size - 1)) }, { Files.delete(file) })) {
+            damage()
+            assertFails { other.restore(copy) }
+            assertFails { other.mergeBackup(copy, preferIncoming = true) }
+            assertEquals(before, other.data.value)
+            assertContentEquals(byteArrayOf(2), Files.readAllBytes(other.covers.file(mine)))
+            assertFalse(Files.exists(dir.resolve("d2/fotos-importando")))
+        }
+    }
+
+    @Test fun aCutCopyIsRefusedWhenOpening() {
+        val s = store("corte")
+        val id = s.saveBook(BookEntity(title = "Areia", author = "A", genre = "", year = 1, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1))
+        s.covers.save(id, java.util.Random(7).let { r -> ByteArray(3 * 1024 * 1024).also(r::nextBytes) })
+        val file = dir.resolve("corte.educlib"); s.saveProtected("tres-palavras-1", file)
+        assertEquals(setOf(id), PortableCopy.open(file, "tres-palavras-1").coverIds)
+        val bytes = Files.readAllBytes(file)
+        for (size in listOf(bytes.size - 1, bytes.size / 2, 32 + 1024 * 1024 + 16)) {
+            Files.write(file, bytes.copyOf(size))
+            assertFailsWith<BackupPasswordException>("com $size bytes") { PortableCopy.open(file, "tres-palavras-1") }
+        }
+    }
+
+    @Test fun aFailedSaveKeepsTheCopyThatWasThere() {
+        val s = store("falha")
+        val id = s.saveBook(BookEntity(title = "Areia", author = "A", genre = "", year = 1, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1))
+        val folder = Files.createDirectories(dir.resolve("pendrive")); val file = folder.resolve("x.educlib")
+        s.saveProtected("tres-palavras-1", file)
+        val good = Files.readAllBytes(file)
+        s.covers.save(id, ByteArray(BackupFormat.MAX_PHOTO_BYTES + 1))
+        assertFailsWith<StoreException> { s.saveProtected("tres-palavras-1", file) }
+        assertContentEquals(good, Files.readAllBytes(file))
+        assertEquals(listOf(file), Files.list(folder).use { it.toList() })
+    }
+
     @Test fun zipHasTheIndexTheAndroidAppChecks() {
         val s = store("c")
         val out = ByteArrayOutputStream(); PortableCopy.writeZip(s.data.value.toSnapshot(), s.covers, s.readerPhotos, out)

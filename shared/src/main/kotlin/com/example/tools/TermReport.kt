@@ -3,6 +3,7 @@ package com.example.tools
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.data.borrowerIn
+import com.example.data.daysPastDue
 import com.example.pdf.ReportDocument
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -111,7 +112,7 @@ fun buildTermReport(loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, st
     val owners = loans.associate { it.id to it.borrowerIn(borrowers) }
     fun roomOf(b: BorrowerEntity) = b.classRoom.trim().ifEmpty { NO_CLASS }
     fun room(l: LoanEntity) = owners[l.id]?.let(::roomOf) ?: l.borrowerClass.roomOfLabel()
-    fun late(l: LoanEntity) = (l.returnDate ?: now) > l.dueDate
+    fun late(l: LoanEntity) = daysPastDue(l.dueDate, l.returnDate ?: now) > 0
     fun key(l: LoanEntity) = owners[l.id]?.id?.toString() ?: (l.borrowerName + "|" + l.borrowerClass)
     val inTerm = loans.filter { it.loanDate in start until end }
     val rooms = if (room != null) listOf(room) else reportRooms(inTerm, borrowers)

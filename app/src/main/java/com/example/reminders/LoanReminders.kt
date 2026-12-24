@@ -20,6 +20,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.AppDatabase
 import com.example.data.LoanEntity
+import com.example.data.isOverdue
 import com.example.widget.LoansWidgetProvider
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -44,8 +45,8 @@ fun summarizeActiveLoans(loans: List<LoanEntity>, now: Long = System.currentTime
     }.timeInMillis
     val activeLoans = loans.filter { it.returnDate == null }
     return LoanDueSummary(
-        dueToday = activeLoans.count { it.dueDate >= now && it.dueDate < tomorrow },
-        overdue = activeLoans.count { it.dueDate < now },
+        dueToday = activeLoans.count { it.dueDate >= todayStart && it.dueDate < tomorrow },
+        overdue = activeLoans.count { it.isOverdue(now) },
         upcoming = activeLoans.count { it.dueDate >= tomorrow && it.dueDate < upcomingLimit }
     )
 }

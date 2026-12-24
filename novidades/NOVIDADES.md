@@ -14,39 +14,30 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
-## 17.4.0
+## 17.4.1
 
 **Ainda usa a 17.1 ou uma versão mais antiga?** Antes de atualizar, salve uma cópia em Ajustes › Cópia de segurança. Desde a 17.2 os dados ficam cifrados no aparelho, e não dá para voltar para a 17.1.
 
-**Virada de ano com histórico em PDF**
-Em Ajustes › Virada de ano, o app agora junta num PDF só o histórico de leitura de todos os que saem da escola, com cada aluno numa folha nova. A virada só é liberada depois de salvar o PDF ou de marcar “Virar sem guardar o histórico”. As turmas do ensino médio já vêm certas: a 13.01 vira 23.01, a 23.01 vira 33.01 e a 33.01 sai da escola.
+**O dia do prazo agora vale inteiro**
+Quem pode devolver até o dia 8 tem o dia 8 todo. Antes, o empréstimo contava como atrasado a partir da hora em que tinha sido feito, e o leitor podia ser bloqueado no próprio dia do prazo. As telas, os avisos, os relatórios e o bloqueio agora mostram o mesmo número de dias de atraso.
 
-- A virada não pode ser desfeita. Salve uma cópia de segurança antes.
-- **Vai repetir a 3ª série?** A virada vale para a turma inteira. Antes dela, passe o aluno para uma turma só dele, como “Repete 33.01”. Na virada, desmarque “Sai da escola” nessa turma e escreva a turma nova. Sem isso, o cadastro dele é apagado.
-- Quem repete a 1ª ou a 2ª série também precisa de uma turma separada, senão passa de ano com os outros.
-- Quem sai mas ainda está com livro continua cadastrado.
-- Depois da virada, acerte as turmas no cadastro de cada professor. Elas não mudam sozinhas.
+**Dados dos leitores mais protegidos**
+O app guardava um arquivo extra com os dados da biblioteca sem cifra, numa pasta que os outros apps não leem. Esse arquivo não existe mais, e o antigo é apagado na primeira abertura. A biblioteca continua cifrada no aparelho, e nada muda no uso.
 
-**Painel do professor**
-Em Leitores, abra a ficha do professor e toque em Painel do professor. Ele mostra o que cada turma está lendo e quem está com atraso, e gera um PDF para entregar. O painel abre aqui, no aparelho da biblioteca: o professor não precisa ter o app.
+- Isso não substitui uma cópia de segurança. Em Ajustes, dá para ligar a cópia semanal com senha.
 
-**Aviso de reserva pelo WhatsApp**
-Quando um livro reservado volta, o app diz para quem separar e abre a mensagem pronta para o aluno ou o responsável. Nada é enviado sozinho: quem toca em enviar é você. Para avisar depois, vá em Empréstimos › Reservas. No modo balcão, a tela diz só qual livro separar, e a mensagem espera alguém sair do balcão.
+**Cópias maiores**
 
-**Sincronização completa com o computador**
-Em Ajustes › Sincronizar com o computador, as capas e as fotos dos leitores agora vão junto, e o que foi apagado em um aparelho sai do outro.
-
-- O que foi mudado, emprestado ou reservado no outro aparelho não é apagado: fica nos dois.
-- Se forem mais de 20 registros de uma vez, como na virada de ano, o app pergunta antes de apagar.
-- A primeira sincronização só junta os dados, sem apagar nada. Antes dela, salve uma cópia de segurança em cada aparelho.
-- Atualize todos os aparelhos. No computador é a versão 1.9.0, que sai depois desta. Um aparelho na versão anterior ainda troca os dados, mas traz de volta o que foi apagado e não leva as fotos.
+- A cópia com fotos parava em 998 fotos. Agora leva até 20 mil.
+- O limite dos dados, sem as fotos, passou de 10 MB para 30 MB. Se a biblioteca passar disso, o app avisa na hora de salvar.
+- Uma cópia com mais de 998 fotos só abre desta versão em diante. Atualize todos os aparelhos.
 
 ### Computador 1.9.0
 
 **Antes de atualizar, salve uma cópia protegida** em Ajustes. Esta versão passa a guardar a biblioteca cifrada neste computador, e depois dela não dá para voltar para a 1.6. Para levar os dados a outro computador, use a cópia protegida: copiar a pasta de dados não leva mais os dados junto.
 
 **Sincronizar com o celular**
-Em Ajustes › Sincronizar com o celular, abra a janela e confirme o código de seis dígitos que aparece nas duas telas. Os dois aparelhos precisam estar no mesmo Wi-Fi, e o celular precisa da 17.4.0 para levar as fotos e o que foi apagado. No Windows, o firewall pode perguntar na primeira vez.
+Em Ajustes › Sincronizar com o celular, abra a janela e confirme o código de seis dígitos que aparece nas duas telas. Os dois aparelhos precisam estar no mesmo Wi-Fi, e o celular precisa da 17.4.0 ou de uma mais nova para levar as fotos e o que foi apagado. No Windows, o firewall pode perguntar na primeira vez.
 
 - O que foi apagado em um aparelho sai do outro, a menos que tenha sido mudado, emprestado ou reservado nele. Aí fica nos dois.
 - Se forem mais de 20 registros de uma vez, o programa pergunta antes de apagar.
@@ -80,6 +71,44 @@ Relatórios gera o PDF do bimestre, por turma ou de todas. O inventário conta o
 
 **Ajustes**
 Escolha depois de quantos dias de atraso o leitor fica bloqueado, e o tamanho da letra do programa.
+
+**O dia do prazo agora vale inteiro**
+Quem pode devolver até o dia 8 tem o dia 8 todo. Antes, o empréstimo contava como atrasado a partir da hora em que tinha sido feito.
+
+**Se o arquivo de dados estragar**
+Depois de uma queda de energia, por exemplo, o programa mostra de quando é a última versão que abre e volta a ela com um botão. O arquivo danificado continua guardado na pasta.
+
+**Também mudou**
+
+- O número de um livro excluído não passa mais para um livro novo. Antes, o histórico de leitura podia misturar os dois.
+- A cópia protegida leva até 20 mil fotos, e o programa mostra que está trabalhando enquanto salva ou abre uma cópia grande.
+
+## 17.4.0
+
+**Ainda usa a 17.1 ou uma versão mais antiga?** Antes de atualizar, salve uma cópia em Ajustes › Cópia de segurança. Desde a 17.2 os dados ficam cifrados no aparelho, e não dá para voltar para a 17.1.
+
+**Virada de ano com histórico em PDF**
+Em Ajustes › Virada de ano, o app agora junta num PDF só o histórico de leitura de todos os que saem da escola, com cada aluno numa folha nova. A virada só é liberada depois de salvar o PDF ou de marcar “Virar sem guardar o histórico”. As turmas do ensino médio já vêm certas: a 13.01 vira 23.01, a 23.01 vira 33.01 e a 33.01 sai da escola.
+
+- A virada não pode ser desfeita. Salve uma cópia de segurança antes.
+- **Vai repetir a 3ª série?** A virada vale para a turma inteira. Antes dela, passe o aluno para uma turma só dele, como “Repete 33.01”. Na virada, desmarque “Sai da escola” nessa turma e escreva a turma nova. Sem isso, o cadastro dele é apagado.
+- Quem repete a 1ª ou a 2ª série também precisa de uma turma separada, senão passa de ano com os outros.
+- Quem sai mas ainda está com livro continua cadastrado.
+- Depois da virada, acerte as turmas no cadastro de cada professor. Elas não mudam sozinhas.
+
+**Painel do professor**
+Em Leitores, abra a ficha do professor e toque em Painel do professor. Ele mostra o que cada turma está lendo e quem está com atraso, e gera um PDF para entregar. O painel abre aqui, no aparelho da biblioteca: o professor não precisa ter o app.
+
+**Aviso de reserva pelo WhatsApp**
+Quando um livro reservado volta, o app diz para quem separar e abre a mensagem pronta para o aluno ou o responsável. Nada é enviado sozinho: quem toca em enviar é você. Para avisar depois, vá em Empréstimos › Reservas. No modo balcão, a tela diz só qual livro separar, e a mensagem espera alguém sair do balcão.
+
+**Sincronização completa com o computador**
+Em Ajustes › Sincronizar com o computador, as capas e as fotos dos leitores agora vão junto, e o que foi apagado em um aparelho sai do outro.
+
+- O que foi mudado, emprestado ou reservado no outro aparelho não é apagado: fica nos dois.
+- Se forem mais de 20 registros de uma vez, como na virada de ano, o app pergunta antes de apagar.
+- A primeira sincronização só junta os dados, sem apagar nada. Antes dela, salve uma cópia de segurança em cada aparelho.
+- Atualize todos os aparelhos. No computador é a versão 1.9.0, que sai depois desta. Um aparelho na versão anterior ainda troca os dados, mas traz de volta o que foi apagado e não leva as fotos.
 
 ## 17.3.0
 

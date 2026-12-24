@@ -39,6 +39,7 @@ import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
 import com.example.data.isBlocked
 import com.example.data.isOf
+import com.example.data.isOverdue
 import com.example.data.overdueBlockReason
 import com.example.data.ReservationEntity
 import com.example.data.loanClassLabel
@@ -282,7 +283,7 @@ private fun LoanEntity.belongsTo(readerId: Int, borrowers: List<BorrowerEntity>)
 fun loanOptions(loans: List<LoanEntity>, now: Long): List<TokenOption> = loans.filter { it.returnDate == null }.sortedBy { it.dueDate }.map { l ->
     TokenOption(
         l.id, l.bookTitle + if (l.quantity > 1) " (${l.quantity})" else "", "${l.borrowerName} · até ${l.dueDate.day()}",
-        alert = if (now > l.dueDate) "Atrasado" else null, keywords = l.borrowerClass
+        alert = if (l.isOverdue(now)) "Atrasado" else null, keywords = l.borrowerClass
     )
 }
 

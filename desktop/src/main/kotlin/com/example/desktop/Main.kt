@@ -74,6 +74,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.data.BackupFormat
 import com.example.data.conflictLines
+import com.example.data.isOverdue
 import com.example.data.summaryLines
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
@@ -182,8 +183,11 @@ private fun Long.asDate() = dateFormat.format(Date(this))
 
 fun main() {
     val dataDir = defaultDataDir()
-    val startup = runCatching { LibraryStore(dataDir.resolve("biblioteca.json")) }
+    val dataFile = dataDir.resolve("biblioteca.json")
+    fun open() = runCatching { LibraryStore(dataFile) }
+    val first = open()
     application {
+        var startup by remember { mutableStateOf(first) }
         val physical = remember { PhysicalKeys() }
         val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
         Window(
@@ -203,8 +207,10 @@ fun main() {
                 startup.fold(
                     onSuccess = { DesktopRoot(it, dataDir, physical, prefs) },
                     onFailure = { e ->
-                        Box(Modifier.fillMaxSize().background(LibraryPaper).padding(32.dp)) {
-                            Text("Não foi possível abrir os dados da biblioteca.\n\n${e.message}\n\nPasta: $dataDir", color = LibraryInk)
+                        // Só quando o arquivo está danificado: sem a chave ou com uma versão antiga do app, voltar atrás não resolve.
+                        val earlier = remember(e) { if (e is DamagedDataException) DataRecovery.find(dataFile) else null }
+                        StartupProblem(e, dataDir, earlier) { version ->
+                            startup = runCatching { DataRecovery.restore(dataFile, version) }.fold({ open() }, { Result.failure(it) })
                         }
                     }
                 )
@@ -285,6 +291,8 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
             block(); success
         } catch (e: StoreException) {
             e.message
+        } catch (e: com.example.data.BackupTooBigException) {
+            e.message
         } catch (e: Exception) {
             "Erro: ${e.message ?: e.javaClass.simpleName}"
         }
@@ -312,7 +320,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
         }
         if (prefs.overdueNotice) {
             val now = System.currentTimeMillis()
-            val late = store.data.value.loans.count { it.returnDate == null && it.dueDate < now }
+            val late = store.data.value.loans.count { it.isOverdue(now) }
             if (late > 0) {
                 val answer = snackbar.showSnackbar(
                     if (late == 1) "1 empréstimo está atrasado." else "$late empréstimos estão atrasados.",
@@ -877,13 +885,13 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     val loans = data.loans.filter {
         when (filter) {
             LoanFilter.ACTIVE -> it.returnDate == null
-            LoanFilter.OVERDUE -> it.returnDate == null && now > it.dueDate
+            LoanFilter.OVERDUE -> it.isOverdue(now)
             LoanFilter.HISTORY -> it.returnDate != null
             LoanFilter.RESERVATIONS -> false
         }
     }.filter { query.isBlank() || isFuzzyMatch(query, it.bookTitle) || isFuzzyMatch(query, it.borrowerName) }
         .sortedBy { if (filter == LoanFilter.HISTORY) -(it.returnDate ?: 0) else it.dueDate }
-    val overdueCount = data.loans.count { it.returnDate == null && now > it.dueDate }
+    val overdueCount = data.loans.count { it.isOverdue(now) }
 
     Column {
         ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} em aberto · $overdueCount ${if (overdueCount == 1) "atrasado" else "atrasados"} · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)") {
@@ -906,7 +914,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
         if (filter == LoanFilter.RESERVATIONS) ReservationList(data, store, query, act, undoable)
         else LazyColumn {
             items(loans, key = { it.id }) { loan ->
-                val late = loan.returnDate == null && now > loan.dueDate
+                val late = loan.isOverdue(now)
                 RowCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -1092,6 +1100,12 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
     var syncing by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf<File?>(null) }
     var lockedProblem by remember { mutableStateOf<String?>(null) }
+    val work = rememberBusyWork()
+    /** Abre e confere a cópia inteira e calcula o que mudaria ao juntá-la. */
+    fun read(file: File, password: String?, done: (Result<Triple<File, OpenedCopy, com.example.data.MergeReport>>) -> Unit) = work.run("Abrindo a cópia…", {
+        PortableCopy.open(file.toPath(), password, local = store::openLocalCopy).let { Triple(file, it, store.previewMerge(it.payload)) }
+    }, done)
+    BusyDialog(work)
     var student by remember { mutableStateOf(store.studentLoanDays.toString()) }
     var teacher by remember { mutableStateOf(store.teacherLoanDays.toString()) }
     var limit by remember { mutableStateOf(store.studentLimit.toString()) }
@@ -1127,7 +1141,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                     Button(onClick = { creatingPassword = true }) { Text("Salvar cópia protegida") }
                     OutlinedButton(onClick = {
                         val file = chooseFile(save = true, suggested = "educlib-backup-${SimpleDateFormat("yyyy-MM-dd").format(Date())}.json") ?: return@OutlinedButton
-                        act("Backup exportado para ${file.name}.") { Files.writeString(file.toPath(), store.exportJson()) }
+                        act("Backup exportado para ${file.name}.") { store.saveJson(file.toPath()) }
                     }) { Text("Salvar .json") }
                     OutlinedButton(onClick = {
                         val file = chooseFile(save = true, suggested = "educlib-atrasos-${SimpleDateFormat("yyyy-MM-dd").format(Date())}.csv") ?: return@OutlinedButton
@@ -1137,7 +1151,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                         val file = chooseFile(save = false) ?: return@OutlinedButton
                         act(null) {
                             if (PortableCopy.needsPassword(file.toPath())) { lockedProblem = null; locked = file }
-                            else pending = PortableCopy.open(file.toPath(), local = store::openLocalCopy).let { Triple(file, it, store.previewMerge(it.payload)) }
+                            else read(file, null) { opened -> act(null) { pending = opened.getOrThrow() } }
                         }
                     }) { Text("Importar cópia") }
                 }
@@ -1189,18 +1203,21 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
     if (creatingPassword) PasswordDialog(creating = true, problem = null, onDismiss = { creatingPassword = false }) { password ->
         creatingPassword = false
         val file = chooseFile(save = true, suggested = "EducLib_${SimpleDateFormat("yyyy-MM-dd").format(Date())}.educlib")
-        if (file != null) act("Cópia protegida salva em ${file.name}.") { Files.newOutputStream(file.toPath()).buffered().use { store.writeProtected(password, it) } }
+        if (file != null) work.run("Salvando a cópia…", { store.saveProtected(password, file.toPath()) }) { saved ->
+            act("Cópia protegida salva em ${file.name}.") { saved.getOrThrow() }
+        }
     }
     locked?.let { file ->
         PasswordDialog(creating = false, problem = lockedProblem, onDismiss = { locked = null }) { password ->
-            runCatching { PortableCopy.open(file.toPath(), password).let { Triple(file, it, store.previewMerge(it.payload)) } }.onSuccess { locked = null; pending = it }.onFailure { lockedProblem = it.message ?: "Não foi possível abrir." }
+            read(file, password) { opened -> opened.onSuccess { locked = null; pending = it }.onFailure { lockedProblem = it.message ?: "Não foi possível abrir." } }
         }
     }
     pending?.let { (file, copy, report) ->
         ImportCopyDialog(file.name, BackupFormat.preview(copy.payload), report, onDismiss = { pending = null }) { replace, preferIncoming ->
-            if (replace) act("Dados substituídos pelos da cópia.") { store.restore(copy) }
-            else act("Cópia juntada aos dados daqui.") { store.mergeBackup(copy, preferIncoming) }
             pending = null
+            work.run("Importando a cópia…", { if (replace) store.restore(copy) else store.mergeBackup(copy, preferIncoming) }) { imported ->
+                act(if (replace) "Dados substituídos pelos da cópia." else "Cópia juntada aos dados daqui.") { imported.getOrThrow() }
+            }
         }
     }
 }

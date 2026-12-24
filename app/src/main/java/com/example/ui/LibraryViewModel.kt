@@ -42,7 +42,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             val done = runCatching { repository.undo(step) }.getOrDefault(false)
             if (done) _reached.update { it - reachedBy(step) }
             onResult(done)
-            if (done) triggerAutoBackup(context)
+            if (done) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -124,7 +124,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             // A foto de quem saiu só existe na pasta do app; nada fora dela é apagado.
             year?.left?.mapNotNull { it.photoUri }?.map { java.io.File(it) }?.filter { it.absolutePath.startsWith(context.filesDir.absolutePath) }?.forEach { it.delete() }
             onResult(year)
-            if (year != null) triggerAutoBackup(context)
+            if (year != null) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -274,7 +274,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 photoUri = photoUri
             )
             repository.insertBorrower(borrower)
-            triggerAutoBackup(context)
+            LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -282,7 +282,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     fun importStudents(context: Context, borrowers: List<BorrowerEntity>, onResult: (Int?) -> Unit) {
         viewModelScope.launch {
             val added = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { repository.insertBorrowers(borrowers) }.getOrNull() }
-            if (added != null && added > 0) triggerAutoBackup(context)
+            if (added != null && added > 0) LoansWidgetProvider.requestUpdate(context)
             onResult(added)
         }
     }
@@ -307,7 +307,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 photoUri = photoUri
             )
             repository.updateBorrower(updated)
-            triggerAutoBackup(context)
+            LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -315,7 +315,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             val updated = borrower.copy(blockedUntil = null)
             repository.updateBorrower(updated)
-            triggerAutoBackup(context)
+            LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -323,7 +323,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             val refusal = undoable("Cadastro de ${borrower.name} excluído.", { r: String? -> r == null }) { repository.deleteBorrower(borrower) }
             onResult(refusal)
-            if (refusal == null) triggerAutoBackup(context)
+            if (refusal == null) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -332,7 +332,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             if (borrower != null) {
                 val updated = borrower.copy(phone = phoneStr)
                 repository.updateBorrower(updated)
-                triggerAutoBackup(context)
+                LoansWidgetProvider.requestUpdate(context)
             }
         }
     }
@@ -382,7 +382,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 availableQuantity = totalQuantity
             )
             repository.insertBook(book)
-            triggerAutoBackup(context)
+            LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -421,7 +421,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 tipoObra = workType
             )
             repository.updateBook(updated)
-            triggerAutoBackup(context)
+            LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -432,7 +432,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 android.widget.Toast.makeText(context, refusal, android.widget.Toast.LENGTH_LONG).show()
             } else {
                 onDeleted()
-                triggerAutoBackup(context)
+                LoansWidgetProvider.requestUpdate(context)
             }
         }
     }
@@ -459,7 +459,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             val refusal = runCatching { repository.lendAll(items, borrowerId) }.getOrElse { "Não foi possível registrar o empréstimo. Nada foi alterado." }
             onResult(refusal)
-            if (refusal == null) triggerAutoBackup(context)
+            if (refusal == null) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -467,7 +467,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             val done = runCatching { undoable(if (loanIds.size == 1) "Livro devolvido." else "${loanIds.size} livros devolvidos.", { r: Boolean -> r }, returning = true) { repository.returnAll(loanIds) } }.getOrDefault(false)
             onResult(done)
-            if (done) triggerAutoBackup(context)
+            if (done) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -476,7 +476,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             val success = repository.renewLoan(loanId)
             onResult(success)
             if (success) {
-                triggerAutoBackup(context)
+                LoansWidgetProvider.requestUpdate(context)
             }
         }
     }
@@ -486,7 +486,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             val success = undoable("Devolução registrada.", { r: Boolean -> r }, returning = true) { repository.returnLoan(loanId, returnedQuantity) }
             onResult(success)
             if (success) {
-                triggerAutoBackup(context)
+                LoansWidgetProvider.requestUpdate(context)
             }
         }
     }
@@ -502,14 +502,14 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             val refusal = runCatching { repository.reserve(bookId, borrower.id) }.getOrElse { "Não foi possível registrar a reserva." }
             onResult(refusal)
-            if (refusal == null) triggerAutoBackup(context)
+            if (refusal == null) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
     fun deleteReservation(context: Context, reservationId: Int) {
         viewModelScope.launch {
             undoable("Reserva cancelada.", { _: Unit -> true }) { repository.deleteReservationById(reservationId) }
-            triggerAutoBackup(context)
+            LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -517,7 +517,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             val success = repository.setReservationStatus(reservation.id, status)
             onResult(success)
-            if (success) triggerAutoBackup(context)
+            if (success) LoansWidgetProvider.requestUpdate(context)
         }
     }
 
@@ -528,7 +528,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (String?) -> Unit) {
         viewModelScope.launch {
             val refusal = runCatching { repository.promoteReservation(reservation.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
-            if (refusal == null) triggerAutoBackup(context)
+            if (refusal == null) LoansWidgetProvider.requestUpdate(context)
             onResult(refusal)
         }
     }
@@ -536,18 +536,11 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     fun deleteLoan(context: Context, loan: LoanEntity) {
         viewModelScope.launch {
             undoable("Registro apagado.", { _: Unit -> true }) { repository.deleteLoan(loan) }
-            triggerAutoBackup(context)
-        }
-    }
-
-    // --- Backup & Restore ---
-    fun triggerAutoBackup(context: Context) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            BackupManager.saveAutoBackup(context, repository.createBackupSnapshot())
             LoansWidgetProvider.requestUpdate(context)
         }
     }
 
+    // --- Backup & Restore ---
     // --- Sincronização com o computador pelo Wi-Fi ---
 
     private val phoneSync = com.example.sync.PhoneSync(repository)
@@ -563,12 +556,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     /**
      * Sincroniza com o computador. [prompt] é chamado fora da thread principal e espera a pessoa conferir o código.
      * [onPhoto] recebe quantas fotos já passaram e quantas são, também fora da thread principal.
-     * Depois de juntar, atualiza a cópia automática e o widget, como numa importação.
+     * Depois de juntar, atualiza o widget, como numa importação.
      */
     fun syncWithComputer(context: Context, host: String, port: Int, prompt: com.example.sync.SyncPrompt, onPhoto: (Int, Int) -> Unit, onResult: (com.example.sync.SyncResult?, String?) -> Unit) {
         viewModelScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(context.filesDir, host, port, prompt, onPhoto) } }
-            if (result.isSuccess) triggerAutoBackup(context)
+            if (result.isSuccess) LoansWidgetProvider.requestUpdate(context)
             onResult(result.getOrNull(), result.exceptionOrNull()?.let { it.localizedMessage ?: "A sincronização falhou." })
         }
     }
@@ -691,7 +684,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                     }
                 }
             }
-            if (result.isSuccess) triggerAutoBackup(context)
+            if (result.isSuccess) LoansWidgetProvider.requestUpdate(context)
             onResult(result.isSuccess, result.exceptionOrNull()?.localizedMessage)
         }
     }
@@ -715,12 +708,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun getShareBackupIntent(context: Context, onResult: (Intent?) -> Unit) {
+    fun getShareBackupIntent(context: Context, onResult: (Intent?, String?) -> Unit) {
         viewModelScope.launch {
             val intent = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                runCatching { BackupManager.getShareIntent(context, repository.createBackupSnapshot()) }.getOrNull()
+                runCatching { BackupManager.getShareIntent(context, repository.createBackupSnapshot()) }
             }
-            onResult(intent)
+            onResult(intent.getOrNull(), intent.exceptionOrNull()?.localizedMessage)
         }
     }
 
@@ -728,12 +721,13 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         return BackupManager.getShareBooksCsvIntent(context, books.value)
     }
 
-    fun exportBackupToJson(onResult: (String?) -> Unit) {
+    /** O .json pronto para gravar ou, no lugar dele, o motivo de não poder ser feito. */
+    fun exportBackupToJson(onResult: (ByteArray?, String?) -> Unit) {
         viewModelScope.launch {
             val json = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                runCatching { BackupManager.toJson(repository.createBackupSnapshot()) }.getOrNull()
+                runCatching { com.example.data.BackupFormat.toFile(repository.createBackupSnapshot()) }
             }
-            onResult(json)
+            onResult(json.getOrNull(), json.exceptionOrNull()?.localizedMessage)
         }
     }
 
@@ -801,7 +795,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                     }
 
                     if (importCount > 0) {
-                        triggerAutoBackup(context)
+                        LoansWidgetProvider.requestUpdate(context)
                         Pair(true, importCount)
                     } else {
                         Pair(false, 0)

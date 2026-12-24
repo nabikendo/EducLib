@@ -23,13 +23,15 @@ concurrency:
   group: release-apk
   cancel-in-progress: false
 jobs:
-  release:
+  # Decide a versão e se ainda há o que publicar.
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      skip: ${{ steps.tag.outputs.skip }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Decide release tag
         id: tag
         env:
@@ -45,7 +47,6 @@ jobs:
             fi
             TAG="v$VERSION"
           fi
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
           SKIP=false
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then
             # Push na main sem mudança de versão, ou versão já publicada: não faz nada.
@@ -55,9 +56,29 @@ jobs:
               SKIP=true
             fi
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+  # O banco cifrado só é testado de verdade num emulador. Sem isto, uma versão que não abre os dados sairia.
+  device-tests:
+    needs: check
+    if: needs.check.outputs.skip != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/device-tests.yml
+
+  release:
+    needs: [check, device-tests]
+    if: needs.check.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Ensure release commit is contained in main
-        if: steps.tag.outputs.skip != 'true'
         run: |
           git fetch origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
@@ -65,16 +86,13 @@ jobs:
             exit 1
           fi
       - name: Set up JDK 17
-        if: steps.tag.outputs.skip != 'true'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
       - name: Setup Gradle
-        if: steps.tag.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v4
       - name: Cache Robolectric Android runtime
-        if: steps.tag.outputs.skip != 'true'
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
@@ -85,7 +103,6 @@ jobs:
       # arquivo é baixado antes, com novas tentativas, e guardado em cache. A versão é a que o
       # Robolectric 4.16.1 usa para @Config(sdk = [35]); atualize ao trocar Robolectric ou o SDK dos testes.
       - name: Fetch Robolectric Android runtime
-        if: steps.tag.outputs.skip != 'true'
         run: |
           P=org/robolectric/android-all-instrumented/15-robolectric-13954326-i7
           F=android-all-instrumented-15-robolectric-13954326-i7
@@ -102,10 +119,8 @@ jobs:
       # Roda todas as classes de teste de app/src/test e shared/src/test. Antes havia uma lista fixa
       # (--tests ...), e classes novas ficavam de fora sem ninguém perceber.
       - name: Run unit tests
-        if: steps.tag.outputs.skip != 'true'
         run: ./gradlew testDebugUnitTest --stacktrace
       - name: Resolve previous stable release APK
-        if: steps.tag.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -121,7 +136,6 @@ jobs:
           echo "PREVIOUS_TAG=$PREVIOUS_TAG" >> "$GITHUB_ENV"
           echo "PREVIOUS_APK=$PREVIOUS_APK" >> "$GITHUB_ENV"
       - name: Validate release version and signing secrets
-        if: steps.tag.outputs.skip != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -150,11 +164,9 @@ jobs:
           echo "STORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
       - name: Build signed release APK
-        if: steps.tag.outputs.skip != 'true'
         run: ./gradlew assembleRelease --stacktrace
       # Com o R8 ligado, os nomes no relato de uma falha saem ofuscados; este arquivo os traduz de volta.
       - name: Keep R8 mapping
-        if: steps.tag.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: r8-mapping-${{ env.APP_VERSION }}
@@ -162,7 +174,6 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Verify APK metadata and signing continuity
-        if: steps.tag.outputs.skip != 'true'
         env:
           SIGNER_CHANGE_APPROVED: ${{ inputs.allow_signer_change }}
           SIGNER_CHANGE_REASON: ${{ inputs.signer_change_reason }}
@@ -242,7 +253,6 @@ jobs:
           fi
           echo "Verified ${PREVIOUS_TAG} -> ${TAG}: package ${current_package}, version ${current_name} (${current_code}), signer SHA-256 ${CURRENT_CERT}."
       - name: Create GitHub release and attach APK
-        if: steps.tag.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

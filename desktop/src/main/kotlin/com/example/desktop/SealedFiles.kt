@@ -21,7 +21,7 @@ class SealedFiles private constructor(private val key: ByteArray) {
     fun open(bytes: ByteArray): String = try {
         LocalCrypto.open(key, bytes).toString(Charsets.UTF_8)
     } catch (_: LocalKeyException) {
-        throw StoreException("Este arquivo foi cifrado em outro computador ou por outro usuário e não abre aqui. Use uma cópia protegida (.educlib).")
+        throw StoreException("Este arquivo não abre aqui: ele está danificado ou foi cifrado em outro computador ou por outro usuário. Se veio de outro lugar, use uma cópia protegida (.educlib).")
     }
 
     /** Lê um arquivo cifrado; um arquivo ainda em texto (de versões antigas) é lido como está. */

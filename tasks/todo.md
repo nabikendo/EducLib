@@ -2,7 +2,7 @@
 
 ## Estado em 2026-12-24
 
-- Android **17.4.0** (`versionCode` 39), com os PRs #92 a #96. O computador publicado ainda é o **1.6.0** (na release `v17.1.0`): a 1.7.0 e a 1.8.0 não chegaram a sair, e a **1.9.0**, que junta as novidades das três, espera a chave de assinatura das atualizações.
+- Android **17.4.1** (`versionCode` 40): correções da análise do repositório. O computador **1.9.0** sai junto, na mesma release; a 1.7.0 e a 1.8.0 não chegaram a sair, e quem está na 1.6.0 recebe as novidades das três.
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.
@@ -13,6 +13,16 @@
 - [x] Gradle Wrapper 9.9.4 na raiz, usado por todos os workflows (o computador usa `../gradlew`).
 - [x] `LibraryApp.kt` dividido em um arquivo por tela, sem mudança de comportamento.
 - [x] Nome do projeto Gradle trocado de "My Application" para "EducLib"; capacidade do Gemini removida do `metadata.json`.
+
+## Correções da análise de dezembro (17.4.1 e computador 1.9.0)
+
+- [x] Prazo: vale o dia inteiro, e há uma conta só de dias de atraso (`daysPastDue`), usada por telas, bloqueio, avisos, CSV, PDFs, lembrete e widget. O `dueDate` gravado não mudou, então não há migração.
+- [x] Android: `library_backup_auto.json`, gravado em texto a cada alteração, deixou de existir; `SharedFiles.cleanUp` apaga o antigo.
+- [x] Limites da cópia num lugar só (`BackupFormat`): 30 MB de dados, 20 mil fotos, 2 GB. A exportação avisa antes de gravar algo que não abriria. O computador lê e grava a cópia em fluxo, sem carregar as fotos na memória.
+- [x] Computador: número de livro excluído não é reaproveitado; conferir e gravar são um passo só (`@Synchronized`), também com a sincronização rodando.
+- [x] Computador: arquivo de dados danificado abre uma tela que volta à versão anterior (`DataRecovery`) e guarda o danificado.
+- [x] O *Release Android APK* espera os testes do emulador antes de publicar.
+- [ ] Proteger a `main` (exigir PR e testes verdes): ajuste do dono do repositório.
 
 ## Novidades ao atualizar
 
@@ -93,9 +103,10 @@
 
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
-- [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.
-- [ ] Assinatura das atualizações do computador: o código está pronto (lista `SHA256SUMS.txt` assinada com Ed25519 e conferida pelo atualizador). A chave foi criada e a pública está em `desktop/src/main/resources/`. Falta confirmar o secret `DESKTOP_UPDATE_SIGNING_KEY` na primeira execução do *Release Desktop*, que para antes de gerar os instaladores se as duas não combinarem. Assinatura Authenticode dos instaladores do Windows exige certificado pago: decisão do dono do repositório.
-- [ ] Atualizar dependências: `biometric` alfa, lifecycle, navigation, activity e Room. Testar cada atualização no CI e num aparelho.
+- [x] R8 ligado no release (`isMinifyEnabled`), com o `mapping.txt` guardado em cada publicação.
+- [x] Assinatura das atualizações do computador: a lista `SHA256SUMS.txt` vai assinada com Ed25519 e o atualizador confere. O par de chaves foi criado, e o *Release Desktop* confirmou que o secret `DESKTOP_UPDATE_SIGNING_KEY` combina com a chave pública do app.
+- [ ] Assinatura Authenticode dos instaladores do Windows: exige certificado pago, decisão do dono do repositório.
+- [ ] Atualizar dependências aos poucos, testando cada atualização no CI e num aparelho.
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.
 - [ ] Apagar as branches remotas já integradas e a tag duplicada `V16.6.0` (decisão do dono do repositório).
 - [ ] Mover os textos fixos para `strings.xml` se o app for traduzido.

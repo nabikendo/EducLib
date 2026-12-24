@@ -27,6 +27,39 @@ class BackupCryptoTest {
         }
     }
 
+    @Test fun opensACopyMadeByAnotherProgram() {
+        // Gerado à parte, em Python, a partir da descrição do formato: se isto falhar, cópias antigas deixam de abrir.
+        val sealed = java.util.Base64.getDecoder().decode("RURMQgEAAAPoAAECAwQFBgcICQoLDA0OD2RlZmdoaWqIo3VoCqihGa814uHc72Jjfnmm26G+BXAbmCh+")
+        assertEquals("Dom Casmurro", String(open(sealed)))
+    }
+
+    @Test fun writingInPieces_isTheSameAsWritingAtOnce() {
+        val data = sample(2 * mb + 17)
+        val out = ByteArrayOutputStream()
+        BackupCrypto.encrypt(password, out, iterations = 1000) { sink ->
+            var at = 0
+            for (step in generateSequence(1) { it * 3 }) {
+                if (at >= data.size) break
+                val n = minOf(step, data.size - at)
+                sink.write(data, at, n); at += n
+            }
+        }
+        assertArrayEquals(data, open(out.toByteArray()))
+        // Lendo de um em um no começo e em pedaços depois.
+        val input = BackupCrypto.open(password, ByteArrayInputStream(out.toByteArray()))
+        val first = ByteArray(300) { input.read().toByte() }
+        assertArrayEquals(data, first + input.readBytes())
+        assertEquals(-1, input.read())
+    }
+
+    @Test fun interruptedWriting_leavesNothingThatOpens() {
+        val out = ByteArrayOutputStream()
+        assertThrows(IllegalStateException::class.java) {
+            BackupCrypto.encrypt(password, out, iterations = 1000) { it.write(sample(mb + 5)); error("faltou espaço") }
+        }
+        assertThrows(BackupPasswordException::class.java) { open(out.toByteArray()) }
+    }
+
     @Test fun wrongPassword_fails() {
         assertThrows(BackupPasswordException::class.java) { open(seal(sample(100)), "outra-senha") }
     }

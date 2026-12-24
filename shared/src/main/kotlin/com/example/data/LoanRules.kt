@@ -1,5 +1,7 @@
 package com.example.data
 
+import java.util.TimeZone
+
 /*
  * Regras de circulação do EducLib, sem dependência de Android ou banco de dados.
  * Usadas pelo app Android (LibraryRepository) e pelo app de desktop, para que os dois
@@ -46,8 +48,23 @@ const val MAX_OVERDUE_BLOCK_DAYS = 60
 fun sanitizeOverdueBlockDays(value: Int?): Int =
     value?.takeIf { it == OVERDUE_BLOCK_OFF || it in 0..MAX_OVERDUE_BLOCK_DAYS } ?: DEFAULT_OVERDUE_BLOCK_DAYS
 
-/** Dias de atraso contados como no calendário: venceu ontem à tarde e hoje de manhã já é 1 dia. */
-fun LoanEntity.daysLate(now: Long): Long = if (now <= dueDate) 0 else (now - dueDate + DAY_MS - 1) / DAY_MS
+/** O dia do calendário em que [millis] cai, contado neste fuso. */
+private fun calendarDay(millis: Long, zone: TimeZone): Long = Math.floorDiv(millis + zone.getOffset(millis), DAY_MS)
+
+/**
+ * Dias de atraso de um prazo, contados no calendário. O prazo guarda a hora do empréstimo, mas quem lê
+ * "Devolver até 08/10" tem o dia 08 inteiro: o atraso começa no dia 09, e aí já é 1 dia a qualquer hora.
+ * É a única conta de atraso do EducLib: telas, bloqueio, avisos e relatórios usam esta.
+ */
+fun daysPastDue(dueDate: Long, at: Long, zone: TimeZone = TimeZone.getDefault()): Long =
+    (calendarDay(at, zone) - calendarDay(dueDate, zone)).coerceAtLeast(0)
+
+/** Dias de atraso de um empréstimo em aberto; 0 se está no prazo ou já voltou. */
+fun LoanEntity.daysLate(now: Long, zone: TimeZone = TimeZone.getDefault()): Long =
+    if (returnDate != null) 0 else daysPastDue(dueDate, now, zone)
+
+/** Em aberto e com o dia do prazo já passado. */
+fun LoanEntity.isOverdue(now: Long, zone: TimeZone = TimeZone.getDefault()): Boolean = daysLate(now, zone) > 0
 
 /** Texto do ajuste, igual no celular e no computador. */
 fun overdueBlockLabel(days: Int): String = when {
@@ -67,7 +84,7 @@ fun overdueBlockingLoan(borrower: BorrowerEntity, loans: List<LoanEntity>, now: 
 /** Empréstimos em aberto do leitor com atraso acima do limite, o mais atrasado primeiro. */
 private fun overdueBlockingLoans(borrower: BorrowerEntity, loans: List<LoanEntity>, now: Long, limitDays: Int): List<LoanEntity> =
     if (limitDays < 0) emptyList()
-    else loans.filter { it.returnDate == null && it.isOf(borrower) && now > it.dueDate + limitDays * DAY_MS }.sortedBy { it.dueDate }
+    else loans.filter { it.isOf(borrower) && it.daysLate(now) > limitDays }.sortedBy { it.dueDate }
 
 /** Motivo do bloqueio por atraso em aberto, para mostrar na tela, ou null se não há bloqueio. */
 fun overdueBlockReason(borrower: BorrowerEntity, loans: List<LoanEntity>, now: Long, limitDays: Int): String? {
@@ -142,9 +159,8 @@ fun BookEntity.afterReturn(returnedQuantity: Int): BookEntity =
 
 /** Novo bloqueio após devolução atrasada (um dia de bloqueio por dia de atraso), ou nulo se não houve atraso. */
 fun penaltyBlockedUntil(loan: LoanEntity, returnDate: Long, currentBlockedUntil: Long?, now: Long): Long? {
-    if (returnDate <= loan.dueDate) return null
-    val overdueDays = (returnDate - loan.dueDate) / DAY_MS
-    if (overdueDays <= 0) return null
+    val overdueDays = daysPastDue(loan.dueDate, returnDate)
+    if (overdueDays == 0L) return null
     return maxOf(currentBlockedUntil ?: now, now) + overdueDays * DAY_MS
 }
 

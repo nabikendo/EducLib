@@ -42,7 +42,7 @@ object LocalCrypto {
         val header = sealed.copyOf(HEADER)
         val prefix = header.copyOfRange(5, HEADER)
         val out = ByteArrayOutputStream(sealed.size)
-        if (!ChunkCipher.open(spec(key), prefix, header, ByteArrayInputStream(sealed, HEADER, sealed.size - HEADER), out)) throw LocalKeyException()
+        ChunkCipher.Opening(spec(key), prefix, header, ByteArrayInputStream(sealed, HEADER, sealed.size - HEADER)) { LocalKeyException() }.copyTo(out)
         return out.toByteArray()
     }
 

@@ -5,6 +5,7 @@ import com.example.data.BorrowerEntity
 import com.example.data.Isbn
 import com.example.data.LoanEntity
 import com.example.data.ReservationEntity
+import com.example.data.isOverdue
 import com.example.data.queueLendRefusal
 import com.example.network.IsbnLookup
 import com.example.data.isOf
@@ -138,7 +139,7 @@ internal fun matchRange(query: String, title: String): IntRange? {
 }
 
 fun readerOptions(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, now: Long, overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS): List<TokenOption> {
-    val late = loans.filter { it.returnDate == null && now > it.dueDate }
+    val late = loans.filter { it.isOverdue(now) }
     return borrowers.sortedBy { it.name.normalizeForSearch() }.map { b ->
         TokenOption(
             b.id, b.name, "${b.type} · ${b.classRoom.ifBlank { b.identifier }.ifBlank { "sem turma" }}",

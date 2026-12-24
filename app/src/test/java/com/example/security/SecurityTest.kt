@@ -35,7 +35,7 @@ class SecurityTest {
     @Test fun sharing_neverReachesPrivateData() {
         assertNotNull(share(SharedFiles.file(context, "a.csv").apply { writeText("x") }))
         assertNotNull(share(SharedFiles.update(context).apply { writeText("x") }))
-        for (private in listOf(File(context.filesDir, "library_backup_auto.json"), context.getDatabasePath("school_library_db"), File(context.filesDir, "book_photos/a.jpg"), File(context.cacheDir, "restore_1.zip"))) {
+        for (private in listOf(File(context.filesDir, "restored_media/reader_1.jpg"), context.getDatabasePath("school_library_db"), File(context.filesDir, "book_photos/a.jpg"), File(context.cacheDir, "restore_1.zip"))) {
             assertThrows(private.name, IllegalArgumentException::class.java) { share(private) }
         }
     }
@@ -45,8 +45,13 @@ class SecurityTest {
         val fresh = SharedFiles.file(context, "novo.pdf").apply { writeText("x") }
         val legacy = File(context.cacheDir, "EducLib_backup_v2.json").apply { writeText("x") }
         val other = File(context.cacheDir, "outro.txt").apply { writeText("x") }
+        val plain = listOf("library_backup_auto.json", "library_backup_auto.tmp").map { File(context.filesDir, it).apply { writeText("{}") } }
+        val database = context.getDatabasePath("school_library_db").apply { parentFile?.mkdirs(); writeText("x") }
         SharedFiles.cleanUp(context)
         assertFalse(old.exists()); assertTrue(fresh.exists()); assertFalse(legacy.exists()); assertTrue(other.exists())
+        // O antigo backup em texto sai; o banco cifrado fica.
+        plain.forEach { assertFalse(it.name, it.exists()) }
+        assertTrue(database.exists())
     }
 
     @Test fun photo_losesItsLocation_andIsLimitedInSize() {

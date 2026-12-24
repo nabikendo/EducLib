@@ -11,8 +11,8 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * A única pasta que outros apps podem ler, e só o arquivo que a pessoa compartilhou. O banco, as fotos
- * de leitores e o backup automático ficam fora do alcance do FileProvider.
+ * A única pasta que outros apps podem ler, e só o arquivo que a pessoa compartilhou. O banco e as fotos
+ * de leitores ficam fora do alcance do FileProvider.
  */
 object SharedFiles {
     private const val KEEP_MS = 60 * 60 * 1000L
@@ -33,6 +33,8 @@ object SharedFiles {
             it.name == "EducLib_backup_v2.json" || it.name == "acervo_livros.csv" || it.name.startsWith("comprovante_emprestimo_") ||
                 it.name.startsWith("educLib-update") || (it.name.startsWith("restore_") && now - it.lastModified() > KEEP_MS)
         }.forEach { it.deleteRecursively() }
+        // Até a 17.4.0, cada alteração deixava aqui os dados dos leitores em texto, ao lado do banco cifrado.
+        listOf("library_backup_auto.json", "library_backup_auto.tmp").forEach { File(context.filesDir, it).delete() }
     }
 }
 

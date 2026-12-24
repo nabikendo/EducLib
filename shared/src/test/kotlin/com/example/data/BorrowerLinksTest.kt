@@ -17,8 +17,8 @@ class BorrowerLinksTest {
 
     @Test fun oneAnasDelayNeverStopsTheOther() {
         val late = listOf(loan("Ana Souza", "Aluno - 8º A", id = 1, due = 10))
-        assertNotNull(loanRefusal(book, 1, ana8, late, now = 99))
-        assertNull(loanRefusal(book, 1, ana6, late, now = 99))
+        assertNotNull(loanRefusal(book, 1, ana8, late, now = 2 * DAY_MS))
+        assertNull(loanRefusal(book, 1, ana6, late, now = 2 * DAY_MS))
     }
 
     @Test fun oldRecords_areLinkedOnlyWhenThereIsNoDoubt() {

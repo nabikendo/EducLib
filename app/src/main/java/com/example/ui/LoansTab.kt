@@ -44,6 +44,15 @@ import com.example.data.BookEntity
 import com.example.data.LoanEntity
 import com.example.data.BorrowerEntity
 import com.example.data.ReservationEntity
+import com.example.notice.NoticeRecipient
+import com.example.notice.OverdueGroup
+import com.example.notice.overdueGroupFor
+import com.example.notice.overdueGroups
+import com.example.notice.overdueNoticeText
+import com.example.notice.phoneProblem
+import com.example.notice.savesPhoneToCadastro
+import com.example.notice.whatsAppLink
+import com.example.notice.whatsAppNumber
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -69,7 +78,9 @@ fun LoansTab(viewModel: LibraryViewModel) {
     var lending by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
-    var showWhatsAppDialogForLoan by remember { mutableStateOf<LoanEntity?>(null) }
+    var noticeGroup by remember { mutableStateOf<OverdueGroup?>(null) }
+    var noticeList by remember { mutableStateOf(false) }
+    val overdueReaders = remember(loans, allBorrowers) { overdueGroups(loans, allBorrowers, System.currentTimeMillis()) }
 
     val filteredLoans = remember(loans, loanFilter, loanSearchQuery) {
         val baseList = when (loanFilter) {
@@ -164,9 +175,12 @@ fun LoansTab(viewModel: LibraryViewModel) {
                 items(reservations, key = { it.id }) { reservation ->
                     val book = books.find { it.id == reservation.bookId }
                     val borrowerPhone = reservation.borrowerIn(allBorrowers)?.phone
+                    val position = com.example.data.queuePosition(reservation, reservations)
                     ReservationCard(
                         reservation = reservation,
-                        bookAvailable = (book?.availableQuantity ?: 0) > 0,
+                        // Há exemplar para esta reserva só se sobra um depois de atender quem está na frente.
+                        bookAvailable = position != null && (book?.availableQuantity ?: 0) >= position,
+                        position = position,
                         borrowerPhone = borrowerPhone,
                         onPromote = {
                             viewModel.promoteReservationToLoan(context, reservation) { refusal ->
@@ -207,6 +221,11 @@ fun LoansTab(viewModel: LibraryViewModel) {
                     )
                 }
             } else {
+                if (loanFilter == "Atrasados" && overdueReaders.isNotEmpty()) {
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        OverdueNoticeBanner(readers = overdueReaders.size, onOpen = { noticeList = true })
+                    }
+                }
                 items(filteredLoans, key = { it.id }) { loan ->
                     val matchingBorrower = loan.borrowerIn(allBorrowers)
                     val borrowerPhone = matchingBorrower?.phone
@@ -241,7 +260,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                             viewModel.deleteLoan(context, loan)
                         },
                         onAlertWhatsApp = {
-                            showWhatsAppDialogForLoan = loan
+                            noticeGroup = overdueGroupFor(loan, loans, allBorrowers, System.currentTimeMillis())
                         }
                     )
                 }
@@ -264,29 +283,18 @@ fun LoansTab(viewModel: LibraryViewModel) {
         )
     }
 
-    showWhatsAppDialogForLoan?.let { loan ->
-        val owner = loan.borrowerIn(allBorrowers)
-        val borrowerPhone = owner?.phone
+    noticeGroup?.let { group ->
         OverdueWhatsAppDialog(
-            loan = loan,
-            initialPhone = borrowerPhone,
-            onDismiss = { showWhatsAppDialogForLoan = null },
-            onSubmit = { finalPhone, finalMessage ->
-                showWhatsAppDialogForLoan = null
-                viewModel.updateBorrowerPhone(context, owner, finalPhone)
-                
-                try {
-                    val parsedNumber = finalPhone.replace(Regex("[^0-9]"), "")
-                    val ddiNumber = if (parsedNumber.length >= 12) parsedNumber else "55$parsedNumber"
-                    val url = "https://api.whatsapp.com/send?phone=$ddiNumber&text=${java.net.URLEncoder.encode(finalMessage, "UTF-8")}"
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        data = android.net.Uri.parse(url)
-                    }
-                    context.startActivity(intent)
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Erro ao abrir o WhatsApp", Toast.LENGTH_SHORT).show()
-                }
-            }
+            group = group,
+            onDismiss = { noticeGroup = null },
+            onSavePhone = { phone -> viewModel.updateBorrowerPhone(context, group.borrower, phone) }
+        )
+    }
+    if (noticeList && noticeGroup == null) {
+        OverdueNoticesDialog(
+            groups = overdueReaders,
+            onDismiss = { noticeList = false },
+            onPick = { noticeGroup = it }
         )
     }
     }
@@ -427,13 +435,6 @@ fun LoanCard(
                                 shareContext.startActivity(Intent.createChooser(sendIntent, "Compartilhar Comprovante"))
                             }
                         )
-                        if (isOverdue && onAlertWhatsApp != null) {
-                            DropdownMenuItem(
-                                text = { Text("Avisar no WhatsApp") },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null) },
-                                onClick = { menuOpen = false; onAlertWhatsApp() }
-                            )
-                        }
                         DropdownMenuItem(
                             text = { Text("Excluir registro", color = StatusOverdueRedText) },
                             leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = StatusOverdueRedText) },
@@ -513,72 +514,198 @@ fun LoanCard(
                         Text("Devolver", maxLines = 1)
                     }
                 }
+                if (isOverdue && onAlertWhatsApp != null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onAlertWhatsApp,
+                        shape = EducShapes.control,
+                        border = BorderStroke(1.dp, StatusOverdueRedText.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp).heightIn(min = 44.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, tint = StatusOverdueRedText, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Avisar sobre o atraso", color = StatusOverdueRedText, maxLines = 1)
+                    }
+                }
             }
         }
     }
 }
 
+/** Faixa da lista de atrasados que abre os avisos, um leitor por vez. */
+@Composable
+private fun OverdueNoticeBanner(readers: Int, onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = StatusOverdueRedBg),
+        shape = EducShapes.card
+    ) {
+        Row(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (readers == 1) "1 leitor com atraso" else "$readers leitores com atraso",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = StatusOverdueRedText
+                )
+                Text(
+                    text = "O aviso fica pronto, e você envia pelo WhatsApp.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StatusOverdueRedText
+                )
+            }
+            Button(
+                onClick = onOpen,
+                colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText),
+                shape = EducShapes.control,
+                modifier = Modifier.heightIn(min = 44.dp).testTag("overdue_notices_open")
+            ) { Text("Avisar", maxLines = 1) }
+        }
+    }
+}
+
+/** Lista de leitores com atraso, do maior atraso para o menor. Cada um abre o seu aviso. */
+@Composable
+fun OverdueNoticesDialog(groups: List<OverdueGroup>, onDismiss: () -> Unit, onPick: (OverdueGroup) -> Unit) {
+    val now = remember { System.currentTimeMillis() }
+    EducDialog(
+        onDismiss = onDismiss,
+        title = "Avisar atrasados",
+        subtitle = "Escolha um leitor. A mensagem já vem escrita, e nada é enviado sem você tocar em enviar.",
+        actions = { TextButton(onClick = onDismiss) { Text("Fechar", color = ThemeSecondaryText) } }
+    ) {
+        if (groups.isEmpty()) {
+            Text("Ninguém está com atraso agora.", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
+        }
+        groups.forEach { group ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(group.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ThemeOnBackground)
+                    val late = group.daysLate(now)
+                    Text(
+                        text = listOfNotNull(
+                            loanClassLabel(group.loanClass),
+                            if (group.books == 1) "1 livro" else "${group.books} livros",
+                            if (late == 1) "1 dia de atraso" else "$late dias de atraso",
+                            if (group.phone.isBlank()) "sem telefone" else null
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ThemeSecondaryText
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onPick(group) },
+                    shape = EducShapes.control,
+                    border = BorderStroke(1.dp, ThemeBorder),
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text("Avisar", color = ThemePurplePrimary, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/**
+ * Aviso de atraso pronto: junta todos os livros atrasados do leitor numa mensagem, para ele ou para o
+ * responsável. O app só abre o WhatsApp (ou outro app) com o texto; quem envia é a pessoa.
+ */
 @Composable
 fun OverdueWhatsAppDialog(
-    loan: LoanEntity,
-    initialPhone: String?,
+    group: OverdueGroup,
     onDismiss: () -> Unit,
-    onSubmit: (String, String) -> Unit
+    onSavePhone: (String) -> Unit
 ) {
-    var phone by remember { mutableStateOf(initialPhone ?: "") }
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
-    val defaultMsg = "Olá ${loan.borrowerName}, o livro '${loan.bookTitle}' emprestado em ${dateFormat.format(Date(loan.loanDate))} está com o prazo de devolução vencido (vencimento em ${dateFormat.format(Date(loan.dueDate))}). Por favor, regularize sua situação na biblioteca assim que possível. Obrigado! 📚"
-    var message by remember { mutableStateOf(defaultMsg) }
     val context = LocalContext.current
+    val now = remember { System.currentTimeMillis() }
+    var recipient by rememberSaveable { mutableStateOf(NoticeRecipient.READER) }
+    var phone by remember { mutableStateOf(group.phone) }
+    var message by remember(recipient) { mutableStateOf(overdueNoticeText(group, recipient, now)) }
+    val problem = phoneProblem(phone)
 
+    val savePhoneIfChanged: () -> Unit = {
+        val typed = phone.trim()
+        if (savesPhoneToCadastro(group, recipient) && typed.isNotEmpty() && problem == null && typed != group.phone.trim()) onSavePhone(typed)
+    }
     val copyMessage: () -> Unit = {
         try {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Alerta de Livro", message))
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aviso de atraso", message))
             Toast.makeText(context, "Mensagem copiada.", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(context, "Erro ao copiar mensagem", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Não foi possível copiar a mensagem.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val shareMessage: () -> Unit = {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+            }
+            context.startActivity(Intent.createChooser(send, "Enviar aviso de atraso"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "Nenhum app para enviar a mensagem.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val openWhatsApp: () -> Unit = {
+        savePhoneIfChanged()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(whatsAppLink(whatsAppNumber(phone), message))))
+            onDismiss()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Não foi possível abrir o WhatsApp. Use Outro app.", Toast.LENGTH_LONG).show()
         }
     }
 
     EducDialog(
         onDismiss = onDismiss,
         title = "Avisar sobre o atraso",
-        subtitle = "${loan.borrowerName} · ${loan.bookTitle}",
+        subtitle = "${group.name} · " + if (group.books == 1) "1 livro atrasado" else "${group.books} livros atrasados",
         actions = {
             TextButton(onClick = onDismiss) { Text("Cancelar", color = ThemeSecondaryText) }
-            TextButton(onClick = copyMessage) { Text("Copiar", color = ThemePurplePrimary) }
             Button(
-                onClick = {
-                    if (phone.isBlank()) {
-                        Toast.makeText(context, "Informe o telefone do leitor.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        onSubmit(phone, message)
-                    }
-                },
+                onClick = openWhatsApp,
+                enabled = problem == null && message.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
                 shape = EducShapes.control,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Enviar pelo WhatsApp") }
+                modifier = Modifier.heightIn(min = 48.dp).testTag("overdue_notice_whatsapp")
+            ) { Text("Abrir no WhatsApp", maxLines = 1) }
         }
     ) {
+        if (group.isStudent) {
+            EducFilterRow(
+                options = NoticeRecipient.entries.map { it.name },
+                selected = recipient.name,
+                onSelect = { recipient = NoticeRecipient.valueOf(it) },
+                tagPrefix = "notice_to_",
+                labelFor = { if (it == NoticeRecipient.GUARDIAN.name) "Para o responsável" else "Para o aluno" }
+            )
+        }
         EducField(
-            label = "Telefone",
+            label = if (recipient == NoticeRecipient.GUARDIAN && group.isStudent) "Telefone do responsável" else "Telefone",
             value = phone,
             onValueChange = { phone = it },
             placeholder = "Ex.: (63) 98888-7777",
-            keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone,
+            keyboardType = KeyboardType.Phone,
             container = LibraryPaper,
-            supportingText = "Se mudar o número aqui, o cadastro do leitor é atualizado."
+            isError = problem != null,
+            supportingText = problem ?: when {
+                phone.isBlank() -> "Sem número, o WhatsApp abre para você escolher o contato."
+                savesPhoneToCadastro(group, recipient) -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
+                group.isStudent && recipient == NoticeRecipient.GUARDIAN -> "Este número não muda o cadastro do aluno."
+                else -> null
+            }
         )
         EducField(
             label = "Mensagem",
             value = message,
             onValueChange = { message = it },
             singleLine = false,
-            minLines = 4,
+            minLines = 5,
             container = LibraryPaper
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = copyMessage) { Text("Copiar", color = ThemePurplePrimary) }
+            TextButton(onClick = shareMessage) { Text("Outro app", color = ThemePurplePrimary) }
+        }
     }
 }
 

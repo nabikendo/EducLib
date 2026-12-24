@@ -49,7 +49,14 @@ dependencies {
     // Busca de livros e capas, com o mesmo código do Android (lá, org.json já vem no sistema).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")
+    // DPAPI do Windows, que protege a chave dos dados deste computador (veja LocalKeyStore).
+    implementation("net.java.dev.jna:jna-platform:5.19.1")
     testImplementation(kotlin("test-junit"))
+}
+
+// Os testes guardam a chave dos dados numa pasta própria, sem criar nada em ~/.config ou %APPDATA%.
+tasks.test {
+    systemProperty("educlib.teste.pastaDaChave", layout.buildDirectory.dir("chave-de-teste").get().asFile.absolutePath)
 }
 
 compose.desktop {
@@ -63,7 +70,10 @@ compose.desktop {
             vendor = "EducLib"
             copyright = "EducLib contributors — GPL-3.0-or-later"
             licenseFile.set(project.file("../LICENSE"))
-            modules("java.naming", "java.sql")
+            // java.logging e jdk.unsupported: usados pelo JNA (DPAPI) no runtime enxuto do instalador.
+            // jdk.crypto.ec: as chaves P-256 e o ECDH da sincronização com o celular. No JDK 17 eles ficam nesse
+            // módulo, e o jlink não o inclui sozinho porque o provedor é achado pelo nome do algoritmo.
+            modules("java.naming", "java.sql", "java.logging", "jdk.unsupported", "jdk.crypto.ec")
             linux {
                 packageName = "educlib"
                 debPackageVersion = project.version.toString()

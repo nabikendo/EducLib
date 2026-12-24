@@ -79,6 +79,9 @@ import com.example.data.LoanEntity
 import com.example.data.ShelfEntity
 import com.example.data.isBlocked
 import com.example.data.isOf
+import com.example.notice.OverdueGroup
+import com.example.notice.overdueGroupFor
+import com.example.notice.overdueGroups
 import com.example.desk.LendForm
 import com.example.desk.LendState
 import com.example.desk.ReturnForm
@@ -210,7 +213,7 @@ internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalK
             ),
             DeckCard(
                 "copia", Icons.Outlined.Inventory2, LibraryForest, "Guardar uma cópia por dia",
-                "A primeira abertura do dia salva a biblioteca na pasta de cópias, com as ${DailyCopies.KEEP} mais recentes. O arquivo não tem senha.",
+                "A primeira abertura do dia salva a biblioteca na pasta de cópias, com as ${DailyCopies.KEEP} mais recentes. A cópia fica cifrada e só abre no EducLib deste computador.",
                 "Ligar cópia diária", "Cópia diária ligada", "Não foi possível gravar na pasta de cópias. Confira o espaço e a permissão da pasta."
             ),
             DeckCard(
@@ -227,7 +230,7 @@ internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalK
                 when (card.id) {
                     "atrasos" -> prefs.overdueNotice = true
                     "copia" -> {
-                        withContext(Dispatchers.IO) { DailyCopies.run(dataDir, store.exportJson()) }
+                        withContext(Dispatchers.IO) { DailyCopies.run(dataDir, store.sealedCopy()) }
                         prefs.dailyCopy = true
                     }
                     else -> prefs.updateCheck = true
@@ -275,7 +278,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
 
     LaunchedEffect(Unit) {
         if (prefs.dailyCopy) {
-            val failed = withContext(Dispatchers.IO) { runCatching { DailyCopies.run(dataDir, store.exportJson()) }.isFailure }
+            val failed = withContext(Dispatchers.IO) { runCatching { DailyCopies.run(dataDir, store.sealedCopy()) }.isFailure }
             if (failed) snackbar.showSnackbar("A cópia de hoje não foi salva. Confira o espaço em disco.", withDismissAction = true)
         }
         if (prefs.overdueNotice) {
@@ -409,7 +412,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, placeholder: 
 )
 
 @Composable
-private fun RowCard(content: @Composable () -> Unit) = Card(
+internal fun RowCard(content: @Composable () -> Unit) = Card(
     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     colors = CardDefaults.cardColors(containerColor = LibrarySurface),
     border = BorderStroke(1.dp, LibraryOutline.copy(alpha = 0.35f))
@@ -422,6 +425,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
+    var reserving by remember { mutableStateOf<BookEntity?>(null) }
     var labeling by remember { mutableStateOf<BookEntity?>(null) }
     var printingAll by remember { mutableStateOf(false) }
     val positionsById = remember(data.positions) { data.positions.associateBy { it.id } }
@@ -459,13 +463,16 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
                                 fontSize = 12.sp, color = LibraryForestDeep
                             )
                         }
+                        val inQueue = data.reservations.count { it.bookId == book.id && it.status != com.example.data.ReservationEntity.STATUS_REJECTED }
                         Text(
-                            "${book.availableQuantity}/${book.totalQuantity} disponíveis",
+                            "${book.availableQuantity}/${book.totalQuantity} disponíveis" + if (inQueue > 0) " · $inQueue na fila" else "",
                             fontSize = 12.sp,
                             color = if (book.availableQuantity == 0) StatusOverdueRedText else LibraryMuted,
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
-                        TextButton(onClick = { lending = book }, enabled = book.availableQuantity > 0) { Text("Emprestar") }
+                        // Esgotado: o leitor entra na fila. A fila é atendida em Empréstimos > Reservas.
+                        if (book.availableQuantity > 0) TextButton(onClick = { lending = book }) { Text("Emprestar") }
+                        else TextButton(onClick = { reserving = book }, enabled = book.totalQuantity > 0) { Text("Reservar") }
                         IconButton(onClick = { labeling = book }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Etiqueta") }
                         IconButton(onClick = { onShowOnMap(book.id) }) { Icon(Icons.Outlined.ViewInAr, contentDescription = "Ver no mapa 3D") }
                         IconButton(onClick = { editing = book }) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
@@ -480,6 +487,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     labeling?.let { LabelDialog(it) { labeling = null } }
     if (printingAll) PrintAllDialog(com.example.print.SheetKind.LABELS, emptyList(), filtered) { printingAll = false }
     lending?.let { book -> LendDialog(book, data, store, act) { lending = null } }
+    reserving?.let { book -> ReserveDialog(book, data, store, act) { reserving = null } }
 }
 
 @Composable
@@ -579,12 +587,12 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
         title = { Text("Emprestar") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit)
+                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations)
                 problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
         confirmButton = {
-            Button(enabled = state.canLend(data.borrowers, data.books, data.loans, store.studentLimit), onClick = {
+            Button(enabled = state.canLend(data.borrowers, data.books, data.loans, store.studentLimit, data.reservations), onClick = {
                 val items = state.itemsFor(borrower!!)
                 try {
                     store.lendAll(items, borrower.id)
@@ -702,7 +710,7 @@ private fun ReaderEditor(borrower: BorrowerEntity, store: LibraryStore, act: Act
 
 // ==================================================================== Empréstimos
 
-private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico") }
+private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico"), RESERVATIONS("Reservas") }
 
 @Composable
 private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, startOverdue: Boolean = false) {
@@ -711,12 +719,15 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     var returning by remember { mutableStateOf<LoanEntity?>(null) }
     var lending by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
+    var noticeGroup by remember { mutableStateOf<OverdueGroup?>(null) }
+    var noticeList by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
     val loans = data.loans.filter {
         when (filter) {
             LoanFilter.ACTIVE -> it.returnDate == null
             LoanFilter.OVERDUE -> it.returnDate == null && now > it.dueDate
             LoanFilter.HISTORY -> it.returnDate != null
+            LoanFilter.RESERVATIONS -> false
         }
     }.filter { query.isBlank() || isFuzzyMatch(query, it.bookTitle) || isFuzzyMatch(query, it.borrowerName) }
         .sortedBy { if (filter == LoanFilter.HISTORY) -(it.returnDate ?: 0) else it.dueDate }
@@ -725,17 +736,22 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     Column {
         ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} em aberto · $overdueCount ${if (overdueCount == 1) "atrasado" else "atrasados"} · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (overdueCount > 0) TextButton(onClick = { noticeList = true }) { Text("Avisar atrasados", color = StatusOverdueRedText) }
                 OutlinedButton(onClick = { receiving = true }, enabled = data.loans.any { it.returnDate == null }) { Text("Devolver") }
                 Button(onClick = { lending = true }) { Text("Emprestar") }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LoanFilter.entries.forEach { f -> FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }) }
+            LoanFilter.entries.forEach { f ->
+                val waiting = data.reservations.count { it.status != com.example.data.ReservationEntity.STATUS_REJECTED }
+                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(if (f == LoanFilter.RESERVATIONS && waiting > 0) "${f.label} ($waiting)" else f.label) })
+            }
             Spacer(Modifier.width(12.dp))
             SearchField(query, { query = it }, "Buscar por livro ou leitor")
         }
         Spacer(Modifier.height(12.dp))
-        LazyColumn {
+        if (filter == LoanFilter.RESERVATIONS) ReservationList(data, store, query, act, undoable)
+        else LazyColumn {
             items(loans, key = { it.id }) { loan ->
                 val late = loan.returnDate == null && now > loan.dueDate
                 RowCard {
@@ -752,6 +768,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
                             )
                         }
                         if (loan.returnDate == null) {
+                            if (late) TextButton(onClick = { noticeGroup = overdueGroupFor(loan, data.loans, data.borrowers, System.currentTimeMillis()) }) { Text("Avisar", color = StatusOverdueRedText) }
                             TextButton(onClick = { act("Prazo renovado por 7 dias.") { store.renewLoan(loan.id) } }) { Text("Renovar") }
                             Button(onClick = { if (loan.quantity > 1) returning = loan else undoable("“${loan.bookTitle}” devolvido.") { store.returnLoan(loan.id) } }) { Text("Devolver") }
                         }
@@ -763,6 +780,20 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
 
     if (lending) LendDialog(null, data, store, act) { lending = false }
     if (receiving) ReturnDialog(data, store, undoable) { receiving = false }
+    noticeGroup?.let { group ->
+        OverdueNoticeDialog(
+            group = group,
+            onSavePhone = { phone ->
+                val current = group.borrower?.let { b -> data.borrowers.firstOrNull { it.id == b.id } }
+                if (current != null) act("Telefone de ${current.name} atualizado.") { store.saveBorrower(current.copy(phone = phone)) }
+            },
+            onMessage = { act(it) {} },
+            onClose = { noticeGroup = null }
+        )
+    }
+    if (noticeList && noticeGroup == null) {
+        OverdueNoticesDialog(overdueGroups(data.loans, data.borrowers, now), onPick = { noticeGroup = it }, onClose = { noticeList = false })
+    }
     returning?.let { loan ->
         var qty by remember(loan.id) { mutableStateOf(loan.quantity.toString()) }
         AlertDialog(
@@ -905,13 +936,14 @@ private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, s
 private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: DesktopPreferences) {
     var pending by remember { mutableStateOf<Triple<File, OpenedCopy, com.example.data.MergeReport>?>(null) }
     var creatingPassword by remember { mutableStateOf(false) }
+    var syncing by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf<File?>(null) }
     var lockedProblem by remember { mutableStateOf<String?>(null) }
     var student by remember { mutableStateOf(store.studentLoanDays.toString()) }
     var teacher by remember { mutableStateOf(store.teacherLoanDays.toString()) }
     var limit by remember { mutableStateOf(store.studentLimit.toString()) }
     Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader("Ajustes", "Os dados ficam só neste computador, em $dataDir")
+        ScreenHeader("Ajustes", "Os dados ficam só neste computador, cifrados, em $dataDir")
         RowCard {
             Column {
                 Text("Ao abrir o EducLib", fontWeight = FontWeight.Bold)
@@ -952,10 +984,20 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                         val file = chooseFile(save = false) ?: return@OutlinedButton
                         act(null) {
                             if (PortableCopy.needsPassword(file.toPath())) { lockedProblem = null; locked = file }
-                            else pending = PortableCopy.open(file.toPath()).let { Triple(file, it, store.previewMerge(it.payload)) }
+                            else pending = PortableCopy.open(file.toPath(), local = store::openLocalCopy).let { Triple(file, it, store.previewMerge(it.payload)) }
                         }
                     }) { Text("Importar cópia") }
                 }
+            }
+        }
+        RowCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sincronizar com o celular", fontWeight = FontWeight.Bold)
+                Text(
+                    "Junta os dados deste computador e do celular pelo Wi-Fi, sem internet e sem nuvem. Na primeira vez, os dois mostram um código para você conferir.",
+                    fontSize = 13.sp, color = LibraryMuted
+                )
+                Button(onClick = { syncing = true }) { Text("Abrir sincronização") }
             }
         }
         RowCard {
@@ -981,6 +1023,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
         Text("EducLib é software livre sob a licença GPL-3.0-or-later.", fontSize = 12.sp, color = LibraryMuted)
     }
 
+    if (syncing) SyncDialog(store) { syncing = false }
     if (creatingPassword) PasswordDialog(creating = true, problem = null, onDismiss = { creatingPassword = false }) { password ->
         creatingPassword = false
         val file = chooseFile(save = true, suggested = "EducLib_${SimpleDateFormat("yyyy-MM-dd").format(Date())}.educlib")

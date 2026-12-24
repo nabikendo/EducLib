@@ -33,8 +33,8 @@ class DesktopPreferencesTest {
         val start = LocalDate.of(2026, 12, 1)
         val mine = Files.createDirectories(DailyCopies.folder(dir)).resolve("biblioteca-antes-da-reforma.json")
         Files.writeString(mine, "minha")
-        repeat(10) { assertTrue(DailyCopies.run(dir, "dia $it", start.plusDays(it.toLong()))) }
-        assertFalse(DailyCopies.run(dir, "outra", start.plusDays(9)))
+        repeat(10) { assertTrue(DailyCopies.run(dir, "dia $it".toByteArray(), start.plusDays(it.toLong()))) }
+        assertFalse(DailyCopies.run(dir, "outra".toByteArray(), start.plusDays(9)))
         val names = Files.list(DailyCopies.folder(dir)).use { f -> f.map { it.fileName.toString() }.toList() }.sorted()
         assertEquals(DailyCopies.KEEP + 1, names.size)
         assertTrue("biblioteca-2026-12-10.json" in names && "biblioteca-2026-12-03.json" !in names)

@@ -14,13 +14,44 @@
 - [x] `LibraryApp.kt` dividido em um arquivo por tela, sem mudança de comportamento.
 - [x] Nome do projeto Gradle trocado de "My Application" para "EducLib"; capacidade do Gemini removida do `metadata.json`.
 
+## Esquema do banco e testes de migração
+
+- [x] `exportSchema` ligado: o esquema de cada versão fica em `app/schemas`, e o CI falha se ele mudar sem o arquivo no commit.
+- [x] `DatabaseMigrationTest` abre um banco de cada versão antiga (4 a 14, e depois as exportadas) com dados e confere que nada se perde.
+- Para mudar o banco: subir a `version`, pôr a migração em `AppDatabase.MIGRATIONS`, fazer commit do novo `app/schemas/.../<versão>.json` e acrescentar o valor das colunas novas em `DatabaseMigrationTest.newColumnValues`.
+
+## Reservas com fila
+
+- [x] Fatias 1 a 4 do `tasks/reservas-fila-plano.md` (PRs #31 a #36): status `WAITING`/`APPROVED`/`REJECTED`, regras em `shared`, aprovar e rejeitar no Android.
+- [x] Ordem de atendimento (`bookQueue`): aprovadas primeiro, depois as que esperam, por ordem de chegada; rejeitadas ficam fora. Promover respeita a fila: o exemplar vai para quem está na frente, e aprovar passa a reserva à frente.
+- [x] O balcão não empresta exemplar guardado para a fila: quem não reservou leva só o que sobra; quem está na frente leva pelo balcão e sai da fila.
+- [x] O mesmo leitor não entra duas vezes na fila do mesmo livro, nem reserva o livro que já está com ele (`reservationRefusal`).
+- [x] Android: promover é uma transação só (empréstimo e saída da fila juntos); posição na fila nos cartões e no detalhe do livro.
+- [x] Computador (fatia 5): Reservar no Acervo quando o livro está esgotado; Empréstimos > Reservas com aprovar, rejeitar, emprestar e cancelar (com desfazer).
+- Sem mudança no banco: o campo `status` já existe desde a versão 12.
+
+## Dados dos leitores cifrados no aparelho
+
+- [x] Android: banco Room cifrado com o SQLCipher (`net.zetetic:sqlcipher-android`). A chave são 32 bytes aleatórios guardados em `noBackupFilesDir/banco.chave`, cifrados por uma chave AES-GCM do Android Keystore (`DatabaseKey`).
+- [x] Android: o banco em texto das versões até a 17.1 é cifrado na primeira abertura (`PlaintextMigration`): cópia cifrada, conferência de versão, esquema e conteúdo de cada tabela, troca de arquivos, e o original só é apagado depois que o banco cifrado abre. Se algo falhar, o app segue com o banco em texto e tenta de novo na próxima abertura.
+- [x] Teste com o SQLCipher de verdade em `app/src/androidTest` (`EncryptedDatabaseTest`), rodado num emulador pelo job `device-tests` do CI.
+- [x] Computador: `biblioteca.json`, `.bak` e as cópias diárias cifrados com AES-256-GCM (`LocalCrypto`). Chave protegida pelo DPAPI no Windows e num arquivo só do dono em `~/.config/educlib` no Linux (`LocalKeyStore`). Os arquivos em texto são cifrados na primeira abertura, conferidos byte a byte.
+- [ ] Fotos dos leitores (`leitores/` no computador e a pasta privada do app no Android) continuam sem cifra própria.
+
+## Sincronização pelo Wi-Fi
+
+- [x] Núcleo em `shared/.../sync`: identidade P-256 por aparelho, aperto de mão com compromisso e código de seis dígitos, chave da conversa por três ECDH e HKDF, mensagens em AES-256-GCM, junção com `BackupMerge`. Testes em `SyncSessionTest` (pareamento, recusa sem pareamento, impostor com só a chave pública, nada em texto na rede, socket de verdade).
+- [x] Computador: janela em Ajustes que escuta enquanto aberta e responde à procura por UDP; estado em `sincronizacao.dat`, cifrado com a chave do computador.
+- [x] Android: página em Ajustes; estado no banco cifrado (`configs`, chave `sync_state`); permissão `ACCESS_LOCAL_NETWORK` pedida no Android 17+.
+- [ ] Testar num aparelho e num computador de verdade, no Wi-Fi da escola.
+- [ ] Exclusões não viajam: um cadastro apagado em só um lado volta. Para resolver, guardar exclusões (precisa de tabela nova e migração do banco).
+- [ ] Fotos não viajam na sincronização.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.
-- [ ] Cifrar os dados de leitores no aparelho (Room no Android, `biblioteca.json` no computador) ou avisar no app. São dados de menores (LGPD). Exige migração dos dados existentes.
 - [ ] Assinar os instaladores do computador e a lista `SHA256SUMS.txt`, para o atualizador conferir a origem e não só a integridade.
 - [ ] Atualizar dependências: `biometric` alfa, lifecycle, navigation, activity e Room. Testar cada atualização no CI e num aparelho.
-- [ ] Ligar `exportSchema` no Room, versionar `app/schemas` e criar testes de migração com o MigrationTestHelper, junto da próxima mudança de esquema.
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.
 - [ ] Apagar as branches remotas já integradas e a tag duplicada `V16.6.0` (decisão do dono do repositório).
 - [ ] Mover os textos fixos para `strings.xml` se o app for traduzido.

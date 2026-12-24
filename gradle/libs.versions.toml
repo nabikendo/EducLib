@@ -41,8 +41,11 @@ biometric = "1.4.0"
 appcompat = "1.7.0"
 journeyappsZxing = "4.3.0"
 arcore = "1.46.0"
+# Banco cifrado (dados de leitores, LGPD). As regras do R8 vêm dentro da própria biblioteca.
+sqlcipher = "4.22.0"
 
 [libraries]
+sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

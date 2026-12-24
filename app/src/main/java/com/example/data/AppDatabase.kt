@@ -6,8 +6,12 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import com.example.security.DatabaseKey
+import com.example.security.DatabaseKeyException
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 15, exportSchema = false)
+@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 15, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun loanDao(): LoanDao
@@ -199,34 +203,80 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Todas as migrações do app, em ordem. Os testes de migração usam esta mesma lista; uma migração nova
+         * entra aqui, e o esquema exportado em app/schemas vai junto no commit.
+         */
+        val MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+            MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+        )
+
+        const val NAME = "school_library_db"
+
         fun getDatabase(context: Context): AppDatabase {
             val tempInstance = INSTANCE
             if (tempInstance != null) {
                 return tempInstance
             }
             return synchronized(this) {
-                val tempInstance2 = INSTANCE
-                if (tempInstance2 != null) {
-                    tempInstance2
-                } else {
-                    val instance = Room.databaseBuilder(
-                        context.applicationContext,
-                        AppDatabase::class.java,
-                        "school_library_db"
-                    )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
-                    .build()
+                INSTANCE ?: openEncrypted(context.applicationContext, NAME).also { INSTANCE = it }
+            }
+        }
 
-                    try {
-                        instance.openHelper.writableDatabase
-                        INSTANCE = instance
-                        instance
-                    } catch (e: Throwable) {
-                        android.util.Log.e("AppDatabase", "Database initialization failed; existing data was not deleted.", e)
-                        runCatching { instance.close() }
-                        throw e
-                    }
+        /**
+         * Abre o banco cifrado com o SQLCipher. Um banco em texto (versões até a 17.1) é cifrado antes, por
+         * [PlaintextMigration]: se algo der errado, o app abre o banco em texto como antes e tenta de novo na
+         * próxima vez, sem perder nada. Um banco já cifrado cuja chave não abre lança exceção e fica intacto.
+         */
+        internal fun openEncrypted(context: Context, name: String, engine: CipherEngine = SqlCipherEngine): AppDatabase {
+            SqlCipherEngine.load()
+            val file = context.getDatabasePath(name)
+            val migration = PlaintextMigration(engine)
+            migration.recover(file)
+
+            if (DatabaseHeader.isPlaintext(file)) {
+                val migrated = runCatching {
+                    // Banco ainda em texto: nada depende de uma chave antiga, então uma chave danificada é trocada.
+                    val key = runCatching { DatabaseKey.existing(context) }.getOrNull() ?: DatabaseKey.create(context)
+                    migration.migrate(file, DatabaseKey.passphrase(key))
                 }
+                if (migrated.isFailure) {
+                    android.util.Log.e("AppDatabase", "Could not encrypt the database; keeping it as it was for now.", migrated.exceptionOrNull())
+                    // A falha pode ter vindo no meio da troca de arquivos: termina ou desfaz antes de abrir.
+                    migration.recover(file)
+                    if (DatabaseHeader.isPlaintext(file)) return open(context, name, null)
+                }
+            }
+
+            return try {
+                val key = if (file.exists()) {
+                    DatabaseKey.existing(context) ?: throw DatabaseKeyException("O banco está cifrado, mas a chave dele não existe neste aparelho.")
+                } else {
+                    // Instalação nova: banco e chave nascem juntos.
+                    runCatching { DatabaseKey.existing(context) }.getOrNull() ?: DatabaseKey.create(context)
+                }
+                open(context, name, SupportOpenHelperFactory(DatabaseKey.passphrase(key))).also { migration.cleanUp(file) }
+            } catch (e: Throwable) {
+                if (!migration.canUndo(file)) throw e
+                android.util.Log.e("AppDatabase", "The encrypted database did not open; restoring the original one.", e)
+                migration.undo(file)
+                open(context, name, null)
+            }
+        }
+
+        private fun open(context: Context, name: String, factory: SupportSQLiteOpenHelper.Factory?): AppDatabase {
+            val instance = Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(*MIGRATIONS)
+                .apply { if (factory != null) openHelperFactory(factory) }
+                .build()
+            try {
+                instance.openHelper.writableDatabase
+                return instance
+            } catch (e: Throwable) {
+                android.util.Log.e("AppDatabase", "Database initialization failed; existing data was not deleted.", e)
+                runCatching { instance.close() }
+                throw e
             }
         }
     }

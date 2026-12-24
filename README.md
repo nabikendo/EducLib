@@ -24,6 +24,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Backup portátil ZIP (`.edulib.zip`) com manifesto, índice e fotos locais de livros e leitores. Se uma foto não puder mais ser lida, o app avisa e permite salvar uma cópia parcial, que leva a lista do que faltou.
 - Cópia protegida (`.educlib`): o mesmo conteúdo do ZIP, trancado com senha (AES-256-GCM, chave por PBKDF2-HMAC-SHA256 com 210.000 iterações).
 - Bloqueio opcional do app com a digital, o rosto ou o PIN do Android.
+- Dados dos leitores cifrados no aparelho: no Android, o banco usa o SQLCipher com a chave guardada pelo Android Keystore; no computador, os arquivos de dados e as cópias diárias usam AES-256-GCM com uma chave protegida pelo Windows (DPAPI) ou, no Linux, guardada em `~/.config/educlib` só para o dono. Os dados de versões anteriores são cifrados na primeira abertura, sem perda.
 - Cadastro por busca de título, autor ou ISBN em bases abertas (Open Library, Apple Books, BrasilAPI e Google Books), com escolha de capa.
 - No Android, o app abre direto no acervo; lembretes e bloqueio são ligados em Ajustes, e a câmera só é pedida na hora de ler um código. No computador, a primeira abertura apresenta aviso de atrasos, cópia diária e busca de versões novas.
 - Carteirinhas com QR code e etiquetas com código de barras, para enviar como imagem ou imprimir em folhas A4 (6 carteirinhas ou 24 etiquetas).
@@ -63,7 +64,7 @@ A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, lei
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 
-**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido, e a versão anterior fica em `biblioteca.json.bak`. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
+**Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido cifrado com a chave daquele computador, e a versão anterior fica em `biblioteca.json.bak`. Copiar a pasta para outro computador não leva os dados junto: a chave fica com o usuário e o computador onde foi criada. Não há sincronização automática: para levar os dados de um aparelho ao outro, salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção. As fotos vão na cópia protegida; o JSON leva só os dados.
 
 **Desenvolvimento:** com JDK 17+, dentro de `desktop/` (o Gradle Wrapper da raiz baixa o Gradle certo na primeira vez; no Windows use `..\gradlew.bat`):
 
@@ -79,9 +80,18 @@ Os instaladores trazem o próprio Java, então não é preciso instalar mais nad
 
 ## Privacidade e backup
 
-Os registros do acervo ficam no armazenamento local do aplicativo. O projeto não exige conta, não sincroniza o acervo em nuvem e não envia dados pessoais da biblioteca a serviços de IA. Há duas funções opcionais que usam internet: o verificador consulta a API pública do GitHub para procurar releases e, quando a pessoa inicia a busca de capa, o app consulta provedores de livros usando o ISBN informado. Nomes de leitores, turmas, telefones e histórico de empréstimos não são enviados por essas consultas.
+Os registros do acervo ficam no armazenamento local do aplicativo. O projeto não exige conta, não sincroniza o acervo em nuvem (a sincronização opcional vai direto do celular ao computador pela rede local) e não envia dados pessoais da biblioteca a serviços de IA. Há duas funções opcionais que usam internet: o verificador consulta a API pública do GitHub para procurar releases e, quando a pessoa inicia a busca de capa, o app consulta provedores de livros usando o ISBN informado. Nomes de leitores, turmas, telefones e histórico de empréstimos não são enviados por essas consultas.
 
 A exportação de backup é uma ação explícita; o backup automático do Android está desativado. O JSON pode conter dados pessoais, como nomes, turmas e telefones, e não inclui fotos locais; sua tela de restauração mostra uma prévia das contagens. O ZIP portátil inclui as fotografias locais de livros e leitores, além dos registros; ambos os formatos devem ser guardados/compartilhados somente em local privado. Antes da restauração ZIP, o app pede confirmação e informa que o arquivo pode conter dados pessoais e fotos, sem criptografia. Para guardar ou enviar uma cópia, prefira a **protegida** (`.educlib`): sem a senha ela não abre, e a senha não pode ser recuperada. A busca de livros envia às bases só o texto digitado, ou o ISBN, o título e o autor do livro; nunca dados de leitores. As capas escolhidas ficam gravadas no aparelho. Fotos novas são regravadas sem metadados, como a localização. O ZIP valida manifesto, índice de mídia, caminhos e limites de tamanho; se uma foto local cadastrada estiver inacessível, a exportação só continua com a confirmação da pessoa, e o arquivo fica marcado como parcial. Consulte [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) para o contrato versionado de dados e os cuidados de interoperabilidade futura.
+
+### Sincronização pelo Wi-Fi
+
+O celular e o computador podem juntar os dados direto pela rede local (o Wi-Fi da escola), sem internet e sem nuvem: no computador, **Ajustes > Sincronizar com o celular** abre uma janela que escuta enquanto estiver aberta (porta TCP 47320, procura por UDP 47321); no celular, **Ajustes > Sincronizar com o computador** procura o computador ou aceita o endereço digitado.
+
+- **Pareamento:** na primeira vez, as duas telas mostram o mesmo código de seis dígitos, e a pessoa confirma nos dois aparelhos antes de qualquer dado sair. O computador só aceita um celular novo com "Parear um celular novo" ligado. Cada aparelho guarda a chave pública do outro, cifrada junto com os dados.
+- **Transporte:** aperto de mão com chaves P-256 (três trocas ECDH, como no X3DH) e mensagens em AES-256-GCM. Quem só copiou a chave pública de um aparelho pareado não consegue calcular a chave da conversa. O código de seis dígitos protege o primeiro encontro contra quem estiver no meio da conexão.
+- **Junção:** a mesma da importação de cópias ([`BackupMerge`](shared/src/main/kotlin/com/example/data/BackupMerge.kt)): nada é apagado, vale a edição mais recente, e sem como decidir fica a versão do computador. Por isso um cadastro apagado em só um dos aparelhos volta na próxima sincronização. As fotos não vão junto.
+- No Android 17 em diante, o app pede a permissão de dispositivos próximos (rede local) na hora de sincronizar. No Windows, o firewall pode perguntar se o EducLib pode usar a rede: permita em redes privadas. Redes que isolam os aparelhos entre si (comum em Wi-Fi de visitantes) impedem a sincronização.
 
 ## Requisitos de desenvolvimento
 

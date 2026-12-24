@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.BookEntity
 import com.example.data.LoanEntity
+import com.example.data.ReservationEntity
 import com.example.ar.LibraryScanActivity
 import com.example.map.LibraryMap3DDialog
 import com.example.ui.theme.*
@@ -56,8 +57,9 @@ fun BookDetailsDialog(
     val bookLoans = remember(loans, book.id) {
         loans.filter { it.bookId == book.id }
     }
+    // Fila na ordem de atendimento: aprovadas primeiro, depois as que esperam; rejeitadas ficam fora.
     val bookReservations = remember(reservations, book.id) {
-        reservations.filter { it.bookId == book.id }
+        com.example.data.bookQueue(reservations, book.id)
     }
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
@@ -210,16 +212,21 @@ fun BookDetailsDialog(
         if (bookReservations.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Fila de espera (${bookReservations.size})", style = MaterialTheme.typography.titleSmall, color = ThemeSecondaryText)
-                bookReservations.forEach { reservation ->
+                bookReservations.forEachIndexed { index, reservation ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LibraryPaper).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(reservation.borrowerName, style = MaterialTheme.typography.bodyLarge, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${reservation.borrowerClass} · reservado em ${dueFormat.format(Date(reservation.requestDate))}", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val approved = reservation.status == ReservationEntity.STATUS_APPROVED
+                            Text(
+                                "${index + 1}º · ${if (approved) "aprovada, aguardando retirada" else "reservado em ${dueFormat.format(Date(reservation.requestDate))}"}",
+                                style = MaterialTheme.typography.bodySmall, color = if (approved) StatusAvailableGreenText else ThemeSecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        if (book.availableQuantity > 0) {
+                        // Os exemplares disponíveis vão para quem está na frente da fila.
+                        if (book.availableQuantity > index) {
                             FilledTonalButton(
                                 onClick = {
                                     viewModel.promoteReservationToLoan(context, reservation) { refusal ->
@@ -312,10 +319,8 @@ fun BookDetailsDialog(
             viewModel = viewModel,
             onDismiss = { showReserveDialog = false },
             onConfirmReserve = { reader ->
-                viewModel.createReservation(context, book.id, reader) { success ->
-                    if (success) {
-                        Toast.makeText(context, "Reserva realizada com sucesso!", Toast.LENGTH_SHORT).show()
-                    }
+                viewModel.createReservation(context, book.id, reader) { refusal ->
+                    Toast.makeText(context, refusal ?: "${reader.name} entrou na fila.", if (refusal == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
                 }
                 showReserveDialog = false
             }

@@ -16,7 +16,7 @@ Como escrever:
 
 ## 17.3.0
 
-**Ainda usa a 17.1 ou uma versão mais antiga?** Antes de atualizar, salve uma cópia em Ajustes › Cópia de segurança. Desde a 17.2 os dados ficam cifrados no aparelho, e não dá para voltar para a 17.1. Quem já está na 17.2 já passou por essa mudança.
+**Ainda usa a 17.1 ou uma versão mais antiga?** Antes de atualizar, salve uma cópia em Ajustes › Cópia de segurança. Desde a 17.2 os dados ficam cifrados no aparelho, e não dá para voltar para a 17.1. Quem já está na 17.2 já passou por essa mudança. A 17.2 também trouxe a sincronização com o computador, o aviso de atraso pelo WhatsApp e as reservas com fila.
 
 **Modo balcão**
 Uma tela cheia só com Emprestar e Devolver, para um aluno monitor atender. Abra em Ajustes › Modo balcão. Para sair, o app pede a digital, o rosto ou o PIN do aparelho.
@@ -51,6 +51,14 @@ Em Ajustes › Prazos, limite e bloqueio, escolha depois de quantos dias de atra
 Em Ajustes › Tema, o Tamanho da letra vai de Normal a Enorme e vale para o app inteiro. Os textos também ficaram mais legíveis no modo escuro.
 
 ### Computador 1.8.0
+
+**Antes de atualizar, salve uma cópia protegida** em Ajustes. Esta versão passa a guardar a biblioteca cifrada neste computador, e depois dela não dá para voltar para a 1.6. Para levar os dados a outro computador, use a cópia protegida: copiar a pasta de dados não leva mais os dados junto.
+
+**Sincronizar com o celular**
+Em Ajustes › Sincronizar com o celular, abra a janela e confirme o código de seis dígitos que aparece nas duas telas. Os dois aparelhos precisam estar no mesmo Wi-Fi. No Windows, o firewall pode perguntar na primeira vez.
+
+**Aviso de atraso e reservas**
+Em Empréstimos, Avisar atrasados abre o WhatsApp com a mensagem pronta. O Acervo mostra Reservar quando o livro está esgotado, e a fila fica em Empréstimos › Reservas.
 
 **Modo balcão**
 Abra em Empréstimos › Modo balcão ou em Ajustes. A tela cheia mostra só Emprestar e Devolver, e a saída pede uma senha de números que você cria.

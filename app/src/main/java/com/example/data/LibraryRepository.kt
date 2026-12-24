@@ -141,6 +141,10 @@ class LibraryRepository(
             if (borrower.isBlocked(now)) {
                 return@withTransaction LoanOutcome.BlockedByPenalty(borrower.blockedUntil ?: now)
             }
+            // Livro atrasado acima do limite de Ajustes: não leva outro até devolver.
+            overdueBlockReason(borrower, loanDao.getActiveLoansSnapshot(), now, getOverdueBlockDays())?.let {
+                return@withTransaction LoanOutcome.BlockedByOverdue(it)
+            }
         }
         if (book.availableQuantity < quantity) {
             return@withTransaction LoanOutcome.NoCopies // Not enough copies available to loan
@@ -183,7 +187,7 @@ class LibraryRepository(
         val borrower = borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.id == borrowerId }
         val books = items.mapNotNull { bookDao.getBookById(it.bookId) }
         val reservations = reservationDao.getAllReservationsSnapshot()
-        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now, getStudentLimit(), if (checkQueue) reservations else emptyList())
+        com.example.desk.deskRefusal(items, borrower, books, loanDao.getActiveLoansSnapshot(), now, getStudentLimit(), if (checkQueue) reservations else emptyList(), getOverdueBlockDays())
             ?.let { return@withTransaction it }
         borrower!!
         val borrowerClass = borrower.loanClassLabel()
@@ -281,6 +285,16 @@ class LibraryRepository(
 
     suspend fun setStudentLimit(limit: Int) = configDao.insertConfig(ConfigEntity("student_loan_limit", limit.toString()))
 
+    /**
+     * Quantos dias de atraso em aberto o leitor pode ter antes de ficar sem novos empréstimos.
+     * [OVERDUE_BLOCK_OFF] desliga; sem ajuste gravado vale [DEFAULT_OVERDUE_BLOCK_DAYS].
+     */
+    suspend fun getOverdueBlockDays(): Int =
+        sanitizeOverdueBlockDays(configDao.getConfig(OVERDUE_BLOCK_DAYS_KEY)?.value?.toIntOrNull())
+
+    suspend fun setOverdueBlockDays(days: Int) =
+        configDao.insertConfig(ConfigEntity(OVERDUE_BLOCK_DAYS_KEY, sanitizeOverdueBlockDays(days).toString()))
+
     /** Volta a biblioteca ao estado anterior à ação. false se algo mudou depois; nesse caso não mexe em nada. */
     suspend fun undo(step: com.example.tools.UndoStep): Boolean = database.withTransaction {
         if (!step.stillApplies(createBackupSnapshot())) return@withTransaction false
@@ -339,7 +353,7 @@ class LibraryRepository(
     suspend fun reserve(bookId: Int, borrowerId: Int): String? = database.withTransaction {
         val book = bookDao.getBookById(bookId)
         val borrower = borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.id == borrowerId }
-        reservationRefusal(book, borrower, reservationDao.getAllReservationsSnapshot(), loanDao.getActiveLoansSnapshot(), clock())
+        reservationRefusal(book, borrower, reservationDao.getAllReservationsSnapshot(), loanDao.getActiveLoansSnapshot(), clock(), getOverdueBlockDays())
             ?.let { return@withTransaction it }
         reservationDao.insertReservation(
             ReservationEntity(
@@ -361,7 +375,7 @@ class LibraryRepository(
         val reader = reservation.borrowerIn(borrowerDao.getAllBorrowersSnapshot())
             ?: return@withTransaction "Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor."
         val book = bookDao.getBookById(reservation.bookId)
-        promotionRefusal(reservation, book, reader, clock(), reservationDao.getAllReservationsSnapshot())
+        promotionRefusal(reservation, book, reader, clock(), reservationDao.getAllReservationsSnapshot(), loanDao.getActiveLoansSnapshot(), getOverdueBlockDays())
             ?.let { return@withTransaction it }
         lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id, checkQueue = false)?.let { return@withTransaction it }
         reservationDao.deleteReservationById(reservation.id)
@@ -553,10 +567,14 @@ class LibraryRepository(
 }
 
 /** Result of a loan attempt. Only [Created] means a loan was stored. */
+const val OVERDUE_BLOCK_DAYS_KEY = "overdue_block_days"
+
 sealed interface LoanOutcome {
     data object Created : LoanOutcome
     /** Reader has an active penalty for overdue returns, valid until [blockedUntil] (epoch millis). */
     data class BlockedByPenalty(val blockedUntil: Long) : LoanOutcome
+    /** Reader has an open loan overdue past the limit in Ajustes; [reason] is the text shown on screen. */
+    data class BlockedByOverdue(val reason: String) : LoanOutcome
     data object NoCopies : LoanOutcome
     data object Invalid : LoanOutcome
 }

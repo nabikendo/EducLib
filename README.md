@@ -34,6 +34,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Teclado opcional em estilo de máquina de escrever, só dentro do app; as senhas usam sempre o do aparelho.
 - Relatórios por turma, livros mais lidos e quem mais leu; inventário por estante com leitor de código; virada de ano, que passa as turmas e apaga os dados de quem saiu.
 - Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.
+- Bloqueio por atraso: quem está com um livro atrasado além do limite escolhido em Ajustes → Prazos não pega outro nem entra na fila de reservas até devolver; a tela mostra o motivo. O padrão bloqueia já no primeiro dia de atraso, e o ajuste pode ser desligado.
 - Cópia semanal com senha numa pasta escolhida (Android). O computador também grava e abre a cópia `.educlib`.
 - No computador, os mesmos temas, modo escuro e busca de livros com capa do Android.
 - Lembretes locais de devolução, opcionais e configuráveis pela pessoa usuária.

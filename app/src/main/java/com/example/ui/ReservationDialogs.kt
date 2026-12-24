@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.shape.CircleShape
-import com.example.data.isBlocked
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -39,11 +38,13 @@ import java.util.*
 fun ReserveBookDialog(book: BookEntity, viewModel: LibraryViewModel, onDismiss: () -> Unit, onConfirmReserve: (BorrowerEntity) -> Unit) {
     val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
+    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
     val now = remember { System.currentTimeMillis() }
-    val options = remember(borrowers, loans) { com.example.desk.readerOptions(borrowers, loans, now) }
+    val options = remember(borrowers, loans, overdueBlockDays) { com.example.desk.readerOptions(borrowers, loans, now, overdueBlockDays) }
     var chosen by remember { mutableStateOf<List<com.example.desk.TokenOption>>(emptyList()) }
     val reader = chosen.firstOrNull()?.let { c -> borrowers.firstOrNull { it.id == c.id } }
-    val blocked = reader?.isBlocked(now) == true
+    val blockReason = reader?.let { com.example.data.readerBlockReason(it, loans, now, overdueBlockDays) }
+    val blocked = blockReason != null
     EducDialog(
         onDismiss = onDismiss,
         title = "Entrar na fila",
@@ -54,7 +55,7 @@ fun ReserveBookDialog(book: BookEntity, viewModel: LibraryViewModel, onDismiss: 
         }
     ) {
         com.example.desk.TokenField("Leitor", "Nome, turma ou matrícula", options, chosen, { chosen = it }, single = true, startOpen = true, emptyText = "Nenhum leitor com esse nome.", tag = "reserva")
-        if (blocked) EducNotice(text = "Este leitor está bloqueado por atraso.", danger = true)
+        blockReason?.let { EducNotice(text = it, danger = true) }
     }
 }
 
@@ -64,6 +65,8 @@ fun ReservationCard(
     bookAvailable: Boolean,
     borrowerPhone: String? = null,
     position: Int? = null,
+    /** Por que o leitor não pode levar o livro agora (bloqueio por atraso), ou null. */
+    blockReason: String? = null,
     onPromote: () -> Unit,
     onApprove: () -> Unit = {},
     onReject: () -> Unit = {},
@@ -84,6 +87,8 @@ fun ReservationCard(
     }
     val rejected = reservation.status == ReservationEntity.STATUS_REJECTED
     val waiting = reservation.status == ReservationEntity.STATUS_WAITING
+    // Reserva de leitor bloqueado não vira empréstimo: o motivo aparece no lugar do botão Emprestar.
+    val blocked = blockReason != null && !rejected
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -137,6 +142,7 @@ fun ReservationCard(
                 Text(
                     text = when {
                         rejected -> "Reserva rejeitada"
+                        blocked -> "Leitor bloqueado por atraso"
                         reservation.status == ReservationEntity.STATUS_APPROVED -> "Aprovada, aguardando retirada"
                         bookAvailable -> "Exemplar disponível"
                         position != null && position > 1 -> "Aguardando a vez na fila"
@@ -144,14 +150,18 @@ fun ReservationCard(
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = when {
-                        rejected -> StatusOverdueRedText
+                        rejected || blocked -> StatusOverdueRedText
                         bookAvailable || reservation.status == ReservationEntity.STATUS_APPROVED -> StatusAvailableGreenText
                         else -> StatusBorrowedAmberText
                     }
                 )
+                if (blocked) {
+                    Spacer(Modifier.height(8.dp))
+                    EducNotice(text = blockReason!!, danger = true)
+                }
             }
 
-            if (waiting || (bookAvailable && !rejected)) {
+            if (waiting || (bookAvailable && !rejected && !blocked)) {
                 Spacer(Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (waiting) {
@@ -168,7 +178,7 @@ fun ReservationCard(
                             modifier = Modifier.weight(1f).heightIn(min = 44.dp)
                         ) { Text("Aprovar", color = ThemePurplePrimary, maxLines = 1) }
                     }
-                    if (bookAvailable && !rejected) {
+                    if (bookAvailable && !rejected && !blocked) {
                         Button(
                             onClick = onPromote,
                             colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),

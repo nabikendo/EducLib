@@ -31,6 +31,7 @@ import coil.compose.AsyncImage
 import com.example.data.BookEntity
 import com.example.data.LoanEntity
 import com.example.data.ReservationEntity
+import com.example.data.borrowerIn
 import com.example.ar.LibraryScanActivity
 import com.example.map.LibraryMap3DDialog
 import com.example.ui.theme.*
@@ -52,6 +53,8 @@ fun BookDetailsDialog(
 ) {
     val context = LocalContext.current
     val loans by viewModel.loans.collectAsStateWithLifecycle()
+    val readers by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     
     val bookLoans = remember(loans, book.id) {
@@ -213,6 +216,7 @@ fun BookDetailsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Fila de espera (${bookReservations.size})", style = MaterialTheme.typography.titleSmall, color = ThemeSecondaryText)
                 bookReservations.forEachIndexed { index, reservation ->
+                    val blockReason = reservation.borrowerIn(readers)?.let { com.example.data.readerBlockReason(it, loans, System.currentTimeMillis(), overdueBlockDays) }
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LibraryPaper).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -224,9 +228,10 @@ fun BookDetailsDialog(
                                 "${index + 1}º · ${if (approved) "aprovada, aguardando retirada" else "reservado em ${dueFormat.format(Date(reservation.requestDate))}"}",
                                 style = MaterialTheme.typography.bodySmall, color = if (approved) StatusAvailableGreenText else ThemeSecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
+                            if (blockReason != null) Text(blockReason, style = MaterialTheme.typography.bodySmall, color = StatusOverdueRedText)
                         }
-                        // Os exemplares disponíveis vão para quem está na frente da fila.
-                        if (book.availableQuantity > index) {
+                        // Os exemplares disponíveis vão para quem está na frente da fila; leitor bloqueado não leva.
+                        if (book.availableQuantity > index && blockReason == null) {
                             FilledTonalButton(
                                 onClick = {
                                     viewModel.promoteReservationToLoan(context, reservation) { refusal ->

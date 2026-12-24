@@ -34,6 +34,10 @@ import com.example.data.applyReturn
 import com.example.data.bookDeletionRefusal
 import com.example.data.loanDueDate
 import com.example.data.penaltyBlockedUntil
+import com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
+import com.example.data.MAX_OVERDUE_BLOCK_DAYS
+import com.example.data.OVERDUE_BLOCK_OFF
+import com.example.data.sanitizeOverdueBlockDays
 import com.example.data.DAY_MS
 import com.example.data.DEFAULT_STUDENT_LOAN_DAYS
 import com.example.data.DEFAULT_TEACHER_LOAN_DAYS
@@ -102,6 +106,11 @@ class LibraryStore(
     var teacherLoanDays: Long = DEFAULT_TEACHER_LOAN_DAYS
         private set
 
+    /** Dias de atraso em aberto antes de bloquear novos empréstimos e reservas; -1 desliga.
+     * Declarado antes do init que lê os ajustes, para o valor lido não ser sobrescrito. */
+    var overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS
+        private set
+
     init {
         loadSettings()
         // Arquivos de versões anteriores não têm identificadores: grava já, para que não mudem a cada abertura.
@@ -128,6 +137,13 @@ class LibraryStore(
         props.getProperty("student_loan_days")?.toLongOrNull()?.takeIf { it in 1..365 }?.let { studentLoanDays = it }
         props.getProperty("teacher_loan_days")?.toLongOrNull()?.takeIf { it in 1..365 }?.let { teacherLoanDays = it }
         props.getProperty("student_loan_limit")?.toIntOrNull()?.takeIf { it in 0..100 }?.let { studentLimit = it }
+        overdueBlockDays = sanitizeOverdueBlockDays(props.getProperty("overdue_block_days")?.toIntOrNull())
+    }
+
+    fun setOverdueBlockDays(days: Int) {
+        require(days == OVERDUE_BLOCK_OFF || days in 0..MAX_OVERDUE_BLOCK_DAYS) { "O bloqueio deve ficar entre 0 e $MAX_OVERDUE_BLOCK_DAYS dias, ou desligado." }
+        overdueBlockDays = days
+        saveSettings()
     }
 
     /** Livros que um aluno pode ter ao mesmo tempo; 0 é sem limite. */
@@ -140,10 +156,15 @@ class LibraryStore(
         studentLimit = limit
         studentLoanDays = student
         teacherLoanDays = teacher
+        saveSettings()
+    }
+
+    private fun saveSettings() {
         val props = Properties().apply {
-            setProperty("student_loan_days", student.toString())
-            setProperty("teacher_loan_days", teacher.toString())
-            setProperty("student_loan_limit", limit.toString())
+            setProperty("student_loan_days", studentLoanDays.toString())
+            setProperty("teacher_loan_days", teacherLoanDays.toString())
+            setProperty("student_loan_limit", studentLimit.toString())
+            setProperty("overdue_block_days", overdueBlockDays.toString())
         }
         Files.createDirectories(settingsFile.parent)
         Files.newOutputStream(settingsFile).use { props.store(it, "EducLib desktop") }
@@ -305,7 +326,7 @@ class LibraryStore(
         val now = clock()
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: throw StoreException("Leitor não encontrado.")
-        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit, d.reservations)?.let { throw StoreException(it) }
+        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit, d.reservations, overdueBlockDays)?.let { throw StoreException(it) }
         commit { it.withLoans(items, borrower, now) }
     }
 
@@ -341,7 +362,7 @@ class LibraryStore(
         val d = _data.value
         val book = d.books.firstOrNull { it.id == bookId }
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId }
-        reservationRefusal(book, borrower, d.reservations, d.loans, now)?.let { throw StoreException(it) }
+        reservationRefusal(book, borrower, d.reservations, d.loans, now, overdueBlockDays)?.let { throw StoreException(it) }
         var id = 0
         commit { cur ->
             id = nextId(cur.reservations) { it.id }
@@ -373,9 +394,9 @@ class LibraryStore(
         val reader = reservation.borrowerIn(d.borrowers)
             ?: throw StoreException("Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor.")
         val book = d.books.firstOrNull { it.id == reservation.bookId }
-        promotionRefusal(reservation, book, reader, now, d.reservations)?.let { throw StoreException(it) }
+        promotionRefusal(reservation, book, reader, now, d.reservations, d.loans, overdueBlockDays)?.let { throw StoreException(it) }
         val items = listOf(DeskItem(reservation.bookId))
-        deskRefusal(items, reader, d.books, d.loans, now, studentLimit)?.let { throw StoreException(it) }
+        deskRefusal(items, reader, d.books, d.loans, now, studentLimit, overdueBlockDays = overdueBlockDays)?.let { throw StoreException(it) }
         commit { cur ->
             cur.withLoans(items, reader, now).let { it.copy(reservations = it.reservations.filterNot { r -> r.id == reservationId }) }
         }

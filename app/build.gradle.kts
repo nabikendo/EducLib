@@ -57,7 +57,11 @@ android {
   testOptions { unitTests { isIncludeAndroidResources = true } }
   // Código sem dependência de Android, compartilhado com o app de desktop (pasta desktop/).
   sourceSets {
-    getByName("main") { kotlin.srcDir("../shared/src/main/kotlin") }
+    getByName("main") {
+      kotlin.srcDir("../shared/src/main/kotlin")
+      // Novidades de cada versão (novidades/NOVIDADES.md): o app mostra o trecho da versão instalada.
+      assets.srcDir("../novidades")
+    }
     getByName("test") { kotlin.srcDir("../shared/src/test/kotlin") }
   }
 }

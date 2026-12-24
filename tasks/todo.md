@@ -14,6 +14,12 @@
 - [x] `LibraryApp.kt` dividido em um arquivo por tela, sem mudança de comportamento.
 - [x] Nome do projeto Gradle trocado de "My Application" para "EducLib"; capacidade do Gemini removida do `metadata.json`.
 
+## Novidades ao atualizar
+
+- [x] `novidades/NOVIDADES.md` é a fonte única das novidades de cada versão: entra no APK (assets) e no programa do computador (resources) e vira o texto da release no workflow do APK.
+- [x] O app mostra as novidades uma vez na primeira abertura depois de atualizar (Android e computador) e de novo em Ajustes.
+- [x] Os testes falham se `versionName` (Android) ou `version` (computador) não tiver o seu trecho no arquivo.
+
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.

@@ -1,0 +1,75 @@
+# Novidades do EducLib
+
+<!--
+Este arquivo é a única fonte das novidades de cada versão. O app Android e o do computador mostram
+o trecho da versão instalada uma vez, depois da atualização, e o workflow "Release Android APK" usa
+o mesmo trecho como texto da release no GitHub. Assim o que aparece no app e no GitHub é igual.
+
+Como escrever:
+- Cada versão do Android começa com "## X.Y.Z" (a mesma do versionName em app/build.gradle.kts).
+- O que mudou no computador vai dentro da mesma versão, em "### Computador X.Y.Z" (a mesma do
+  version em desktop/build.gradle.kts).
+- Uma linha só com **Texto em negrito** vira título. Linhas com "- " viram itens. O resto vira parágrafo.
+- Os testes falham se a versão do app (Android ou computador) não tiver o seu trecho aqui.
+- A versão mais nova fica em cima.
+-->
+
+## 17.2.0
+
+**Novidades ao atualizar**
+Depois de cada atualização, o EducLib mostra uma vez o que mudou. Para ver de novo, toque em Ajustes › Novidades desta versão.
+
+### Computador 1.7.0
+
+**Novidades ao atualizar**
+O EducLib do computador também mostra o que mudou na primeira abertura depois de instalar uma versão nova. Para ver de novo, use Ajustes › Atualização › Ver novidades.
+
+## 17.1.1
+
+**Por dentro**
+Os testes e a publicação das versões ficaram mais seguros. Nada muda no uso do app.
+
+## 17.1.0
+
+**Antes de atualizar, salve uma cópia** em Ajustes › Cópia de segurança. Esta versão acrescenta campos ao banco de dados.
+
+**Importar sem perder nada**
+Ao importar uma cópia, o EducLib agora junta os dados dela com os do aparelho. Antes de gravar, mostra o que entra, o que muda e o que está diferente nos dois lados. Substituir tudo continua disponível, como uma escolha à parte.
+
+- Uma devolução registrada nunca é desfeita.
+- Alunos com o mesmo nome continuam separados quando a matrícula é diferente.
+- Um cadastro apagado em só um dos aparelhos volta ao juntar.
+
+**Fotos que sumiram**
+Uma foto perdida não impede mais a cópia de segurança. O app avisa quais faltam e salva o resto, também na cópia semanal.
+
+**Abre direto no Acervo**
+A tela de introdução saiu do Android. A câmera só é pedida quando você toca em Escanear.
+
+### Computador 1.6.0
+
+Também junta cópias, inclusive as protegidas feitas no Android, com as fotos.
+
+## 17.0.0
+
+**Antes de atualizar, salve uma cópia** em Ajustes › Cópia de segurança. Esta versão muda o modo como os empréstimos são guardados.
+
+**Alunos com o mesmo nome**
+Cada empréstimo agora aponta para o cadastro do aluno, não para o nome. O atraso de um não bloqueia mais o outro. Os registros antigos são ligados sozinhos; se houver dúvida, o app não adivinha.
+
+**Desfazer**
+Excluiu ou devolveu por engano? Toque em Desfazer.
+
+**Em Ajustes**
+- **Relatórios:** por turma, livros mais lidos e quem mais leu.
+- **Inventário:** confira uma estante lendo os códigos com a câmera ou um leitor USB.
+- **Virada de ano:** passa as turmas e apaga os dados de quem saiu. Não dá para desfazer.
+- **Limite de livros por aluno:** opcional, começa desligado.
+- **Cópia semanal com senha**, só no Android.
+
+**Visual**
+Liquid Glass e Material Expressive em mais telas.
+
+### Computador 1.5.0
+
+Os mesmos temas do Android, modo escuro, busca de livros com capa e cópia com senha. A cópia protegida feita no Android também abre no computador.

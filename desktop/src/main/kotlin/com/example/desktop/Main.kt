@@ -235,7 +235,8 @@ internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalK
             }.isSuccess
         },
         // Se não der para gravar, a apresentação volta na próxima vez, mas o app abre mesmo assim.
-        onFinished = { runCatching { prefs.welcomeDone = true } }
+        // Quem acabou de instalar não tem "novidades" a ver: a versão já fica marcada como vista.
+        onFinished = { runCatching { prefs.lastSeenNews = AppVersion.NAME; prefs.welcomeDone = true } }
     )
 }
 
@@ -248,6 +249,12 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
     var mapBookId by remember { mutableStateOf<Int?>(null) }
     var showMap by remember { mutableStateOf(false) }
     var openOverdue by remember { mutableStateOf(false) }
+    // Na primeira abertura depois de instalar uma versão nova, mostra uma vez o que mudou.
+    var news by remember { mutableStateOf(DesktopNews.pending(prefs)) }
+    if (news.isNotEmpty()) NewsDialog(news) {
+        runCatching { prefs.lastSeenNews = AppVersion.NAME }
+        news = emptyList()
+    }
 
     /** Executa uma ação da loja e mostra o erro (regra de negócio ou disco) sem derrubar o app. */
     fun act(success: String? = null, block: () -> Unit) {
@@ -1091,6 +1098,12 @@ private fun UpdateCard(dataDir: Path) {
     var update by remember { mutableStateOf<AvailableUpdate?>(null) }
     var installer by remember { mutableStateOf<File?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var showNews by remember { mutableStateOf(false) }
+    if (showNews) {
+        val notes = remember { DesktopNews.installed() }
+        if (notes != null) NewsDialog(listOf(notes)) { showNews = false }
+        else LaunchedEffect(Unit) { status = "Esta versão não tem novidades registradas."; showNews = false }
+    }
     RowCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Atualização", fontWeight = FontWeight.Bold)
@@ -1116,6 +1129,7 @@ private fun UpdateCard(dataDir: Path) {
                         }
                     }
                 }) { Text("Verificar atualização") }
+                OutlinedButton(onClick = { showNews = true }) { Text("Ver novidades") }
                 update?.let { available ->
                     Button(enabled = !busy, onClick = {
                         busy = true

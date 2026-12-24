@@ -32,6 +32,8 @@ sourceSets {
     main {
         kotlin.srcDir("../shared/src/main/kotlin")
         kotlin.srcDir(generatedVersionDir)
+        // Novidades de cada versão (novidades/NOVIDADES.md), mostradas depois de atualizar.
+        resources.srcDir("../novidades")
     }
     test { kotlin.srcDir("../shared/src/test/kotlin") }
 }

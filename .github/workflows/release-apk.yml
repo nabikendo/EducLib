@@ -239,12 +239,34 @@ jobs:
         run: |
           APK_NAME="EducLib-${APP_VERSION}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          # O texto da release é o trecho "## ${APP_VERSION}" de novidades/NOVIDADES.md, o mesmo que o app
+          # mostra depois de atualizar. "### Computador X" vira "**Computador (X)**", como nas releases antigas.
+          NEWS_FILE="$RUNNER_TEMP/novidades.md"
+          awk -v v="$APP_VERSION" '
+            /^[[:space:]]*<!--/ { c = 1 }
+            c { if ($0 ~ /-->/) c = 0; next }
+            /^## / { if (p) exit; p = ($2 == v); next }
+            p
+          ' novidades/NOVIDADES.md \
+            | sed -E 's/^###[[:space:]]+Computador[[:space:]]+([0-9.]+)[[:space:]]*$/**Computador (\1)**/' \
+            | sed -e '/./,$!d' > "$NEWS_FILE"
+          if [ ! -s "$NEWS_FILE" ]; then
+            echo "::warning::novidades/NOVIDADES.md não tem o trecho \"## ${APP_VERSION}\"; a release sai só com as notas geradas."
+          fi
           if [ -f "$RUNNER_TEMP/release-notes.md" ]; then
             RELEASE_TITLE="EducLib ${APP_VERSION} (nova assinatura)"
+            if [ -s "$NEWS_FILE" ]; then
+              { echo ""; cat "$NEWS_FILE"; } >> "$RUNNER_TEMP/release-notes.md"
+            fi
             NOTES_ARGS=(--notes-file "$RUNNER_TEMP/release-notes.md")
           else
             RELEASE_TITLE="EducLib ${APP_VERSION}"
-            NOTES_ARGS=(--generate-notes)
+            # Com --generate-notes, o texto do arquivo fica em cima e a lista de PRs vem embaixo.
+            if [ -s "$NEWS_FILE" ]; then
+              NOTES_ARGS=(--notes-file "$NEWS_FILE" --generate-notes)
+            else
+              NOTES_ARGS=(--generate-notes)
+            fi
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_NAME" --repo "$GITHUB_REPOSITORY" --clobber

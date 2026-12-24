@@ -24,7 +24,12 @@ class DesktopKeyboardTest {
         ImageComposeScene(800, 520, Density(1f)) {
             MaterialTheme { DesktopKeyboardHost(KeyboardTheme.MARFIM, androidx.compose.runtime.remember { PhysicalKeys() }) { Column { OutlinedTextField(text, { text = it }, singleLine = true) } } }
         }.let { s ->
-            fun run(ms: Long) { val end = t + ms; while (t < end) { s.render(t * 1_000_000); t += 16; Thread.sleep(2) } }
+            // As animações seguem o tempo dos quadros, mas segurar a tecla conta o tempo do relógio. Espera os dois: numa
+            // máquina rápida, 700 ms de quadros passavam em menos de 330 ms e as opções da tecla não abriam.
+            fun run(ms: Long) {
+                val end = t + ms; val start = System.nanoTime()
+                while (t < end || System.nanoTime() - start < ms * 1_000_000) { s.render(t * 1_000_000); t += 16; Thread.sleep(2) }
+            }
             fun click(x: Float, y: Float, hold: Long = 40) {
                 s.sendPointerEvent(PointerEventType.Move, Offset(x, y)); s.sendPointerEvent(PointerEventType.Press, Offset(x, y)); run(hold)
                 s.sendPointerEvent(PointerEventType.Release, Offset(x, y)); run(60)

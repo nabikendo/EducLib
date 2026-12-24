@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import com.example.data.BookEntity
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
@@ -33,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** A pergunta "Quantos estão na estante?" é testada num emulador, em InventoryCountTest (androidTest). */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xhdpi", sdk = [35])
 class InventoryViewTest {
@@ -46,7 +46,6 @@ class InventoryViewTest {
     private val prompts = mutableListOf<String>()
     private val files = mutableListOf<String>()
 
-    private fun heap() { System.gc(); val r = Runtime.getRuntime(); println("HEAP usado=${(r.totalMemory() - r.freeMemory()) / 1_000_000}MB max=${r.maxMemory() / 1_000_000}MB prompts=${prompts.size} em ${Throwable().stackTrace[2]}") }
     private fun show() = rule.setContent {
         MyApplicationTheme {
             InventoryView(
@@ -60,34 +59,26 @@ class InventoryViewTest {
             )
         }
     }
-    private fun tap(tag: String) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitForIdle(); heap() }
-    private fun camera(code: String) { nextCode = code; rule.onNodeWithText("CAM").performScrollTo().performClick(); rule.waitForIdle(); heap() }
+    private fun tap(tag: String) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitForIdle() }
+    private fun camera(code: String) { nextCode = code; rule.onNodeWithText("CAM").performScrollTo().performClick(); rule.waitForIdle() }
 
-    @Test fun camera_asksHowMany_thenFinishes_exportsAndResumes() {
-        val main = Thread.currentThread()
-        kotlin.concurrent.thread(isDaemon = true) { repeat(4) { Thread.sleep(5000); println("DUMP $it\n" + main.stackTrace.filter { f -> "LambdaForm" !in f.className }.joinToString("\n") { f -> "  > $f" }) } }
-        heap(); show()
+    @Test fun camera_reads_thenFinishes_exportsAndResumes() {
+        show()
         tap("comecar_inventario")
         camera("9788535914061")
         assertEquals("a câmera reabre com o aviso do livro lido", listOf("“Dom Casmurro” conferido."), prompts)
-        camera("9788535902778")
-        assertEquals("com a pergunta aberta, a câmera espera", 1, prompts.size)
-        rule.onNodeWithTag("contagem").performTextReplacement("9")
-        rule.onNodeWithText("O cadastro tem só 5.").assertExists()
-        rule.onNodeWithTag("contagem").performTextReplacement("3")
-        rule.onNodeWithTag("confirmar_contagem").performClick()
-        rule.waitForIdle()
-        assertEquals("“Química”: 3 de 4 exemplares.", prompts.last())
-        assertEquals(3, state!!.counts["u2"]!!.found)
+        camera("zzz")
+        rule.onNodeWithText("O código zzz não é de nenhum livro cadastrado.").assertExists()
+        assertEquals("código desconhecido não conta nada", setOf("u1"), state!!.counts.keys)
         tap("concluir_inventario")
         assertNotNull(state!!.finishedAt)
-        rule.onNodeWithText("Faltam 2 exemplares.").assertExists()
+        rule.onNodeWithText("Faltam 5 exemplares.").assertExists()
         tap("inventario_pdf")
         rule.waitUntil(5_000) { files.isNotEmpty() }
         assertTrue(files.single().matches(Regex("educlib-inventario-\\d{4}\\.pdf")))
         tap("continuar_inventario")
         assertNull(state!!.finishedAt)
-        assertEquals(setOf("u1", "u2"), state!!.counts.keys)
+        assertEquals(setOf("u1"), state!!.counts.keys)
         tap("descartar_inventario")
         rule.onNodeWithTag("confirmar_descarte").performClick()
         rule.waitForIdle()
@@ -96,7 +87,7 @@ class InventoryViewTest {
 
     @Test fun savedInventory_continues_andTheLastReadingCanBeUndone() {
         state = InventoryState(startedAt = 1_796_000_000_000, counts = mapOf("u1" to com.example.tools.BookCount(1, 1)))
-        heap(); show()
+        show()
         rule.onNodeWithText("1 de 3 livros conferidos").assertExists()
         rule.onNodeWithTag("codigo_inventario").performTextInput("9788535902778")
         rule.onNodeWithTag("codigo_inventario").performImeAction()

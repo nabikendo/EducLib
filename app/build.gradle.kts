@@ -144,4 +144,4 @@ dependencies {
   "ksp"(libs.moshi.kotlin.codegen)
 }
 
-tasks.withType<Test>().configureEach { testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true; events("passed", "failed") } }
+tasks.withType<Test>().configureEach { testLogging { showStandardStreams = true; events("passed", "failed") } }

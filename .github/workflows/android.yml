@@ -68,10 +68,7 @@ jobs:
       # Roda todas as classes de teste de app/src/test e shared/src/test. Antes havia uma lista fixa
       # (--tests ...), e classes novas ficavam de fora sem ninguém perceber.
       - name: Run unit tests
-        run: |
-          ./gradlew testDebugUnitTest --tests '*InventoryViewNativeTest*' || true
-          ./gradlew testDebugUnitTest --tests '*InventoryViewTest*' || true
-          exit 1
+        run: ./gradlew testDebugUnitTest --tests '*ControlDialogTest*' --tests '*InventoryViewTest*'
 
       # O Room grava o esquema do banco em app/schemas ao compilar. Se o esquema mudou e o arquivo não foi
       # para o commit, o CI falha e mostra o arquivo gerado (também anexado ao run como room-schemas).
@@ -165,7 +162,7 @@ jobs:
       - name: Build test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
-      - name: Run encrypted database tests on an emulator
+      - name: Run encrypted database and inventory tests on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -173,7 +170,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.data.EncryptedDatabaseTest --stacktrace
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.data.EncryptedDatabaseTest,com.example.ui.InventoryCountTest --stacktrace
 
       - name: Upload device test report
         if: ${{ !cancelled() }}

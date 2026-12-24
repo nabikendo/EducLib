@@ -1,5 +1,7 @@
 # Plano: reservas com fila
 
+> Concluído: fatias 1 a 4 nos PRs #31 a #36; ordem da fila, recusa de reserva repetida, promoção atômica no Android e a fatia 5 (tela de reservas no computador) no PR seguinte. Detalhes em `tasks/todo.md`.
+
 Estado atual (verificado em main):
 - `ReservationEntity` tem só `bookId`, `bookTitle`, `borrowerName`, `borrowerClass`, `requestDate`. Não há status.
 - `LibraryRepository.createReservation` cria a reserva; `deleteReservationById` remove.

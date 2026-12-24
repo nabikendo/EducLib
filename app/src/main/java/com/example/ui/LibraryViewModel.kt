@@ -392,18 +392,17 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     // --- Reservation Methods ---
+    /** Põe o leitor na fila do livro. [onResult] recebe o motivo da recusa, ou null se reservou. */
     fun createReservation(
         context: Context,
         bookId: Int,
         borrower: BorrowerEntity,
-        onResult: (Boolean) -> Unit
+        onResult: (String?) -> Unit
     ) {
         viewModelScope.launch {
-            val success = repository.createReservation(bookId, borrower.name, borrower.loanClassLabel(), borrower.id)
-            onResult(success)
-            if (success) {
-                triggerAutoBackup(context)
-            }
+            val refusal = runCatching { repository.reserve(bookId, borrower.id) }.getOrElse { "Não foi possível registrar a reserva." }
+            onResult(refusal)
+            if (refusal == null) triggerAutoBackup(context)
         }
     }
 
@@ -422,16 +421,14 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    /** Transforma a reserva em empréstimo, com as mesmas regras do balcão. [onResult] recebe o motivo da recusa, ou null. */
+    /**
+     * Transforma a reserva em empréstimo, com as mesmas regras do balcão e respeitando a fila.
+     * [onResult] recebe o motivo da recusa, ou null.
+     */
     fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            val reader = reservation.borrowerIn(allBorrowers.value)
-            val refusal = when {
-                reservation.status == ReservationEntity.STATUS_REJECTED -> "Esta reserva foi rejeitada."
-                reader == null -> "Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor."
-                else -> runCatching { repository.lendAll(listOf(com.example.desk.DeskItem(reservation.bookId)), reader.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
-            }
-            if (refusal == null) { repository.deleteReservationById(reservation.id); triggerAutoBackup(context) }
+            val refusal = runCatching { repository.promoteReservation(reservation.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
+            if (refusal == null) triggerAutoBackup(context)
             onResult(refusal)
         }
     }

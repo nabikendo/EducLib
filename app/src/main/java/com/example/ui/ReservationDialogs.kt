@@ -63,6 +63,7 @@ fun ReservationCard(
     reservation: ReservationEntity,
     bookAvailable: Boolean,
     borrowerPhone: String? = null,
+    position: Int? = null,
     onPromote: () -> Unit,
     onApprove: () -> Unit = {},
     onReject: () -> Unit = {},
@@ -131,13 +132,14 @@ fun ReservationCard(
             Spacer(Modifier.height(10.dp))
             Column(modifier = Modifier.padding(end = 8.dp)) {
                 Text(reservation.bookTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = ThemeOnBackground)
-                Text("Reservado em ${dateFormat.format(Date(reservation.requestDate))}", style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
+                Text(listOfNotNull(position?.let { "${it}º na fila" }, "reservado em ${dateFormat.format(Date(reservation.requestDate))}").joinToString(" · ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = ThemeSecondaryText)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = when {
                         rejected -> "Reserva rejeitada"
                         reservation.status == ReservationEntity.STATUS_APPROVED -> "Aprovada, aguardando retirada"
                         bookAvailable -> "Exemplar disponível"
+                        position != null && position > 1 -> "Aguardando a vez na fila"
                         else -> "Aguardando devolução de um exemplar"
                     },
                     style = MaterialTheme.typography.labelLarge,

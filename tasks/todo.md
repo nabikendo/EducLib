@@ -20,6 +20,16 @@
 - [x] `DatabaseMigrationTest` abre um banco de cada versão antiga (4 a 14, e depois as exportadas) com dados e confere que nada se perde.
 - Para mudar o banco: subir a `version`, pôr a migração em `AppDatabase.MIGRATIONS`, fazer commit do novo `app/schemas/.../<versão>.json` e acrescentar o valor das colunas novas em `DatabaseMigrationTest.newColumnValues`.
 
+## Reservas com fila
+
+- [x] Fatias 1 a 4 do `tasks/reservas-fila-plano.md` (PRs #31 a #36): status `WAITING`/`APPROVED`/`REJECTED`, regras em `shared`, aprovar e rejeitar no Android.
+- [x] Ordem de atendimento (`bookQueue`): aprovadas primeiro, depois as que esperam, por ordem de chegada; rejeitadas ficam fora. Promover respeita a fila: o exemplar vai para quem está na frente, e aprovar passa a reserva à frente.
+- [x] O balcão não empresta exemplar guardado para a fila: quem não reservou leva só o que sobra; quem está na frente leva pelo balcão e sai da fila.
+- [x] O mesmo leitor não entra duas vezes na fila do mesmo livro, nem reserva o livro que já está com ele (`reservationRefusal`).
+- [x] Android: promover é uma transação só (empréstimo e saída da fila juntos); posição na fila nos cartões e no detalhe do livro.
+- [x] Computador (fatia 5): Reservar no Acervo quando o livro está esgotado; Empréstimos > Reservas com aprovar, rejeitar, emprestar e cancelar (com desfazer).
+- Sem mudança no banco: o campo `status` já existe desde a versão 12.
+
 ## Dados dos leitores cifrados no aparelho
 
 - [x] Android: banco Room cifrado com o SQLCipher (`net.zetetic:sqlcipher-android`). A chave são 32 bytes aleatórios guardados em `noBackupFilesDir/banco.chave`, cifrados por uma chave AES-GCM do Android Keystore (`DatabaseKey`).

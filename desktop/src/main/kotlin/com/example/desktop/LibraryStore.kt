@@ -7,6 +7,7 @@ import com.example.tools.UndoStep
 import com.example.desk.deskRefusal
 import com.example.data.borrowerDeletionRefusal
 import com.example.data.borrowerIn
+import com.example.data.isOf
 import com.example.data.duplicateRefusal
 import com.example.data.linkLoans
 import com.example.data.linkReservations
@@ -35,6 +36,9 @@ import com.example.data.DEFAULT_STUDENT_LOAN_DAYS
 import com.example.data.DEFAULT_TEACHER_LOAN_DAYS
 import com.example.data.RENEWAL_DAYS
 import com.example.data.loanClassLabel
+import com.example.data.canChangeStatus
+import com.example.data.promotionRefusal
+import com.example.data.reservationRefusal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -274,27 +278,83 @@ class LibraryStore(
         val now = clock()
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: throw StoreException("Leitor não encontrado.")
-        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit)?.let { throw StoreException(it) }
+        deskRefusal(items, borrower, d.books, d.loans, now, studentLimit, d.reservations)?.let { throw StoreException(it) }
+        commit { it.withLoans(items, borrower, now) }
+    }
+
+    /** Grava os empréstimos; quem leva o livro sai da fila dele. */
+    private fun LibraryData.withLoans(items: List<DeskItem>, borrower: BorrowerEntity, now: Long): LibraryData {
         val borrowerClass = borrower.loanClassLabel()
-        commit { start ->
-            items.fold(start) { cur, item ->
-                val book = cur.books.first { it.id == item.bookId }
-                val loan = LoanEntity(
-                    id = nextId(cur.loans) { it.id },
-                    bookId = book.id,
-                    bookTitle = book.title,
-                    bookAuthor = book.author,
-                    borrowerName = borrower.name,
-                    borrowerClass = borrowerClass,
-                    loanDate = now,
-                    dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays),
-                    quantity = item.quantity,
-                    borrowerId = borrower.id
-                )
-                cur.copy(loans = cur.loans + loan, books = cur.books.map { if (it.id == book.id) it.afterLoan(item.quantity, now) else it })
-            }
+        val leftQueue = copy(reservations = reservations.filterNot { r ->
+            r.status != ReservationEntity.STATUS_REJECTED && items.any { it.bookId == r.bookId } && r.isOf(borrower)
+        })
+        return items.fold(leftQueue) { cur, item ->
+            val book = cur.books.first { it.id == item.bookId }
+            val loan = LoanEntity(
+                id = nextId(cur.loans) { it.id },
+                bookId = book.id,
+                bookTitle = book.title,
+                bookAuthor = book.author,
+                borrowerName = borrower.name,
+                borrowerClass = borrowerClass,
+                loanDate = now,
+                dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays),
+                quantity = item.quantity,
+                borrowerId = borrower.id
+            )
+            cur.copy(loans = cur.loans + loan, books = cur.books.map { if (it.id == book.id) it.afterLoan(item.quantity, now) else it })
         }
     }
+
+    // ---------------------------------------------------------------- Reservas
+
+    /** Põe o leitor na fila do livro, com as mesmas regras do app Android. Devolve o número da reserva. */
+    fun reserve(bookId: Int, borrowerId: Int): Int {
+        val now = clock()
+        val d = _data.value
+        val book = d.books.firstOrNull { it.id == bookId }
+        val borrower = d.borrowers.firstOrNull { it.id == borrowerId }
+        reservationRefusal(book, borrower, d.reservations, d.loans, now)?.let { throw StoreException(it) }
+        var id = 0
+        commit { cur ->
+            id = nextId(cur.reservations) { it.id }
+            cur.copy(
+                reservations = cur.reservations + ReservationEntity(
+                    id = id, bookId = book!!.id, bookTitle = book.title, borrowerName = borrower!!.name,
+                    borrowerClass = borrower.loanClassLabel(), requestDate = now, borrowerId = borrower.id
+                )
+            )
+        }
+        return id
+    }
+
+    /** Aprova ou rejeita uma reserva que está esperando. */
+    fun setReservationStatus(reservationId: Int, status: String) {
+        val current = _data.value.reservations.firstOrNull { it.id == reservationId } ?: throw StoreException("Esta reserva não existe mais.")
+        if (!canChangeStatus(current.status, status)) throw StoreException("Só uma reserva que está esperando pode ser aprovada ou rejeitada.")
+        commit { d -> d.copy(reservations = d.reservations.map { if (it.id == reservationId) it.copy(status = status) else it }) }
+    }
+
+    /**
+     * Transforma a reserva em empréstimo e tira a reserva da fila numa gravação só. Respeita a ordem
+     * da fila e as regras do balcão.
+     */
+    fun promoteReservation(reservationId: Int) {
+        val now = clock()
+        val d = _data.value
+        val reservation = d.reservations.firstOrNull { it.id == reservationId } ?: throw StoreException("Esta reserva não existe mais.")
+        val reader = reservation.borrowerIn(d.borrowers)
+            ?: throw StoreException("Não foi possível saber de quem é esta reserva. Empreste pelo balcão, escolhendo o leitor.")
+        val book = d.books.firstOrNull { it.id == reservation.bookId }
+        promotionRefusal(reservation, book, reader, now, d.reservations)?.let { throw StoreException(it) }
+        val items = listOf(DeskItem(reservation.bookId))
+        deskRefusal(items, reader, d.books, d.loans, now, studentLimit)?.let { throw StoreException(it) }
+        commit { cur ->
+            cur.withLoans(items, reader, now).let { it.copy(reservations = it.reservations.filterNot { r -> r.id == reservationId }) }
+        }
+    }
+
+    fun cancelReservation(reservationId: Int) = commit { d -> d.copy(reservations = d.reservations.filterNot { it.id == reservationId }) }
 
     fun returnLoan(loanId: Int, quantity: Int = -1) = commitReturns(listOf(loanId to quantity))
 

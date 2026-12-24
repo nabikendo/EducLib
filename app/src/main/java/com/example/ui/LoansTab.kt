@@ -175,9 +175,12 @@ fun LoansTab(viewModel: LibraryViewModel) {
                 items(reservations, key = { it.id }) { reservation ->
                     val book = books.find { it.id == reservation.bookId }
                     val borrowerPhone = reservation.borrowerIn(allBorrowers)?.phone
+                    val position = com.example.data.queuePosition(reservation, reservations)
                     ReservationCard(
                         reservation = reservation,
-                        bookAvailable = (book?.availableQuantity ?: 0) > 0,
+                        // Há exemplar para esta reserva só se sobra um depois de atender quem está na frente.
+                        bookAvailable = position != null && (book?.availableQuantity ?: 0) >= position,
+                        position = position,
                         borrowerPhone = borrowerPhone,
                         onPromote = {
                             viewModel.promoteReservationToLoan(context, reservation) { refusal ->

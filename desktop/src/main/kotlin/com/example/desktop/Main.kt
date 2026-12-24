@@ -587,12 +587,12 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
         title = { Text("Emprestar") },
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
-                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations)
+                LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations, store.overdueBlockDays)
                 problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
         confirmButton = {
-            Button(enabled = state.canLend(data.borrowers, data.books, data.loans, store.studentLimit, data.reservations), onClick = {
+            Button(enabled = state.canLend(data.borrowers, data.books, data.loans, store.studentLimit, data.reservations, store.overdueBlockDays), onClick = {
                 val items = state.itemsFor(borrower!!)
                 try {
                     store.lendAll(items, borrower.id)
@@ -658,6 +658,8 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
                                 fontSize = 12.sp, color = LibraryMuted
                             )
                             if (b.isBlocked(now)) Text("Bloqueado por atraso até ${b.blockedUntil!!.asDate()}", fontSize = 12.sp, color = StatusOverdueRedText)
+                            // Livro em atraso acima do limite de Ajustes: sai sozinho quando o livro volta.
+                            com.example.data.overdueBlockReason(b, data.loans, now, store.overdueBlockDays)?.let { Text(it, fontSize = 12.sp, color = StatusOverdueRedText) }
                         }
                         if (b.isBlocked(now)) TextButton(onClick = { act("Bloqueio removido.") { store.clearBlock(b.id) } }) { Text("Desbloquear") }
                         IconButton(onClick = { card = b }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Carteirinha") }
@@ -1012,6 +1014,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                 }
             }
         }
+        RowCard { OverdueBlockSettings(store, act) }
         RowCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Virada de ano", fontWeight = FontWeight.Bold)
@@ -1039,6 +1042,29 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
             if (replace) act("Dados substituídos pelos da cópia.") { store.restore(copy) }
             else act("Cópia juntada aos dados daqui.") { store.mergeBackup(copy, preferIncoming) }
             pending = null
+        }
+    }
+}
+
+/**
+ * Bloqueio por atraso: quem está com livro atrasado além do limite não pega outro, nem entra na fila,
+ * até devolver. Muda na hora, como no celular.
+ */
+@Composable
+private fun OverdueBlockSettings(store: LibraryStore, act: Act) {
+    var days by remember { mutableStateOf(store.overdueBlockDays) }
+    val set: (Int) -> Unit = { value -> act(null) { store.setOverdueBlockDays(value); days = value } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Bloqueio por atraso", fontWeight = FontWeight.Bold)
+        Text(
+            if (days < 0) "Desligado: quem está com livro atrasado continua pegando livros. O bloqueio depois de uma devolução atrasada continua valendo."
+            else "Quem está com um livro atrasado além disso não pega outro, nem entra na fila de reservas, até devolver. Vale para professores também.",
+            fontSize = 13.sp, color = LibraryMuted
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { set(days - 1) }, enabled = days > com.example.data.OVERDUE_BLOCK_OFF) { Text("−") }
+            Text(com.example.data.overdueBlockLabel(days), color = LibraryInk, modifier = Modifier.widthIn(min = 240.dp))
+            OutlinedButton(onClick = { set(days + 1) }, enabled = days < com.example.data.MAX_OVERDUE_BLOCK_DAYS) { Text("+") }
         }
     }
 }

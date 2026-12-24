@@ -64,9 +64,12 @@ class LendState(initialBook: BookEntity? = null) {
     fun borrower(all: List<BorrowerEntity>) = reader.firstOrNull()?.let { r -> all.firstOrNull { it.id == r.id } }
 
     /** Põe no balcão o que a câmera leu. Devolve true se reconheceu. */
-    fun scan(code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, now: Long): Boolean {
+    fun scan(
+        code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, now: Long,
+        overdueBlockDays: Int = com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
+    ): Boolean {
         when (val found = readCode(code, borrowers, books)) {
-            is Scanned.Reader -> { reader = readerOptions(listOf(found.borrower), loans, now); note = null; return true }
+            is Scanned.Reader -> { reader = readerOptions(listOf(found.borrower), loans, now, overdueBlockDays); note = null; return true }
             is Scanned.Title -> {
                 val option = bookOptions(listOf(found.book)).single()
                 note = when {
@@ -93,11 +96,12 @@ fun LendForm(
     teacherDays: Long,
     studentLimit: Int = 0,
     reservations: List<ReservationEntity> = emptyList(),
+    overdueBlockDays: Int = com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS,
     scanButton: (@Composable () -> Unit)? = null,
     onRegister: ((String) -> Unit)? = null
 ) {
     val now = remember { System.currentTimeMillis() }
-    val readers = remember(borrowers, loans) { readerOptions(borrowers, loans, now) }
+    val readers = remember(borrowers, loans, overdueBlockDays) { readerOptions(borrowers, loans, now, overdueBlockDays) }
     val titles = remember(books) { bookOptions(books) }
     val borrower = state.borrower(borrowers)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -116,7 +120,7 @@ fun LendForm(
             val book = books.firstOrNull { it.id == item.bookId }
             if (book != null && book.availableQuantity > 1) Quantity(book, item.quantity) { state.quantities[book.id] = it }
         }
-        val problem = state.note ?: borrower?.let { if (state.items.isEmpty()) deskRefusal(listOf(DeskItem(-1)), it, books, loans, now, studentLimit)?.takeIf { m -> m != "Livro não encontrado." } else deskRefusal(state.itemsFor(it), it, books, loans, now, studentLimit, reservations) }
+        val problem = state.note ?: borrower?.let { if (state.items.isEmpty()) deskRefusal(listOf(DeskItem(-1)), it, books, loans, now, studentLimit, overdueBlockDays = overdueBlockDays)?.takeIf { m -> m != "Livro não encontrado." } else deskRefusal(state.itemsFor(it), it, books, loans, now, studentLimit, reservations, overdueBlockDays) }
         if (problem != null) Problem(problem)
         else if (borrower != null && state.chosen.isNotEmpty()) {
             val days = if (borrower.type == "Aluno") studentDays else teacherDays
@@ -125,8 +129,15 @@ fun LendForm(
     }
 }
 
-fun LendState.canLend(borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, studentLimit: Int = 0, reservations: List<ReservationEntity> = emptyList()): Boolean =
-    borrower(borrowers).let { it != null && deskRefusal(items.map { i -> if (it.type == "Aluno") i.copy(quantity = 1) else i }, it, books, loans, System.currentTimeMillis(), studentLimit, reservations) == null }
+fun LendState.canLend(
+    borrowers: List<BorrowerEntity>,
+    books: List<BookEntity>,
+    loans: List<LoanEntity>,
+    studentLimit: Int = 0,
+    reservations: List<ReservationEntity> = emptyList(),
+    overdueBlockDays: Int = com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
+): Boolean =
+    borrower(borrowers).let { it != null && deskRefusal(items.map { i -> if (it.type == "Aluno") i.copy(quantity = 1) else i }, it, books, loans, System.currentTimeMillis(), studentLimit, reservations, overdueBlockDays) == null }
 
 /** O que gravar: aluno leva sempre um exemplar de cada, mesmo que a quantidade tenha sido mexida antes de trocar o leitor. */
 fun LendState.itemsFor(borrower: BorrowerEntity): List<DeskItem> = if (borrower.type == "Aluno") items.map { it.copy(quantity = 1) } else items

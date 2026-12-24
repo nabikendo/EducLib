@@ -33,14 +33,83 @@ fun LoanEntity.renewals(studentDays: Long, teacherDays: Long): Int {
 
 fun BorrowerEntity.isBlocked(now: Long): Boolean = blockedUntil != null && blockedUntil > now
 
+/*
+ * Bloqueio por atraso em aberto: quem está com um livro atrasado há mais de N dias não pega outro até
+ * devolver. N fica em Ajustes; [OVERDUE_BLOCK_OFF] desliga. O padrão, 0, bloqueia já no primeiro dia de
+ * atraso, que era a regra fixa do balcão antes de virar ajuste.
+ */
+const val OVERDUE_BLOCK_OFF = -1
+const val DEFAULT_OVERDUE_BLOCK_DAYS = 0
+const val MAX_OVERDUE_BLOCK_DAYS = 60
+
+/** Valor guardado em Ajustes já conferido: fora da faixa vale o padrão. */
+fun sanitizeOverdueBlockDays(value: Int?): Int =
+    value?.takeIf { it == OVERDUE_BLOCK_OFF || it in 0..MAX_OVERDUE_BLOCK_DAYS } ?: DEFAULT_OVERDUE_BLOCK_DAYS
+
+/** Dias de atraso contados como no calendário: venceu ontem à tarde e hoje de manhã já é 1 dia. */
+fun LoanEntity.daysLate(now: Long): Long = if (now <= dueDate) 0 else (now - dueDate + DAY_MS - 1) / DAY_MS
+
+/** Texto do ajuste, igual no celular e no computador. */
+fun overdueBlockLabel(days: Int): String = when {
+    days < 0 -> "Desligado"
+    days == 0 -> "Já no primeiro dia de atraso"
+    days == 1 -> "Depois de 1 dia de atraso"
+    else -> "Depois de $days dias de atraso"
+}
+
+/**
+ * O empréstimo em aberto que bloqueia o leitor (o mais atrasado), ou null se ele pode pegar livro.
+ * Bloqueia quando o atraso passa de [limitDays] dias.
+ */
+fun overdueBlockingLoan(borrower: BorrowerEntity, loans: List<LoanEntity>, now: Long, limitDays: Int): LoanEntity? =
+    overdueBlockingLoans(borrower, loans, now, limitDays).firstOrNull()
+
+/** Empréstimos em aberto do leitor com atraso acima do limite, o mais atrasado primeiro. */
+private fun overdueBlockingLoans(borrower: BorrowerEntity, loans: List<LoanEntity>, now: Long, limitDays: Int): List<LoanEntity> =
+    if (limitDays < 0) emptyList()
+    else loans.filter { it.returnDate == null && it.isOf(borrower) && now > it.dueDate + limitDays * DAY_MS }.sortedBy { it.dueDate }
+
+/** Motivo do bloqueio por atraso em aberto, para mostrar na tela, ou null se não há bloqueio. */
+fun overdueBlockReason(borrower: BorrowerEntity, loans: List<LoanEntity>, now: Long, limitDays: Int): String? {
+    val blocking = overdueBlockingLoans(borrower, loans, now, limitDays)
+    val loan = blocking.firstOrNull() ?: return null
+    val late = loan.daysLate(now)
+    val others = blocking.size - 1
+    return buildString {
+        append("${borrower.name} está bloqueado(a) por atraso: “${loan.bookTitle}” está atrasado há ")
+        append(if (late == 1L) "1 dia" else "$late dias")
+        if (others == 1) append(", e mais 1 livro também") else if (others > 1) append(", e mais $others livros também")
+        if (limitDays > 0) append(" (o limite em Ajustes é de ${if (limitDays == 1) "1 dia" else "$limitDays dias"})")
+        append(". Registre a devolução antes de um novo empréstimo.")
+    }
+}
+
+/**
+ * Por que o leitor não pode pegar livro agora, ou null se pode: o bloqueio que vem depois de uma
+ * devolução atrasada ([BorrowerEntity.blockedUntil]) ou um livro em atraso acima do limite de Ajustes.
+ */
+fun readerBlockReason(borrower: BorrowerEntity, loans: List<LoanEntity>, now: Long, limitDays: Int): String? = when {
+    borrower.isBlocked(now) -> "${borrower.name} está bloqueado(a) por atraso até ${dayMonthYear(borrower.blockedUntil!!)}."
+    else -> overdueBlockReason(borrower, loans, now, limitDays)
+}
+
+private fun dayMonthYear(millis: Long): String =
+    java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.forLanguageTag("pt-BR")).format(java.util.Date(millis))
+
 /** Motivo para recusar um empréstimo, ou nulo se pode emprestar. */
-fun loanRefusal(book: BookEntity?, quantity: Int, borrower: BorrowerEntity?, activeLoans: List<LoanEntity>, now: Long): String? = when {
+fun loanRefusal(
+    book: BookEntity?,
+    quantity: Int,
+    borrower: BorrowerEntity?,
+    activeLoans: List<LoanEntity>,
+    now: Long,
+    overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS
+): String? = when {
     book == null -> "Livro não encontrado."
     quantity <= 0 -> "A quantidade deve ser maior que zero."
     book.availableQuantity < quantity -> "Só há ${book.availableQuantity} exemplar(es) disponível(is) de “${book.title}”."
     borrower != null && borrower.isBlocked(now) -> "${borrower.name} está bloqueado(a) por atraso."
-    borrower != null && activeLoans.any { it.isOf(borrower) && it.returnDate == null && now > it.dueDate } ->
-        "${borrower.name} tem empréstimo atrasado. Registre a devolução antes de um novo empréstimo."
+    borrower != null -> overdueBlockReason(borrower, activeLoans, now, overdueBlockDays)
     else -> null
 }
 

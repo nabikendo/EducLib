@@ -23,6 +23,9 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     val studentLoanDays: StateFlow<Long> = _studentLoanDays.asStateFlow()
     private val _studentLimit = MutableStateFlow(0)
     val studentLimit: StateFlow<Int> = _studentLimit.asStateFlow()
+    private val _overdueBlockDays = MutableStateFlow(com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS)
+    /** Dias de atraso em aberto antes de bloquear novos empréstimos; -1 é desligado. */
+    val overdueBlockDays: StateFlow<Int> = _overdueBlockDays.asStateFlow()
 
     /** A última ação que ainda pode ser desfeita, enquanto o aviso está na tela. */
     private val _undo = MutableStateFlow<com.example.tools.UndoStep?>(null)
@@ -50,6 +53,11 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun setStudentLimit(limit: Int) {
         viewModelScope.launch { repository.setStudentLimit(limit); _studentLimit.value = limit }
+    }
+
+    fun setOverdueBlockDays(days: Int) {
+        val value = com.example.data.sanitizeOverdueBlockDays(days)
+        viewModelScope.launch { repository.setOverdueBlockDays(value); _overdueBlockDays.value = value }
     }
 
     fun turnYear(context: Context, moves: List<com.example.tools.ClassMove>, onResult: (com.example.tools.NewYear?) -> Unit) {
@@ -160,6 +168,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             _studentLoanDays.value = repository.getStudentLoanDays()
             _studentLimit.value = repository.getStudentLimit()
+            _overdueBlockDays.value = repository.getOverdueBlockDays()
             _teacherLoanDays.value = repository.getTeacherLoanDays()
         }
         // Save automatic backup whenever books or loans change

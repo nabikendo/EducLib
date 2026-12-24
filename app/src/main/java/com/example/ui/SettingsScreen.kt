@@ -299,6 +299,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
 
     // --- valores mostrados na lista ---
     val studentLimit by viewModel.studentLimit.collectAsStateWithLifecycle()
+    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
     val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
     val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
     var iconChoice by remember { mutableStateOf(AppIconChoices.atual(context)) }
@@ -329,7 +330,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             SettingsGroup(title = "Empréstimos") {
                 SettingsRow(
                     icon = Icons.Outlined.Timer,
-                    title = "Prazos e limite",
+                    title = "Prazos, limite e bloqueio",
                     value = "$studentDays e $teacherDays dias",
                     selected = current == SettingsPage.PRAZOS,
                     onClick = { open(SettingsPage.PRAZOS) }
@@ -461,7 +462,9 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 onStudentDays = { viewModel.setStudentLoanDays(it) },
                 onTeacherDays = { viewModel.setTeacherLoanDays(it) },
                 limit = studentLimit,
-                onLimit = { viewModel.setStudentLimit(it) }
+                onLimit = { viewModel.setStudentLimit(it) },
+                overdueBlockDays = overdueBlockDays,
+                onOverdueBlockDays = { viewModel.setOverdueBlockDays(it) }
             )
             SettingsPage.ICONE -> AppIconGallery(selected = iconChoice) { choice ->
                 AppIconChoices.escolher(context, choice)
@@ -604,7 +607,7 @@ private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.RELATORIOS -> "Relatórios"
     SettingsPage.INVENTARIO -> "Inventário"
     SettingsPage.ANO -> "Virada de ano"
-    SettingsPage.PRAZOS -> "Prazos e limite"
+    SettingsPage.PRAZOS -> "Prazos, limite e bloqueio"
     SettingsPage.ICONE -> "Ícone do app"
     SettingsPage.ORIENTACAO -> "Orientação"
     SettingsPage.BACKUP -> "Cópia de segurança"
@@ -749,7 +752,9 @@ private fun LoanTermsPage(
     onStudentDays: (Long) -> Unit,
     onTeacherDays: (Long) -> Unit,
     limit: Int,
-    onLimit: (Int) -> Unit
+    onLimit: (Int) -> Unit,
+    overdueBlockDays: Int,
+    onOverdueBlockDays: (Int) -> Unit
 ) {
     Column {
     SettingsGroup(footer = "Usado como data de devolução sugerida em cada novo empréstimo.") {
@@ -762,6 +767,18 @@ private fun LoanTermsPage(
         StepperRow(
             label = "Limite por aluno", days = limit.toLong(), min = 0, max = 20, onChange = { onLimit(it.toInt()) },
             value = when (limit) { 0 -> "Sem limite"; 1 -> "1 livro"; else -> "$limit livros" }
+        )
+    }
+    Spacer(Modifier.height(20.dp))
+    SettingsGroup(
+        footer = if (overdueBlockDays < 0) "Quem está com livro atrasado continua pegando livros. O bloqueio depois de uma devolução atrasada continua valendo."
+        else "Quem está com um livro atrasado além disso não pega outro, nem entra na fila de reservas, até devolver. Vale para professores também."
+    ) {
+        StepperRow(
+            label = "Bloquear com atraso", days = overdueBlockDays.toLong(),
+            min = com.example.data.OVERDUE_BLOCK_OFF.toLong(), max = com.example.data.MAX_OVERDUE_BLOCK_DAYS.toLong(),
+            onChange = { onOverdueBlockDays(it.toInt()) },
+            value = com.example.data.overdueBlockLabel(overdueBlockDays)
         )
     }
     }

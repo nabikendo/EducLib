@@ -31,18 +31,22 @@ fun queuePosition(reservation: ReservationEntity, reservations: List<Reservation
 
 /**
  * Motivo para não criar a reserva, ou nulo se pode. O mesmo leitor não entra duas vezes na fila do
- * mesmo livro, nem reserva o livro que já está com ele.
+ * mesmo livro, nem reserva o livro que já está com ele, nem reserva enquanto está bloqueado por atraso.
  */
 fun reservationRefusal(
     book: BookEntity?,
     borrower: BorrowerEntity?,
     reservations: List<ReservationEntity>,
     loans: List<LoanEntity>,
-    now: Long
+    now: Long,
+    overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS
 ): String? = when {
     book == null -> "Livro não encontrado."
     borrower == null -> "Leitor não encontrado."
     borrower.isBlocked(now) -> "Este leitor está bloqueado por atraso."
+    // Quem está bloqueado por um livro atrasado também não entra na fila: segurar um exemplar para
+    // quem não pode levá-lo deixaria os outros leitores esperando.
+    overdueBlockingLoan(borrower, loans, now, overdueBlockDays) != null -> overdueBlockReason(borrower, loans, now, overdueBlockDays)
     reservations.any { it.bookId == book.id && it.status != ReservationEntity.STATUS_REJECTED && it.isOf(borrower) } ->
         "${borrower.name} já está na fila de “${book.title}”."
     loans.any { it.bookId == book.id && it.returnDate == null && it.isOf(borrower) } ->
@@ -81,7 +85,8 @@ fun canChangeStatus(from: String, to: String): Boolean =
 /**
  * Motivo para recusar a promoção de uma reserva a empréstimo, ou nulo se pode promover.
  * Promover exige que a reserva esteja aprovada ou em espera, que o livro tenha exemplar
- * e que o leitor não esteja bloqueado. Com [reservations], respeita a fila: os exemplares
+ * e que o leitor não esteja bloqueado (nem por devolução atrasada, nem por livro em atraso acima do
+ * limite de Ajustes, conferido com [loans]). Com [reservations], respeita a fila: os exemplares
  * disponíveis vão primeiro para quem está na frente (veja [bookQueue]).
  */
 fun promotionRefusal(
@@ -89,7 +94,9 @@ fun promotionRefusal(
     book: BookEntity?,
     borrower: BorrowerEntity?,
     now: Long,
-    reservations: List<ReservationEntity> = emptyList()
+    reservations: List<ReservationEntity> = emptyList(),
+    loans: List<LoanEntity> = emptyList(),
+    overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS
 ): String? {
     val ahead = (queuePosition(reservation, reservations) ?: 1) - 1
     return when {
@@ -97,6 +104,9 @@ fun promotionRefusal(
         book == null -> "Livro não encontrado."
         book.availableQuantity < 1 -> "Não há exemplar disponível de “${book.title}”."
         borrower != null && borrower.isBlocked(now) -> "Leitor bloqueado por atraso."
+        // A reserva de quem está com livro atrasado acima do limite não vira empréstimo até a devolução.
+        borrower != null && overdueBlockingLoan(borrower, loans, now, overdueBlockDays) != null ->
+            overdueBlockReason(borrower, loans, now, overdueBlockDays)
         book.availableQuantity <= ahead -> buildString {
             append(if (ahead == 1) "Há 1 reserva antes desta na fila." else "Há $ahead reservas antes desta na fila.")
             append(" Empreste primeiro para quem está na frente")

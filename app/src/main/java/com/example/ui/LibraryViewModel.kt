@@ -40,18 +40,35 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         _undo.value = null
         viewModelScope.launch {
             val done = runCatching { repository.undo(step) }.getOrDefault(false)
+            if (done) _reached.update { it - reachedBy(step) }
             onResult(done)
             if (done) triggerAutoBackup(context)
         }
     }
 
-    /** Executa [action] e, se ela deu certo, oferece desfazer. */
-    private suspend fun <T> undoable(message: String, worked: (T) -> Boolean, action: suspend () -> T): T {
+    /** Executa [action] e, se ela deu certo, oferece desfazer. Numa devolução, separa também quem da fila avisar. */
+    private suspend fun <T> undoable(message: String, worked: (T) -> Boolean, returning: Boolean = false, action: suspend () -> T): T {
         val before = repository.createBackupSnapshot()
         val result = action()
-        if (worked(result)) _undo.value = com.example.tools.UndoStep(message, before, repository.createBackupSnapshot())
+        if (worked(result)) {
+            val step = com.example.tools.UndoStep(message, before, repository.createBackupSnapshot())
+            _undo.value = step
+            if (returning) _reached.update { it + reachedBy(step) }
+        }
         return result
     }
+
+    /**
+     * Reservas que ganharam exemplar numa devolução e cujo leitor ainda não foi avisado. As devoluções do
+     * modo balcão esperam aqui até alguém sair dele: o monitor não vê telefones nem abre o WhatsApp.
+     */
+    private val _reached = MutableStateFlow<Set<Int>>(emptySet())
+    val reached: StateFlow<Set<Int>> = _reached.asStateFlow()
+
+    fun dismissReached(ids: Set<Int>) = _reached.update { it - ids }
+
+    private fun reachedBy(step: com.example.tools.UndoStep): Set<Int> =
+        com.example.notice.reachedReservations(step.before.books, step.after.books, step.after.reservations).map { it.id }.toSet()
 
     /** Datas dos bimestres para o relatório em PDF. Ficam só neste aparelho, no banco cifrado. */
     private val _terms = MutableStateFlow(com.example.tools.Terms.DEFAULT)
@@ -194,6 +211,15 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     val reservations: StateFlow<List<ReservationEntity>> = repository.allReservations
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * As reservas que têm exemplar guardado agora, inclusive as de leitores bloqueados, com o motivo. Sai só
+     * depois de ler tudo do banco: com os leitores ainda por carregar, o aviso abriria sem o telefone.
+     */
+    val readyReservations: StateFlow<List<com.example.notice.ReadyReservation>> =
+        combine(repository.allBooks, repository.allReservations, repository.allBorrowers, repository.allLoans, _overdueBlockDays) { books, reservations, borrowers, loans, blockDays ->
+            com.example.notice.readyReservations(books, reservations, borrowers, loans, System.currentTimeMillis(), blockDays)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, replayExpirationMillis = 0), emptyList())
 
     val shelves: StateFlow<List<ShelfEntity>> = repository.allShelves
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -439,7 +465,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun returnAll(context: Context, loanIds: List<Int>, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val done = runCatching { undoable(if (loanIds.size == 1) "Livro devolvido." else "${loanIds.size} livros devolvidos.", { r: Boolean -> r }) { repository.returnAll(loanIds) } }.getOrDefault(false)
+            val done = runCatching { undoable(if (loanIds.size == 1) "Livro devolvido." else "${loanIds.size} livros devolvidos.", { r: Boolean -> r }, returning = true) { repository.returnAll(loanIds) } }.getOrDefault(false)
             onResult(done)
             if (done) triggerAutoBackup(context)
         }
@@ -457,7 +483,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun returnBook(context: Context, loanId: Int, returnedQuantity: Int = -1, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val success = undoable("Devolução registrada.", { r: Boolean -> r }) { repository.returnLoan(loanId, returnedQuantity) }
+            val success = undoable("Devolução registrada.", { r: Boolean -> r }, returning = true) { repository.returnLoan(loanId, returnedQuantity) }
             onResult(success)
             if (success) {
                 triggerAutoBackup(context)

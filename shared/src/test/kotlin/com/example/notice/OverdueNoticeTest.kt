@@ -50,7 +50,8 @@ class OverdueNoticeTest {
         val loans = listOf(loan(1, "Dom Casmurro", due = now - 2 * DAY_MS), loan(2, "O Cortiço", due = now - 6 * DAY_MS))
         val group = overdueGroupFor(loans[0], loans, listOf(ana, outraAna), now)
         assertEquals(2, group.loans.size)
-        val alone = overdueGroupFor(loan(9, "Em dia", due = now + DAY_MS), loans, listOf(ana), now)
+        // Leitor sem nenhum atraso: o aviso fica só com o empréstimo pedido.
+        val alone = overdueGroupFor(loan(9, "Em dia", due = now + DAY_MS, borrowerId = 2, cls = "Aluno - 8º B"), loans, listOf(ana, outraAna), now)
         assertEquals(listOf("Em dia"), alone.loans.map { it.bookTitle })
     }
 

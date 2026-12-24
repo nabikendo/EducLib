@@ -79,6 +79,32 @@ Os instaladores trazem o próprio Java, então não é preciso instalar mais nad
 
 `../gradlew packageDeb` gera o `.deb` no Linux; `../gradlew packageMsi packageExe` gera os instaladores no Windows. Para publicar, atualize `version` em `desktop/build.gradle.kts` e envie para a `main` uma tag `desktop-vX.Y.Z` igual à versão: o workflow *Release Desktop* gera os instaladores no Windows e no Ubuntu 22.04 e cria a release, sem marcá-la como a mais recente, para não interferir na atualização do app Android. O código sem dependência de Android (entidades, formato de backup, regras de empréstimo, busca e mapa 3D) fica em [`shared/`](shared) e é compilado pelos dois apps.
 
+### Assinatura das atualizações do computador
+
+O workflow *Release Desktop* assina a lista `SHA256SUMS.txt` com uma chave Ed25519 e publica a assinatura como `SHA256SUMS.txt.sig` (64 bytes). O atualizador do app só aceita um instalador quando essa assinatura confere com a chave pública embutida em [`desktop/src/main/resources/educlib-update-signing-key.pem`](desktop/src/main/resources) e o SHA-256 do arquivo baixado confere com a lista. Assim ele sabe que o instalador saiu do workflow do projeto, e não só que chegou inteiro. Versões do app até a 1.6.0 continuam conferindo apenas o SHA-256.
+
+A chave privada fica só no secret `DESKTOP_UPDATE_SIGNING_KEY` do GitHub Actions. Para criar a chave uma única vez, com o OpenSSL (no Windows ele vem no Git Bash):
+
+```bash
+openssl genpkey -algorithm ed25519 -out educlib-update-signing-key.private.pem
+openssl pkey -in educlib-update-signing-key.private.pem -pubout -out educlib-update-signing-key.pem
+```
+
+1. Copie todo o conteúdo de `educlib-update-signing-key.private.pem` (com as linhas `BEGIN` e `END`) para um secret do repositório chamado `DESKTOP_UPDATE_SIGNING_KEY` (*Settings → Secrets and variables → Actions*).
+2. Coloque `educlib-update-signing-key.pem` (a chave **pública**) em `desktop/src/main/resources/` e envie para a `main` antes de gerar a próxima versão do computador.
+3. Guarde o arquivo `.private.pem` num lugar seguro fora do repositório e apague a cópia da pasta de trabalho. Sem ele não é possível assinar versões novas que os apps já instalados aceitem; se ele vazar, troque a chave e publique uma versão nova do app com a chave pública nova.
+
+O workflow para antes de gerar os instaladores se o secret faltar ou não corresponder à chave pública do app.
+
+Para conferir à mão uma release baixada (na pasta com os arquivos):
+
+```bash
+openssl pkeyutl -verify -pubin -inkey educlib-update-signing-key.pem -rawin -in SHA256SUMS.txt -sigfile SHA256SUMS.txt.sig
+sha256sum -c --ignore-missing SHA256SUMS.txt
+```
+
+Os instaladores do Windows (`.msi` e `.exe`) continuam sem assinatura de código da Microsoft (Authenticode). Ela tiraria o aviso "O Windows protegeu o computador", mas exige um certificado pago.
+
 ## Privacidade e backup
 
 Os registros do acervo ficam no armazenamento local do aplicativo. O projeto não exige conta, não sincroniza o acervo em nuvem (a sincronização opcional vai direto do celular ao computador pela rede local) e não envia dados pessoais da biblioteca a serviços de IA. Há duas funções opcionais que usam internet: o verificador consulta a API pública do GitHub para procurar releases e, quando a pessoa inicia a busca de capa, o app consulta provedores de livros usando o ISBN informado. Nomes de leitores, turmas, telefones e histórico de empréstimos não são enviados por essas consultas.

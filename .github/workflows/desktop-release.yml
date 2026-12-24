@@ -181,7 +181,7 @@ jobs:
         run: |
           V="${{ needs.verify.outputs.version }}"
           cat > notes.md <<NOTES
-          Primeira versão do EducLib para computador, com o mesmo formato de dados do app Android.
+          EducLib $V para computador, com o mesmo formato de dados do app Android. As novidades desta versão aparecem no programa depois de atualizar.
 
           **O que tem:** acervo, leitores, empréstimos e devoluções (prazos, devolução parcial, renovação e bloqueio por atraso iguais aos do Android), estantes e o mapa 3D com busca de livros. A medição com realidade aumentada continua só no Android.
 
@@ -193,9 +193,9 @@ jobs:
 
           Os instaladores já trazem o Java. Para conferir os arquivos, use \`SHA256SUMS.txt\`; a lista é assinada em \`SHA256SUMS.txt.sig\` (veja o README).
 
-          **Atualizações:** em *Backup e configurações → Atualização*, o app procura versões novas, confere a assinatura da lista de instaladores, baixa o instalador e confere o SHA-256 antes de você abrir. Ele não instala nada sozinho.
+          **Atualizações:** em *Ajustes*, o app procura versões novas, confere a assinatura da lista de instaladores, baixa o instalador e confere o SHA-256 antes de você abrir. Ele não instala nada sozinho.
 
-          **Dados:** ficam só no computador (\`%APPDATA%\\EducLib\` ou \`~/.local/share/educlib\`). Para trazer o acervo do celular, exporte o backup JSON no Android e use *Backup → Importar backup*; a importação substitui os dados do computador.
+          **Dados:** ficam só no computador, cifrados (\`%APPDATA%\\EducLib\` ou \`~/.local/share/educlib\`). Para trazer o acervo do celular, use *Ajustes → Sincronizar com o celular*, pelo Wi-Fi, ou salve uma cópia protegida no Android e abra em *Ajustes → Importar cópia*; você escolhe entre juntar com o que já existe e substituir tudo.
 
           Licença: GPL-3.0-or-later.
           NOTES

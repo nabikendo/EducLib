@@ -371,9 +371,8 @@ class UpdateLogicTest {
     }
 
     @Test
-    fun embeddedKeyIsValidWhenPresent() {
-        // O arquivo entra no repositório quando a chave das releases for criada. Se existir, precisa ser lido.
-        val resource = UpdateSignature::class.java.getResource(UpdateSignature.PUBLIC_KEY_RESOURCE)
-        if (resource != null) assertNotNull(UpdateSignature.embeddedPublicKey())
+    fun embeddedKeyIsPresentAndValid() {
+        // Sem a chave pública dentro do app, o atualizador recusaria todas as versões novas.
+        assertNotNull(UpdateSignature.embeddedPublicKey())
     }
 }

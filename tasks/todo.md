@@ -94,7 +94,7 @@
 ## Pendências (precisam de decisão ou de teste em aparelho)
 
 - [ ] Ligar o R8 (`isMinifyEnabled`) no release. Precisa de regras para Moshi (reflexão), Room e ARCore e de teste num aparelho antes de publicar.
-- [ ] Assinatura das atualizações do computador: o código está pronto (lista `SHA256SUMS.txt` assinada com Ed25519 e conferida pelo atualizador). Falta criar a chave, salvar o secret `DESKTOP_UPDATE_SIGNING_KEY` e enviar a chave pública (ver README). Assinatura Authenticode dos instaladores do Windows exige certificado pago: decisão do dono do repositório.
+- [ ] Assinatura das atualizações do computador: o código está pronto (lista `SHA256SUMS.txt` assinada com Ed25519 e conferida pelo atualizador). A chave foi criada e a pública está em `desktop/src/main/resources/`. Falta confirmar o secret `DESKTOP_UPDATE_SIGNING_KEY` na primeira execução do *Release Desktop*, que para antes de gerar os instaladores se as duas não combinarem. Assinatura Authenticode dos instaladores do Windows exige certificado pago: decisão do dono do repositório.
 - [ ] Atualizar dependências: `biometric` alfa, lifecycle, navigation, activity e Room. Testar cada atualização no CI e num aparelho.
 - [ ] Trocar o pacote `com.example` por um nome próprio (o `applicationId` não muda). Toca todos os arquivos; fazer num PR só para isso.
 - [ ] Apagar as branches remotas já integradas e a tag duplicada `V16.6.0` (decisão do dono do repositório).

@@ -24,6 +24,14 @@ class DesktopPreferencesTest {
         assertFalse(again.updateCheck || again.dailyCopy)
     }
 
+    @Test fun inventory_continuesAfterRestart_andCanBeDiscarded() {
+        val state = com.example.tools.InventoryState("n1", 5, null, null, mapOf("u1" to com.example.tools.BookCount(2, 3), "#7" to com.example.tools.BookCount(1, 1)), setOf("u9"))
+        DesktopPreferences(dir).inventory = state
+        assertEquals(state, DesktopPreferences(dir).inventory)
+        DesktopPreferences(dir).inventory = null
+        assertEquals(null, DesktopPreferences(dir).inventory)
+    }
+
     @Test fun damagedFile_doesNotStopTheApp() {
         Files.writeString(dir.resolve("preferencias.properties"), "aviso_atrasos=\\u12")
         assertFalse(DesktopPreferences(dir).overdueNotice)

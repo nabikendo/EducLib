@@ -41,6 +41,12 @@ class DesktopPreferences(private val dataDir: Path) {
         get() = termsState
         set(value) { store("bimestres", com.example.tools.Terms.encode(value)); termsState = value }
 
+    /** O inventário em andamento ou o último concluído, no formato de [com.example.tools.InventoryState.encode]. */
+    private var inventoryState by mutableStateOf(com.example.tools.InventoryState.decode(values.getProperty("inventario")))
+    var inventory: com.example.tools.InventoryState?
+        get() = inventoryState
+        set(value) { store("inventario", value?.encode().orEmpty()); inventoryState = value }
+
     var reduceTransparency by flag("sem_transparencia")
     var style by choice("estilo", AppStyle.VIDRO) { AppStyle.valueOf(it) }
     var mode by choice("modo", AppMode.SISTEMA) { AppMode.valueOf(it) }

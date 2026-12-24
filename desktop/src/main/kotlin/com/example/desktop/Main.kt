@@ -329,7 +329,10 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
                         data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) },
                         onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }, terms = prefs.terms, onTermsChange = { t -> act(null) { prefs.terms = t } }
                     ) }
-                    Section.INVENTORY -> ToolScreen("Inventário", "Use um leitor de código de barras USB ou digite o ISBN") { InventoryView(data.books, data.shelves, data.positions, { name, csv -> saveCsv(name, csv, ::act) }) }
+                    Section.INVENTORY -> ToolScreen("Inventário", "Use um leitor de código de barras USB ou digite o ISBN") { InventoryView(
+                        data.books, data.shelves, data.positions, prefs.inventory, { next -> act(null) { prefs.inventory = next } },
+                        onExport = { name, csv -> saveCsv(name, csv, ::act) }, onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }
+                    ) }
                     Section.SETTINGS -> SettingsScreen(store, dataDir, ::act, prefs)
                 }
         }

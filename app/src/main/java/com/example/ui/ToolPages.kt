@@ -109,15 +109,21 @@ internal fun InventoryPage(viewModel: LibraryViewModel) {
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
     val shelves by viewModel.shelves.collectAsStateWithLifecycle()
     val positions by viewModel.positions.collectAsStateWithLifecycle()
-    InventoryView(books, shelves, positions, { name, csv -> shareCsv(context, name, csv) }, scanButton = { ContinuousScan(it) })
+    val saved by viewModel.inventory.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.loadInventory() }
+    val inventory = saved ?: return // ainda lendo o que está guardado
+    InventoryView(
+        books, shelves, positions, inventory.state, viewModel::setInventory,
+        onExport = { name, csv -> shareCsv(context, name, csv) }, onExportPdf = { name, pdf -> sharePdf(context, name, pdf) },
+        scanButton = { prompt, onPrompted, onCode -> ContinuousScan(prompt, onPrompted, onCode) }
+    )
 }
 
-/** Lê um livro atrás do outro: a câmera reabre sozinha até a pessoa voltar. */
+/** Lê um livro atrás do outro: a câmera reabre a cada [prompt] novo, até a pessoa voltar. */
 @Composable
-private fun ContinuousScan(onCode: (String) -> String) {
-    var prompt by remember { mutableStateOf<String?>(null) }
-    val scan = rememberCodeScanner { code -> prompt = onCode(code) }
-    LaunchedEffect(prompt) { prompt?.let { prompt = null; scan(ScanTarget("$it\nLeia o próximo ou volte para terminar.", beep = true)) } }
+private fun ContinuousScan(prompt: String?, onPrompted: () -> Unit, onCode: (String) -> Unit) {
+    val scan = rememberCodeScanner(onCode)
+    LaunchedEffect(prompt) { prompt?.let { onPrompted(); scan(ScanTarget("$it\nLeia o próximo ou volte para terminar.", beep = true)) } }
     IconButton(onClick = { scan(ScanTarget("Aponte para o código do livro", beep = true)) }, modifier = Modifier.padding(start = 6.dp).size(56.dp)) {
         Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler com a câmera", tint = LibraryForest)
     }

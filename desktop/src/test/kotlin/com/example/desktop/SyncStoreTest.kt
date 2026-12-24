@@ -1,9 +1,12 @@
 package com.example.desktop
 
+import com.example.data.BackupFormat
 import com.example.data.BookEntity
+import com.example.data.BorrowerEntity
 import com.example.data.DAY_MS
 import com.example.data.LocalCrypto
 import com.example.sync.SyncNetwork
+import com.example.sync.SyncPrompt
 import com.example.sync.SyncResult
 import com.example.sync.SyncServer
 import com.example.sync.SyncSession
@@ -13,8 +16,10 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Sincronização de dois computadores de teste, como se um deles fosse o celular. */
@@ -57,5 +62,174 @@ class SyncStoreTest {
         // Abrir de novo lê o mesmo pareamento.
         val reopened = LibraryStore(dirA.resolve("biblioteca.json")) { now }
         assertEquals(listOf("Celular"), reopened.syncState.load().peers.map { it.name })
+    }
+
+    private fun open(dir: Path) = LibraryStore(dir.resolve("biblioteca.json")) { ++time }
+    private var time = now
+
+    private fun sync(phone: LibraryStore, computer: LibraryStore, allowRemoval: Boolean = false): SyncResult {
+        val done = LinkedBlockingQueue<Any>()
+        val prompt = object : SyncPrompt {
+            override fun confirmPairing(peerName: String, code: String) = true
+            override fun confirmRemoval(peerName: String, what: String) = allowRemoval
+        }
+        return SyncServer(
+            SyncSession(computer.syncState, "Computador", computer.syncLibrary), "Computador", allowPairing = { true }, prompt = prompt,
+            onResult = { done.add(it) }, onError = { done.add(it) }, preferredPort = 0, discoveryPort = 0
+        ).use { server ->
+            SyncNetwork.sync("127.0.0.1", server.port, SyncSession(phone.syncState, "Celular", phone.syncLibrary), prompt)
+                .also { assertTrue(done.poll(10, TimeUnit.SECONDS) is SyncResult) }
+        }
+    }
+
+    private fun LibraryStore.titles() = data.value.books.map { it.title }.toSet()
+    private fun LibraryStore.idOf(title: String) = data.value.books.first { it.title == title }.id
+
+    @Test
+    fun deletionsTravelAndSurviveReopeningTheProgram() {
+        val phone = open(dirB)
+        listOf("Um", "Dois", "Três").forEach { phone.saveBook(book(it)) }
+        val ana = phone.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", classRoom = "7A"))
+        sync(phone, open(dirA))
+        phone.deleteBook(phone.idOf("Dois"))
+        phone.deleteBorrower(ana)
+        // Fechou e abriu os dois programas: a base está no arquivo de dados.
+        val computer = open(dirA)
+        val result = sync(open(dirB), computer)
+        assertEquals(2, result.thereRemoved)
+        assertEquals(setOf("Um", "Três"), computer.titles())
+        assertTrue(computer.data.value.borrowers.isEmpty())
+        assertEquals(setOf("Um", "Três"), open(dirA).titles())
+    }
+
+    @Test
+    fun goingBackToTheBakFileOrLosingTheFileDeletesNothingOnThePhone() {
+        val phone = open(dirB)
+        phone.saveBook(book("Antigo"))
+        var computer = open(dirA)
+        sync(phone, computer)
+        val old = Files.readAllBytes(dirA.resolve("biblioteca.json"))
+        (1..5).forEach { phone.saveBook(book("Novo $it")) }
+        sync(phone, computer)
+        assertEquals(6, computer.titles().size)
+
+        // O arquivo principal se perdeu e alguém voltou ao anterior, sem os cinco livros novos.
+        Files.write(dirA.resolve("biblioteca.json"), old)
+        computer = open(dirA)
+        assertEquals(setOf("Antigo"), computer.titles())
+        assertEquals(0, sync(phone, computer).removedHere)
+        assertEquals(6, phone.titles().size)
+        assertEquals(6, computer.titles().size)
+
+        // Sem arquivo nenhum.
+        Files.delete(dirA.resolve("biblioteca.json"))
+        computer = open(dirA)
+        assertEquals(0, sync(phone, computer, allowRemoval = true).removedHere)
+        assertEquals(6, phone.titles().size)
+        assertEquals(6, computer.titles().size)
+    }
+
+    @Test
+    fun replacingTheDataWithACopyDeletesNothingOnThePhone() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        val copy = BackupFormat.fromJson(phone.exportJson())!!
+        phone.saveBook(book("Dois"))
+        sync(phone, computer)
+        computer.importBackup(copy)
+        sync(phone, computer, allowRemoval = true)
+        assertEquals(setOf("Um", "Dois"), phone.titles())
+        assertEquals(setOf("Um", "Dois"), computer.titles())
+    }
+
+    @Test
+    fun photosTravelAndFollowTheRecord() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        val dois = phone.saveBook(book("Dois"))
+        val ana = phone.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", classRoom = "7A"))
+        phone.setCover(dois, byteArrayOf(1, 2, 3))
+        phone.readerPhotos.save(ana, byteArrayOf(4, 5))
+        computer.saveBook(book("Outro")) // para os números não coincidirem
+        computer.saveBook(book("Mais um"))
+        assertEquals(2, sync(phone, computer).photos!!.sent)
+        assertContentEquals(byteArrayOf(1, 2, 3), Files.readAllBytes(computer.covers.file(computer.idOf("Dois"))))
+        assertContentEquals(byteArrayOf(4, 5), Files.readAllBytes(computer.readerPhotos.file(computer.data.value.borrowers.single().id)))
+
+        // Capa trocada no computador, que não mexe na data do registro.
+        computer.setCover(computer.idOf("Dois"), byteArrayOf(9))
+        assertEquals(1, sync(phone, computer).photos!!.received)
+        assertContentEquals(byteArrayOf(9), Files.readAllBytes(phone.covers.file(dois)))
+
+        // Capa tirada no computador: sai do celular e não volta, mesmo reabrindo.
+        computer.setCover(computer.idOf("Dois"), null)
+        assertEquals(1, sync(phone, open(dirA)).photos!!.removedHere)
+        assertNull(phone.covers.find(dois))
+
+        // A pasta de fotos do computador se perdeu: a foto volta do celular em vez de sumir dos dois.
+        val again = open(dirA)
+        again.readerPhotos.ids().forEach(again.readerPhotos::remove)
+        sync(phone, again)
+        assertEquals(1, again.readerPhotos.ids().size)
+
+        // Leitor apagado no celular: a foto dele sai do computador.
+        phone.deleteBorrower(ana)
+        sync(phone, again)
+        assertTrue(again.readerPhotos.ids().isEmpty())
+    }
+
+    @Test
+    fun aBookWhoseCoverWasJustChangedHereIsNotDeletedByThePhone() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        phone.saveBook(book("Dois"))
+        sync(phone, computer)
+        computer.setCover(computer.idOf("Um"), byteArrayOf(9))
+        computer.setCover(computer.idOf("Dois"), null) // nada mudou: salvar sem capa não conta como edição
+        phone.deleteBook(phone.idOf("Um"))
+        phone.deleteBook(phone.idOf("Dois"))
+        assertEquals(1, sync(phone, computer).kept)
+        assertEquals(setOf("Um"), phone.titles())
+        assertEquals(setOf("Um"), computer.titles())
+        assertContentEquals(byteArrayOf(9), Files.readAllBytes(phone.covers.file(phone.idOf("Um"))))
+    }
+
+    @Test
+    fun whatIsRememberedStaysOutOfExportedCopiesAndIsForgottenWithThePhone() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        val plain = open(dirA).exportJson().length
+        sync(phone, computer)
+        assertFalse(computer.exportJson().contains("sincronizacao"))
+        assertTrue(plain < computer.exportJson().length)
+        // O arquivo de dados continua sendo uma cópia que as versões anteriores abrem.
+        val file = computer.openLocalCopy(Files.readAllBytes(dirA.resolve("biblioteca.json")))
+        assertTrue(file.contains("\"sincronizacao\""))
+        assertEquals(listOf("Um"), BackupFormat.fromJson(file)!!.books!!.map { it.title })
+        assertFalse(Files.readAllBytes(dirA.resolve("biblioteca.json")).toString(Charsets.ISO_8859_1).contains("sincronizacao"))
+
+        val peer = computer.syncState.load().peers.single()
+        assertFalse(computer.syncLibrary.read(peer.fingerprint).base.isEmpty)
+        computer.syncState.save(computer.syncState.load().withoutPeer(peer.fingerprint))
+        assertTrue(open(dirA).syncLibrary.read(peer.fingerprint).base.isEmpty)
+    }
+
+    @Test
+    fun undoingADeletionAfterTheSyncBringsTheBookBackOnBothSides() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        sync(phone, computer)
+        val step = phone.undoable("Excluído") { phone.deleteBook(phone.idOf("Um")) }!!
+        sync(phone, computer)
+        assertTrue(computer.titles().isEmpty())
+        assertTrue(phone.undo(step))
+        sync(phone, computer)
+        assertEquals(setOf("Um"), computer.titles())
+        assertEquals(setOf("Um"), phone.titles())
     }
 }

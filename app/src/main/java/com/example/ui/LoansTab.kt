@@ -68,6 +68,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
     val books by viewModel.books.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val allBorrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
     val context = LocalContext.current
     
     // "Todos", "Pendentes", "Atrasados", "Reservas"
@@ -174,7 +175,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
             } else {
                 items(reservations, key = { it.id }) { reservation ->
                     val book = books.find { it.id == reservation.bookId }
-                    val borrowerPhone = reservation.borrowerIn(allBorrowers)?.phone
+                    val reader = reservation.borrowerIn(allBorrowers)
+                    val borrowerPhone = reader?.phone
                     val position = com.example.data.queuePosition(reservation, reservations)
                     ReservationCard(
                         reservation = reservation,
@@ -182,6 +184,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         bookAvailable = position != null && (book?.availableQuantity ?: 0) >= position,
                         position = position,
                         borrowerPhone = borrowerPhone,
+                        blockReason = reader?.let { com.example.data.readerBlockReason(it, loans, System.currentTimeMillis(), overdueBlockDays) },
                         onPromote = {
                             viewModel.promoteReservationToLoan(context, reservation) { refusal ->
                                 Toast.makeText(context, refusal ?: "Empréstimo registrado.", Toast.LENGTH_LONG).show()

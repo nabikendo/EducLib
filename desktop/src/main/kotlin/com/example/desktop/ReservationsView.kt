@@ -32,6 +32,8 @@ import com.example.data.BookEntity
 import com.example.data.ReservationEntity
 import com.example.data.queuePosition
 import com.example.data.reservationRefusal
+import com.example.data.readerBlockReason
+import com.example.data.borrowerIn
 import com.example.desk.TokenField
 import com.example.desk.TokenOption
 import com.example.desk.readerOptions
@@ -81,8 +83,12 @@ internal fun ReservationList(
             val available = booksById[r.bookId]?.availableQuantity ?: 0
             // Há exemplar para esta reserva só se sobra um depois de atender quem está na frente.
             val hasCopy = position != null && available >= position
+            // Reserva de leitor bloqueado por atraso não vira empréstimo: o motivo aparece no lugar do botão.
+            val blockReason = if (r.status == ReservationEntity.STATUS_REJECTED) null
+                else r.borrowerIn(data.borrowers)?.let { readerBlockReason(it, data.loans, System.currentTimeMillis(), store.overdueBlockDays) }
             val (state, color) = when {
                 r.status == ReservationEntity.STATUS_REJECTED -> "Rejeitada" to StatusOverdueRedText
+                blockReason != null -> "Leitor bloqueado por atraso" to StatusOverdueRedText
                 r.status == ReservationEntity.STATUS_APPROVED -> (if (hasCopy) "Aprovada · exemplar disponível" else "Aprovada · aguardando devolução") to StatusAvailableGreenText
                 hasCopy -> "Exemplar disponível" to StatusAvailableGreenText
                 available > 0 -> "Aguardando a vez na fila" to StatusBorrowedAmberText
@@ -97,6 +103,7 @@ internal fun ReservationList(
                             listOfNotNull(position?.let { "${it}º na fila" }, "reservado em ${r.requestDate.day()}", state).joinToString(" · ").replaceFirstChar { it.uppercase() },
                             fontSize = 12.sp, color = color
                         )
+                        blockReason?.let { Text(it, fontSize = 12.sp, color = StatusOverdueRedText) }
                     }
                     if (r.status == ReservationEntity.STATUS_WAITING) {
                         TextButton(onClick = { act("Reserva de ${r.borrowerName} rejeitada.") { store.setReservationStatus(r.id, ReservationEntity.STATUS_REJECTED) } }) {
@@ -106,7 +113,7 @@ internal fun ReservationList(
                             Text("Aprovar")
                         }
                     }
-                    if (hasCopy) Button(onClick = { act("Empréstimo registrado para ${r.borrowerName}. Boa leitura!") { store.promoteReservation(r.id) } }) { Text("Emprestar") }
+                    if (hasCopy && blockReason == null) Button(onClick = { act("Empréstimo registrado para ${r.borrowerName}. Boa leitura!") { store.promoteReservation(r.id) } }) { Text("Emprestar") }
                     IconButton(onClick = { undoable("Reserva de ${r.borrowerName} cancelada.") { store.cancelReservation(r.id) } }) {
                         Icon(Icons.Outlined.Close, contentDescription = "Cancelar reserva de ${r.borrowerName}")
                     }
@@ -120,10 +127,10 @@ internal fun ReservationList(
 @Composable
 internal fun ReserveDialog(book: BookEntity, data: LibraryData, store: LibraryStore, act: (String?, () -> Unit) -> Unit, onClose: () -> Unit) {
     val now = remember { System.currentTimeMillis() }
-    val options = remember(data.borrowers, data.loans) { readerOptions(data.borrowers, data.loans, now) }
+    val options = remember(data.borrowers, data.loans) { readerOptions(data.borrowers, data.loans, now, store.overdueBlockDays) }
     var chosen by remember { mutableStateOf<List<TokenOption>>(emptyList()) }
     val reader = chosen.firstOrNull()?.let { c -> data.borrowers.firstOrNull { it.id == c.id } }
-    val problem = reader?.let { reservationRefusal(book, it, data.reservations, data.loans, now) }
+    val problem = reader?.let { reservationRefusal(book, it, data.reservations, data.loans, now, store.overdueBlockDays) }
     val waiting = remember(data.reservations, book.id) { com.example.data.bookQueue(data.reservations, book.id).size }
     AlertDialog(
         onDismissRequest = onClose,

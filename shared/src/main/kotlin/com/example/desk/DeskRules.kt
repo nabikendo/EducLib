@@ -9,6 +9,9 @@ import com.example.data.queueLendRefusal
 import com.example.network.IsbnLookup
 import com.example.data.isOf
 import com.example.data.loanRefusal
+import com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
+import com.example.data.isBlocked
+import com.example.data.overdueBlockingLoan
 import com.example.print.bookCode
 import com.example.print.borrowerCode
 import com.example.ui.isFuzzyMatch
@@ -22,7 +25,16 @@ data class DeskItem(val bookId: Int, val quantity: Int = 1)
  * qualquer um: ou saem todos, ou não sai nenhum. Com [reservations], os exemplares guardados para a
  * fila de reservas não saem pelo balcão (veja [queueLendRefusal]).
  */
-fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<BookEntity>, loans: List<LoanEntity>, now: Long, studentLimit: Int = 0, reservations: List<ReservationEntity> = emptyList()): String? {
+fun deskRefusal(
+    items: List<DeskItem>,
+    borrower: BorrowerEntity?,
+    books: List<BookEntity>,
+    loans: List<LoanEntity>,
+    now: Long,
+    studentLimit: Int = 0,
+    reservations: List<ReservationEntity> = emptyList(),
+    overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS
+): String? {
     if (borrower == null) return "Leitor não encontrado."
     if (items.isEmpty()) return "Escolha pelo menos um livro."
     if (items.distinctBy { it.bookId }.size != items.size) return "O mesmo livro aparece duas vezes."
@@ -31,7 +43,7 @@ fun deskRefusal(items: List<DeskItem>, borrower: BorrowerEntity?, books: List<Bo
         if (has + items.sumOf { it.quantity } > studentLimit)
             return "O limite é de $studentLimit ${if (studentLimit == 1) "livro" else "livros"} por aluno, e ${borrower.name} " + (if (has == 0) "ainda não tem nenhum." else "já está com $has.")
     }
-    return items.firstNotNullOfOrNull { item -> loanRefusal(books.firstOrNull { it.id == item.bookId }, item.quantity, borrower, loans, now) }
+    return items.firstNotNullOfOrNull { item -> loanRefusal(books.firstOrNull { it.id == item.bookId }, item.quantity, borrower, loans, now, overdueBlockDays) }
         ?: items.firstNotNullOfOrNull { item -> books.firstOrNull { it.id == item.bookId }?.let { queueLendRefusal(it, item.quantity, borrower, reservations) } }
 }
 
@@ -104,12 +116,16 @@ internal fun matchRange(query: String, title: String): IntRange? {
     return if (at < 0) null else at until (at + q.length)
 }
 
-fun readerOptions(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, now: Long): List<TokenOption> {
+fun readerOptions(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, now: Long, overdueBlockDays: Int = DEFAULT_OVERDUE_BLOCK_DAYS): List<TokenOption> {
     val late = loans.filter { it.returnDate == null && now > it.dueDate }
     return borrowers.sortedBy { it.name.normalizeForSearch() }.map { b ->
         TokenOption(
             b.id, b.name, "${b.type} · ${b.classRoom.ifBlank { b.identifier }.ifBlank { "sem turma" }}",
-            alert = when { b.blockedUntil != null && b.blockedUntil > now -> "Bloqueado"; late.any { it.isOf(b) } -> "Com atraso"; else -> null },
+            alert = when {
+                b.isBlocked(now) || overdueBlockingLoan(b, late, now, overdueBlockDays) != null -> "Bloqueado"
+                late.any { it.isOf(b) } -> "Com atraso"
+                else -> null
+            },
             keywords = b.identifier
         )
     }

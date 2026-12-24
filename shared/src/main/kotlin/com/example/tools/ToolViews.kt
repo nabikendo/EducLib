@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -244,7 +243,7 @@ fun SchoolYearView(borrowers: List<BorrowerEntity>, loans: List<LoanEntity>, onA
                     Text("Isto não pode ser desfeito. Salve uma cópia de segurança antes.", fontWeight = FontWeight.SemiBold)
                 }
             },
-            confirmButton = { Button(onClick = { confirming = false; onApply(moves.toList()) }, colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText, contentColor = Color.White)) { Text("Virar o ano") } },
+            confirmButton = { Button(onClick = { confirming = false; onApply(moves.toList()) }, colors = ButtonDefaults.buttonColors(containerColor = StatusOverdueRedText, contentColor = LibrarySurface)) { Text("Virar o ano") } },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancelar") } }
         )
     }

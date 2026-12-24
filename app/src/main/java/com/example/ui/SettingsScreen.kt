@@ -80,7 +80,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -91,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryInk
+import com.example.ui.theme.LibraryOnAccent
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryOutline
 import com.example.ui.theme.LibraryPaper
@@ -345,7 +345,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                             onCheckedChange = toggleReminders,
                             colors = SwitchDefaults.colors(
                                 checkedTrackColor = LibraryForest,
-                                checkedThumbColor = Color.White
+                                checkedThumbColor = LibraryOnAccent
                             )
                         )
                     },

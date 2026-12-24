@@ -38,7 +38,7 @@ import com.example.data.BackupCrypto
 import com.example.security.AppLock
 import com.example.ui.theme.*
 
-/** Tudo de aparência numa tela só: estilo, claro ou escuro, cor e transparência. */
+/** Tudo de aparência numa tela só: estilo, claro ou escuro, tamanho da letra, cor e transparência. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ThemePage() {
@@ -74,6 +74,7 @@ internal fun ThemePage() {
                 ) { Text(mode.label, maxLines = 1, softWrap = false) }
             }
         }
+        TextSizeGroup()
         SettingsGroup(
             title = "Cor",
             footer = if (Appearance.systemColorsAvailable) "“Do sistema” usa as cores do papel de parede do Android." else null
@@ -94,6 +95,55 @@ internal fun ThemePage() {
         }
         if (!isExpressive) SettingsGroup(footer = "Deixa as barras opacas. Na economia de bateria isso já acontece sozinho.") {
             SwitchRow("Reduzir transparência", Appearance.reduceTransparency) { Appearance.setReduceTransparency(context, it) }
+        }
+    }
+}
+
+/**
+ * Tamanho da letra. Cada opção aparece no próprio tamanho, comparada com a atual, para a escolha se fazer
+ * olhando. Trocar recria a tela, porque a escala vem da configuração da Activity (veja Appearance.withTextSize);
+ * a página aberta e o que estava digitado voltam pelo rememberSaveable.
+ */
+@Composable
+private fun TextSizeGroup() {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val current = Appearance.textSize
+    SettingsGroup(
+        title = "Tamanho da letra",
+        footer = "Vale para o app inteiro e soma com o tamanho de letra dos ajustes do Android."
+    ) {
+        Column(Modifier.selectableGroup()) {
+            TextSize.entries.forEachIndexed { index, size ->
+                if (index > 0) GroupDivider()
+                val selected = current == size
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            if (!selected) {
+                                Appearance.setTextSize(context, size)
+                                activity?.recreate()
+                            }
+                        }
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val body = MaterialTheme.typography.bodyLarge
+                    val ratio = size.scale / current.scale
+                    Text(
+                        size.label,
+                        style = body.copy(
+                            fontSize = if (body.fontSize.isSp) body.fontSize * ratio else body.fontSize,
+                            lineHeight = if (body.lineHeight.isSp) body.lineHeight * ratio else body.lineHeight
+                        ),
+                        color = LibraryInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RadioButton(selected = selected, onClick = null)
+                }
+            }
         }
     }
 }

@@ -325,7 +325,10 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
                     Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
                     Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue)
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, onOpenMap = { mapBookId = null; showMap = true })
-                    Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) }) }
+                    Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(
+                        data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) },
+                        onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }, terms = prefs.terms, onTermsChange = { t -> act(null) { prefs.terms = t } }
+                    ) }
                     Section.INVENTORY -> ToolScreen("Inventário", "Use um leitor de código de barras USB ou digite o ISBN") { InventoryView(data.books, data.shelves, data.positions, { name, csv -> saveCsv(name, csv, ::act) }) }
                     Section.SETTINGS -> SettingsScreen(store, dataDir, ::act, prefs)
                 }
@@ -400,6 +403,13 @@ private fun ToolScreen(title: String, subtitle: String, content: @Composable () 
 private fun saveCsv(name: String, content: String, act: Act) {
     val file = chooseFile(save = true, suggested = name) ?: return
     act("Planilha salva em ${file.name}.") { Files.writeString(file.toPath(), content) }
+}
+
+/** A pessoa escolhe a pasta e o nome; o PDF não é gravado em nenhum outro lugar. */
+private fun savePdf(name: String, content: ByteArray, act: Act) {
+    val chosen = chooseFile(save = true, suggested = name) ?: return
+    val file = if (chosen.name.endsWith(".pdf", ignoreCase = true)) chosen else File(chosen.parentFile, chosen.name + ".pdf")
+    act("Relatório salvo em ${file.name}.") { Files.write(file.toPath(), content) }
 }
 
 @Composable

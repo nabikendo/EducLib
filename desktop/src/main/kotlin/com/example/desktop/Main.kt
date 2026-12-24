@@ -154,6 +154,7 @@ import com.example.ui.theme.LibrarySurface
 import com.example.ui.theme.LibraryTerracotta
 import com.example.ui.theme.StatusOverdueRedText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Desktop
@@ -296,6 +297,8 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
         act(null) { step = store.undoable(message, block) }
         val done = step ?: return
         scope.launch {
+            // Com o aviso de reserva aberto por cima, o tempo do "Desfazer" só começa quando ele fecha.
+            store.reached.first { it.isEmpty() }
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar(done.message, actionLabel = "Desfazer", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
                 act(null) { if (!store.undo(done)) throw StoreException("Não deu para desfazer: a biblioteca mudou depois disso.") }
@@ -328,6 +331,8 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
             }
         }
     }
+
+    ReadyReservationsPrompt(data, store, ::act)
 
     val glass = rememberGlassState()
     Box(Modifier.fillMaxSize().background(LibraryPaper)) {

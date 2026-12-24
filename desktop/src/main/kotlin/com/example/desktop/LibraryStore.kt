@@ -46,9 +46,11 @@ import com.example.data.loanClassLabel
 import com.example.data.canChangeStatus
 import com.example.data.promotionRefusal
 import com.example.data.reservationRefusal
+import com.example.notice.reachedReservations
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -100,6 +102,15 @@ class LibraryStore(
     private val sealed = SealedFiles.unlock(dataFile, keys)
     private val _data = MutableStateFlow(load())
     val data: StateFlow<LibraryData> = _data.asStateFlow()
+
+    /**
+     * Reservas que ganharam exemplar numa devolução e cujo leitor ainda não foi avisado. As devoluções do
+     * modo balcão esperam aqui até alguém sair dele: o monitor não vê telefones nem abre o WhatsApp.
+     */
+    private val _reached = MutableStateFlow<Set<Int>>(emptySet())
+    val reached: StateFlow<Set<Int>> = _reached.asStateFlow()
+
+    fun dismissReached(ids: Set<Int>) = _reached.update { it - ids }
 
     var studentLoanDays: Long = DEFAULT_STUDENT_LOAN_DAYS
         private set
@@ -205,6 +216,11 @@ class LibraryStore(
         val next = change(_data.value)
         save(next)
         _data.value = next
+        // Desfazer a devolução, emprestar ou cancelar a reserva tira o aviso que esperava.
+        if (_reached.value.isNotEmpty()) {
+            val ready = reachedReservations(emptyList(), next.books, next.reservations).map { it.id }.toSet()
+            _reached.update { it intersect ready }
+        }
     }
 
     private fun save(data: LibraryData) {
@@ -412,7 +428,10 @@ class LibraryStore(
     private fun commitReturns(returns: List<Pair<Int, Int>>) {
         val now = clock()
         if (returns.isEmpty()) throw StoreException("Escolha pelo menos um livro.")
+        val before = _data.value.books
         commit { start -> returns.fold(start) { cur, (id, quantity) -> cur.afterReturn(id, quantity, now) } }
+        val after = _data.value
+        _reached.update { it + reachedReservations(before, after.books, after.reservations).map { r -> r.id } }
     }
 
     private fun LibraryData.afterReturn(loanId: Int, quantity: Int, now: Long): LibraryData {

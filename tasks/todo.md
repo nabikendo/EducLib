@@ -122,3 +122,13 @@
 - A virada de ano muda a turma dos alunos, não a dos professores: depois dela, acerte o campo Turmas de cada professor.
 - O professor não entra sozinho no app: quem está na biblioteca abre o painel ou envia o PDF. Um acesso próprio do professor precisaria de senha por professor e de decidir em que aparelho ele abre.
 - [ ] Conferir a tela e o PDF num celular e no Windows com dados reais.
+
+## Aviso de reserva pelo WhatsApp
+
+- [x] Já existia: fila de reservas, e no Android um item "Avisar no WhatsApp" no menu da reserva, com texto fixo e só para quem tinha telefone. No computador não havia nada.
+- [x] Regras e textos em `shared/.../notice/ReservationNotice.kt`: quem ganhou exemplar na devolução, na ordem da fila, e a mensagem para o aluno ou para o responsável. A janela é a mesma do aviso de atraso.
+- [x] Android e computador: depois de qualquer devolução, a mensagem do próximo da fila abre pronta; com mais de um leitor, abre a lista. Desfazer a devolução tira o aviso.
+- [x] Leitor bloqueado não é chamado: aparece o motivo. Cancelar a reserva dele passa a vez.
+- [x] Modo balcão: o aviso diz só para separar o livro, sem nome nem telefone. A mensagem espera a saída do balcão.
+- [ ] Testar com o WhatsApp de verdade num celular e no computador.
+- O app não guarda quem já foi avisado: isso pediria uma coluna nova no banco.

@@ -28,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,11 +45,12 @@ import org.robolectric.annotation.GraphicsMode
 class DeskModePageTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private lateinit var model: LibraryViewModel
+    private lateinit var repository: LibraryRepository
 
     @After fun leave() = DeskMode.stop(rule.activity)
 
     private fun open() {
-        val repository = LibraryRepository(androidx.room.Room.inMemoryDatabaseBuilder(rule.activity, AppDatabase::class.java).build())
+        repository = LibraryRepository(androidx.room.Room.inMemoryDatabaseBuilder(rule.activity, AppDatabase::class.java).build())
         runBlocking {
             repository.insertBook(BookEntity(title = "Capitães da Areia", author = "Jorge Amado", genre = "", year = 1937, location = "", photoPath = null, totalQuantity = 2, availableQuantity = 2, isbn = "9788535914061"))
             repository.insertBorrower(BorrowerEntity(name = "Ana Souza", type = "Aluno", identifier = "2024001", classRoom = "8º A"))
@@ -110,6 +112,31 @@ class DeskModePageTest {
         rule.waitForIdle()
         rule.onNodeWithText("Cadastrar", substring = true).assertDoesNotExist()
     }
+
+    @Test fun aReservedBookIsSetAside_andTheMessageWaitsForWhoLeavesTheDesk() {
+        open()
+        runBlocking {
+            repository.insertBorrower(BorrowerEntity(name = "Caio Melo", type = "Aluno", identifier = "2024003", classRoom = "8º A", phone = "(63) 98888-7777"))
+            val (book, ana, caio) = Triple(repository.createBackupSnapshot().books.single(), reader("Ana Souza"), reader("Caio Melo"))
+            repository.updateBook(book.copy(totalQuantity = 1, availableQuantity = 1))
+            assertNull(repository.lendAll(listOf(com.example.desk.DeskItem(book.id)), ana))
+            assertNull(repository.reserve(book.id, caio))
+        }
+        waitFor { model.reservations.value.size == 1 && model.loans.value.size == 1 && model.allBooks.value.single().availableQuantity == 0 }
+        rule.onNodeWithTag("balcao_devolver").performClick()
+        rule.waitForIdle()
+        read("campo_leitor", "2024001")
+        rule.onNodeWithTag("confirmar_devolucao").performClick()
+        waitFor { rule.onAllNodesWithText("Livro devolvido. Separe “Capitães da Areia”: está reservado.").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Caio", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Abrir no WhatsApp").assertDoesNotExist()
+        assertEquals("a mensagem espera a saída do balcão", 1, model.reached.value.size)
+
+        rule.onNodeWithTag("desfazer_balcao").performClick()
+        waitFor { model.reached.value.isEmpty() }
+    }
+
+    private suspend fun reader(name: String) = repository.createBackupSnapshot().borrowers.single { it.name == name }.id
 
     @Test fun backDoesNotLeave_andTheModeSurvivesARestart() {
         open()

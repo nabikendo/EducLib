@@ -47,6 +47,7 @@ fun LibraryApp(viewModel: LibraryViewModel) {
             var newsDone by rememberSaveable { mutableStateOf(false) }
             if (!newsDone) WhatsNewPrompt(onDone = { newsDone = true }) else AppUpdatePrompt()
             MainLibraryAppContent(viewModel)
+            if (newsDone) ReadyReservationsPrompt(viewModel)
         }
         }
     }

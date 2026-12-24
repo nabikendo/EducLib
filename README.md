@@ -36,6 +36,7 @@ Documentos complementares: [`IOS_PORTING_GUIDE.md`](IOS_PORTING_GUIDE.md) (contr
 - Relatórios por turma, livros mais lidos e quem mais leu; inventário do acervo ou de uma estante, pela câmera ou por leitor de código, que conta exemplares, continua outro dia e lista o que falta em PDF ou planilha; virada de ano, que passa as turmas, guarda num PDF o histórico de leitura de quem sai e depois apaga os dados dele.
 - Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.
 - Bloqueio por atraso: quem está com um livro atrasado além do limite escolhido em Ajustes → Prazos não pega outro nem entra na fila de reservas até devolver; a tela mostra o motivo. O padrão bloqueia já no primeiro dia de atraso, e o ajuste pode ser desligado.
+- Aviso de reserva: quando um livro volta, o EducLib diz para quem separá-lo e abre a mensagem de WhatsApp já escrita para o próximo da fila, ou para o responsável. Quem envia é a pessoa. No modo balcão, o monitor só vê que o livro deve ser separado; a mensagem espera alguém sair do balcão.
 - Cópia semanal com senha numa pasta escolhida (Android). O computador também grava e abre a cópia `.educlib`.
 - No computador, os mesmos temas, modo escuro e busca de livros com capa do Android.
 - Lembretes locais de devolução, opcionais e configuráveis pela pessoa usuária.

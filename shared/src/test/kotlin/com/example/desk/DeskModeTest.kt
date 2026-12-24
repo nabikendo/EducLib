@@ -46,6 +46,13 @@ class DeskModeTest {
         assertEquals("Rui Costa levou 4 livros. Devolver até ${(now + 15 * DAY_MS).day()}.", lentNotice(rui, listOf(DeskItem(1, 3), DeskItem(2)), now, 7, 15))
     }
 
+    @Test fun aReservedBookIsSetAside_withoutSayingWhoReservedIt() {
+        assertEquals("Livro devolvido.", returnedNotice(1, emptyList()))
+        assertEquals("3 livros devolvidos.", returnedNotice(3, emptyList()))
+        assertEquals("Livro devolvido. Separe “Iracema”: está reservado.", returnedNotice(1, listOf("Iracema")))
+        assertEquals("3 livros devolvidos. Separe “Iracema”, “Senhora” e “Til”: estão reservados.", returnedNotice(3, listOf("Iracema", "Senhora", "Til")))
+    }
+
     @Test fun pin_isOnlyNumbers_andTypedTwice() {
         assertEquals("1234", DeskPin.clean(" 1a2-3٣4"))
         assertEquals(DeskPin.MAX, DeskPin.clean("9".repeat(40)).length)

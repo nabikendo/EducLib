@@ -45,7 +45,9 @@ import com.example.data.LoanEntity
 import com.example.data.BorrowerEntity
 import com.example.data.ReservationEntity
 import com.example.notice.NoticeRecipient
+import com.example.notice.NoticeTarget
 import com.example.notice.OverdueGroup
+import com.example.notice.ReadyReservation
 import com.example.notice.overdueGroupFor
 import com.example.notice.overdueGroups
 import com.example.notice.overdueNoticeText
@@ -82,6 +84,9 @@ fun LoansTab(viewModel: LibraryViewModel) {
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
     var noticeGroup by remember { mutableStateOf<OverdueGroup?>(null) }
     var noticeList by remember { mutableStateOf(false) }
+    var readyList by remember { mutableStateOf(false) }
+    var noticeReady by remember { mutableStateOf<ReadyReservation?>(null) }
+    val ready by viewModel.readyReservations.collectAsStateWithLifecycle()
     val overdueReaders = remember(loans, allBorrowers) { overdueGroups(loans, allBorrowers, System.currentTimeMillis()) }
 
     val filteredLoans = remember(loans, loanFilter, loanSearchQuery) {
@@ -179,17 +184,22 @@ fun LoansTab(viewModel: LibraryViewModel) {
                     )
                 }
             } else {
+                val toCall = ready.count { it.blockReason == null }
+                if (toCall > 0) {
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        ReadyReservationsBanner(count = toCall, onOpen = { readyList = true })
+                    }
+                }
                 items(reservations, key = { it.id }) { reservation ->
                     val book = books.find { it.id == reservation.bookId }
                     val reader = reservation.borrowerIn(allBorrowers)
-                    val borrowerPhone = reader?.phone
                     val position = com.example.data.queuePosition(reservation, reservations)
                     ReservationCard(
                         reservation = reservation,
                         // Há exemplar para esta reserva só se sobra um depois de atender quem está na frente.
                         bookAvailable = position != null && (book?.availableQuantity ?: 0) >= position,
                         position = position,
-                        borrowerPhone = borrowerPhone,
+                        onNotify = ready.firstOrNull { it.id == reservation.id && it.blockReason == null }?.let { r -> { noticeReady = r } },
                         blockReason = reader?.let { com.example.data.readerBlockReason(it, loans, System.currentTimeMillis(), overdueBlockDays) },
                         onPromote = {
                             viewModel.promoteReservationToLoan(context, reservation) { refusal ->
@@ -299,6 +309,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
             onSavePhone = { phone -> viewModel.updateBorrowerPhone(context, group.borrower, phone) }
         )
     }
+    noticeReady?.let { r -> ReservationWhatsAppDialog(r, viewModel, onDismiss = { noticeReady = null }) }
+    if (readyList && noticeReady == null) ReadyReservationsDialog(ready, onDismiss = { readyList = false }, onPick = { noticeReady = it })
     if (noticeList && noticeGroup == null) {
         OverdueNoticesDialog(
             groups = overdueReaders,
@@ -613,31 +625,52 @@ fun OverdueNoticesDialog(groups: List<OverdueGroup>, onDismiss: () -> Unit, onPi
     }
 }
 
-/**
- * Aviso de atraso pronto: junta todos os livros atrasados do leitor numa mensagem, para ele ou para o
- * responsável. O app só abre o WhatsApp (ou outro app) com o texto; quem envia é a pessoa.
- */
+/** Aviso de atraso pronto: junta todos os livros atrasados do leitor numa mensagem. */
 @Composable
 fun OverdueWhatsAppDialog(
     group: OverdueGroup,
     onDismiss: () -> Unit,
     onSavePhone: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val now = remember { System.currentTimeMillis() }
+    WhatsAppNoticeDialog(
+        target = group,
+        title = "Avisar sobre o atraso",
+        subtitle = "${group.name} · " + if (group.books == 1) "1 livro atrasado" else "${group.books} livros atrasados",
+        text = { overdueNoticeText(group, it, now) },
+        onDismiss = onDismiss,
+        onSavePhone = onSavePhone
+    )
+}
+
+/**
+ * Um aviso pronto, de atraso ou de reserva, para o leitor ou para o responsável. O app só abre o WhatsApp
+ * (ou outro app) com o texto; quem envia é a pessoa. [onOpened] roda quando a conversa abriu.
+ */
+@Composable
+internal fun WhatsAppNoticeDialog(
+    target: NoticeTarget,
+    title: String,
+    subtitle: String,
+    text: (NoticeRecipient) -> String,
+    onDismiss: () -> Unit,
+    onSavePhone: (String) -> Unit,
+    onOpened: () -> Unit = onDismiss
+) {
+    val context = LocalContext.current
     var recipient by rememberSaveable { mutableStateOf(NoticeRecipient.READER) }
-    var phone by remember { mutableStateOf(group.phone) }
-    var message by remember(recipient) { mutableStateOf(overdueNoticeText(group, recipient, now)) }
+    var phone by remember { mutableStateOf(target.phone) }
+    var message by remember(recipient) { mutableStateOf(text(recipient)) }
     val problem = phoneProblem(phone)
 
     val savePhoneIfChanged: () -> Unit = {
         val typed = phone.trim()
-        if (savesPhoneToCadastro(group, recipient) && typed.isNotEmpty() && problem == null && typed != group.phone.trim()) onSavePhone(typed)
+        if (savesPhoneToCadastro(target, recipient) && typed.isNotEmpty() && problem == null && typed != target.phone.trim()) onSavePhone(typed)
     }
     val copyMessage: () -> Unit = {
         try {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aviso de atraso", message))
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(title, message))
             Toast.makeText(context, "Mensagem copiada.", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(context, "Não foi possível copiar a mensagem.", Toast.LENGTH_SHORT).show()
@@ -649,7 +682,7 @@ fun OverdueWhatsAppDialog(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, message)
             }
-            context.startActivity(Intent.createChooser(send, "Enviar aviso de atraso"))
+            context.startActivity(Intent.createChooser(send, title))
         } catch (e: Exception) {
             Toast.makeText(context, "Nenhum app para enviar a mensagem.", Toast.LENGTH_SHORT).show()
         }
@@ -658,7 +691,7 @@ fun OverdueWhatsAppDialog(
         savePhoneIfChanged()
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(whatsAppLink(whatsAppNumber(phone), message))))
-            onDismiss()
+            onOpened()
         } catch (e: Exception) {
             Toast.makeText(context, "Não foi possível abrir o WhatsApp. Use Outro app.", Toast.LENGTH_LONG).show()
         }
@@ -666,8 +699,8 @@ fun OverdueWhatsAppDialog(
 
     EducDialog(
         onDismiss = onDismiss,
-        title = "Avisar sobre o atraso",
-        subtitle = "${group.name} · " + if (group.books == 1) "1 livro atrasado" else "${group.books} livros atrasados",
+        title = title,
+        subtitle = subtitle,
         actions = {
             TextButton(onClick = onDismiss) { Text("Cancelar", color = ThemeSecondaryText) }
             Button(
@@ -679,7 +712,7 @@ fun OverdueWhatsAppDialog(
             ) { Text("Abrir no WhatsApp", maxLines = 1) }
         }
     ) {
-        if (group.isStudent) {
+        if (target.isStudent) {
             EducFilterRow(
                 options = NoticeRecipient.entries.map { it.name },
                 selected = recipient.name,
@@ -689,7 +722,7 @@ fun OverdueWhatsAppDialog(
             )
         }
         EducField(
-            label = if (recipient == NoticeRecipient.GUARDIAN && group.isStudent) "Telefone do responsável" else "Telefone",
+            label = if (recipient == NoticeRecipient.GUARDIAN && target.isStudent) "Telefone do responsável" else "Telefone",
             value = phone,
             onValueChange = { phone = it },
             placeholder = "Ex.: (63) 98888-7777",
@@ -698,8 +731,8 @@ fun OverdueWhatsAppDialog(
             isError = problem != null,
             supportingText = problem ?: when {
                 phone.isBlank() -> "Sem número, o WhatsApp abre para você escolher o contato."
-                savesPhoneToCadastro(group, recipient) -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
-                group.isStudent && recipient == NoticeRecipient.GUARDIAN -> "Este número não muda o cadastro do aluno."
+                savesPhoneToCadastro(target, recipient) -> "Se mudar o número aqui, o cadastro do leitor é atualizado."
+                target.isStudent && recipient == NoticeRecipient.GUARDIAN -> "Este número não muda o cadastro do aluno."
                 else -> null
             }
         )

@@ -536,11 +536,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     /**
      * Sincroniza com o computador. [prompt] é chamado fora da thread principal e espera a pessoa conferir o código.
+     * [onPhoto] recebe quantas fotos já passaram e quantas são, também fora da thread principal.
      * Depois de juntar, atualiza a cópia automática e o widget, como numa importação.
      */
-    fun syncWithComputer(context: Context, host: String, port: Int, prompt: com.example.sync.SyncPrompt, onResult: (com.example.sync.SyncResult?, String?) -> Unit) {
+    fun syncWithComputer(context: Context, host: String, port: Int, prompt: com.example.sync.SyncPrompt, onPhoto: (Int, Int) -> Unit, onResult: (com.example.sync.SyncResult?, String?) -> Unit) {
         viewModelScope.launch {
-            val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(host, port, prompt) } }
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(context.filesDir, host, port, prompt, onPhoto) } }
             if (result.isSuccess) triggerAutoBackup(context)
             onResult(result.getOrNull(), result.exceptionOrNull()?.let { it.localizedMessage ?: "A sincronização falhou." })
         }

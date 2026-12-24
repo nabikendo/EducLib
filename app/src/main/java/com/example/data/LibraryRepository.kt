@@ -1,6 +1,11 @@
 package com.example.data
 
 import androidx.room.withTransaction
+import com.example.sync.SyncBase
+import com.example.sync.SyncKey
+import com.example.sync.SyncKind
+import com.example.sync.SyncView
+import com.example.sync.SyncWrite
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
@@ -480,6 +485,13 @@ class LibraryRepository(
             borrowers = payload.borrowers?.map { it.copy(photoUri = borrowerPhotos[it.id] ?: it.photoUri?.takeIf { p -> p.startsWith("avatar:") }) }
         )
         val (after, report) = BackupMerge.merge(before, withPhotos, preferIncoming, clock())
+        store(before, after)
+        syncPeers().forEach { peer -> saveSyncBase(peer, syncBase(peer), before, after) }
+        report
+    }
+
+    /** Grava a diferença entre [before] e [after]. O que não está em [after] é apagado: a junção de cópias nunca tira nada. */
+    private suspend fun store(before: BackupSnapshot, after: BackupSnapshot) {
         // Atualiza em vez de substituir a linha: trocar uma estante apagaria as posições dela em cascata.
         suspend fun <T : Tracked> save(old: List<T>, new: List<T>, insert: suspend (T) -> Unit, update: suspend (T) -> Unit) {
             val byId = old.associateBy { it.id }
@@ -492,7 +504,70 @@ class LibraryRepository(
         save(before.loans, after.loans, { loanDao.insertLoan(it) }, { loanDao.updateLoan(it) })
         save(before.reservations, after.reservations, { reservationDao.insertReservation(it) }, { reservationDao.insertReservation(it) })
         save(before.weeklySuggestions, after.weeklySuggestions, { weeklySuggestionDao.insertSuggestion(it) }, { weeklySuggestionDao.insertSuggestion(it) })
-        report
+        // Por último, para um livro ou empréstimo já não apontar para o que sai.
+        suspend fun <T : Tracked> drop(old: List<T>, new: List<T>, delete: suspend (T) -> Unit) {
+            val stay = new.mapTo(HashSet()) { it.id }
+            old.filter { it.id !in stay }.forEach { delete(it) }
+        }
+        drop(before.reservations, after.reservations) { reservationDao.deleteReservation(it) }
+        drop(before.loans, after.loans) { loanDao.deleteLoan(it) }
+        drop(before.weeklySuggestions, after.weeklySuggestions) { weeklySuggestionDao.deleteSuggestion(it) }
+        drop(before.books, after.books) { bookDao.deleteBook(it) }
+        drop(before.borrowers, after.borrowers) { borrowerDao.deleteBorrower(it) }
+        drop(before.shelfPositions, after.shelfPositions) { shelfDao.deletePosition(it) }
+        drop(before.shelves, after.shelves) { shelfDao.deleteShelf(it) }
+    }
+
+    // --- Sincronização ---
+
+    /*
+     * A base com cada computador (veja [SyncBase]) fica na tabela `configs`, no mesmo banco dos dados e gravada na mesma
+     * transação: se os dados voltarem no tempo ou sumirem, ela vai junto, e nada parece apagado sem ter sido. Vai em
+     * pedaços porque o Android não lê linhas de mais de 2 MB.
+     */
+    private fun baseKey(peer: String) = "$SYNC_BASE$peer:"
+
+    private suspend fun syncPeers(): List<String> =
+        configDao.keysStartingWith(SYNC_BASE).map { it.removePrefix(SYNC_BASE).substringBefore(':') }.distinct()
+
+    private suspend fun syncBase(peer: String): SyncBase {
+        val keys = configDao.keysStartingWith(baseKey(peer))
+        return SyncBase.decode(keys.map { configDao.getConfig(it)?.value.orEmpty() }.joinToString("").ifEmpty { null })
+    }
+
+    /** Grava [base] acompanhando as trocas de `uid`; não faz nada se ela continua a mesma. */
+    private suspend fun saveSyncBase(peer: String, base: SyncBase, before: BackupSnapshot, after: BackupSnapshot, always: Boolean = false) {
+        val next = base.renamed(before, after)
+        if (next === base && !always) return
+        configDao.deleteConfigsStartingWith(baseKey(peer))
+        next.encode().chunked(SYNC_CHUNK).forEachIndexed { i, part -> configDao.insertConfig(ConfigEntity(baseKey(peer) + "%05d".format(java.util.Locale.ROOT, i), part)) }
+    }
+
+    /** Esquece o que se sabia de um computador que deixou de estar pareado. */
+    suspend fun forgetSyncBase(peer: String) = configDao.deleteConfigsStartingWith(baseKey(peer))
+
+    suspend fun syncView(peer: String): SyncView = database.withTransaction { SyncView(createBackupSnapshot(), syncBase(peer)) }
+
+    /** Lê, muda e grava os dados e a base numa transação só; veja [com.example.sync.SyncLibrary.update]. */
+    suspend fun <T> syncUpdate(peer: String, change: (SyncView) -> SyncWrite<T>): T = database.withTransaction {
+        val before = createBackupSnapshot()
+        val write = change(SyncView(before, syncBase(peer)))
+        store(before, write.data)
+        val replaced = write.base
+        syncPeers().filter { replaced == null || it != peer }.forEach { saveSyncBase(it, syncBase(it), before, write.data) }
+        if (replaced != null) saveSyncBase(peer, replaced, before, before, always = true)
+        write.result
+    }
+
+    /** Troca o caminho da foto se ele ainda for [expected]. Não conta como edição: a foto veio do outro aparelho. */
+    suspend fun replacePhotoPath(key: SyncKey, expected: String?, path: String?): Boolean = database.withTransaction {
+        when (key.kind) {
+            SyncKind.BOOK -> bookDao.getAllBooksSnapshot().firstOrNull { it.uid == key.uid }?.takeIf { it.photoPath == expected }
+                ?.let { bookDao.updateBook(it.copy(photoPath = path)); true } ?: false
+            SyncKind.READER -> borrowerDao.getAllBorrowersSnapshot().firstOrNull { it.uid == key.uid }?.takeIf { it.photoUri == expected }
+                ?.let { borrowerDao.updateBorrower(it.copy(photoUri = path)); true } ?: false
+            else -> false
+        }
     }
 
     /** Caminhos de fotos em uso, para apagar as que vieram numa cópia e não foram aproveitadas. */
@@ -508,6 +583,8 @@ class LibraryRepository(
         val loans = payload.loans.orEmpty()
 
         database.withTransaction {
+            // O que não está na cópia não foi apagado por ninguém: sem as bases, a próxima sincronização só soma.
+            configDao.deleteConfigsStartingWith(SYNC_BASE)
             if (version >= BackupManager.CURRENT_FORMAT_VERSION) {
                 reservationDao.deleteAllReservations()
                 loanDao.deleteAllLoans()
@@ -565,6 +642,9 @@ class LibraryRepository(
         weeklySuggestionDao.deleteSuggestion(suggestion)
     }
 }
+
+private const val SYNC_BASE = "sync_base:"
+private const val SYNC_CHUNK = 400_000
 
 /** Result of a loan attempt. Only [Created] means a loan was stored. */
 const val OVERDUE_BLOCK_DAYS_KEY = "overdue_block_days"

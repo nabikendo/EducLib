@@ -41,7 +41,8 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-private class CodeQuestion(val computer: String, val code: String, val answer: CompletableFuture<Boolean>)
+/** Uma pergunta que a sincronização espera a pessoa responder: conferir o [code] ou, sem ele, apagar aqui [what]. */
+private class SyncQuestion(val computer: String, val code: String? = null, val what: String = "", val answer: CompletableFuture<Boolean> = CompletableFuture())
 
 /** A partir do Android 17, falar com outro aparelho da rede local pede esta permissão (grupo "Dispositivos próximos"). */
 private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -60,7 +61,8 @@ fun SyncPage(viewModel: LibraryViewModel) {
     var address by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var question by remember { mutableStateOf<CodeQuestion?>(null) }
+    var question by remember { mutableStateOf<SyncQuestion?>(null) }
+    var photosDone by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var forgetting by remember { mutableStateOf<SyncPeer?>(null) }
     var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -98,18 +100,24 @@ fun SyncPage(viewModel: LibraryViewModel) {
         syncing = true
         problem = null
         result = null
-        viewModel.syncWithComputer(context, host, port, prompt = { computer, code ->
-            val ask = CodeQuestion(computer, code, CompletableFuture())
-            question = ask
-            try {
-                ask.answer.get(SyncNetwork.READ_TIMEOUT - 30_000L, TimeUnit.MILLISECONDS)
+        photosDone = null
+        fun ask(q: SyncQuestion): Boolean {
+            question = q
+            return try {
+                q.answer.get(SyncNetwork.READ_TIMEOUT - 30_000L, TimeUnit.MILLISECONDS)
             } catch (_: Exception) {
                 false
             } finally {
                 question = null
             }
-        }) { done, error ->
+        }
+        val prompt = object : com.example.sync.SyncPrompt {
+            override fun confirmPairing(peerName: String, code: String) = ask(SyncQuestion(peerName, code = code))
+            override fun confirmRemoval(peerName: String, what: String) = ask(SyncQuestion(peerName, what = what))
+        }
+        viewModel.syncWithComputer(context, host, port, prompt, onPhoto = { done, total -> photosDone = done to total }) { done, error ->
             syncing = false
+            photosDone = null
             result = done?.summary("no computador")
             problem = error
             viewModel.pairedComputers { computers = it }
@@ -170,8 +178,9 @@ fun SyncPage(viewModel: LibraryViewModel) {
             }
         }
 
-        if (result != null || problem != null) {
+        if (result != null || problem != null || photosDone != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                photosDone?.let { (done, total) -> Text("Passando as fotos: $done de $total. Deixe o app aberto.", style = MaterialTheme.typography.bodyMedium) }
                 result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = com.example.ui.theme.StatusOverdueRedText) }
             }
@@ -179,8 +188,8 @@ fun SyncPage(viewModel: LibraryViewModel) {
 
         SettingsGroup(
             title = "Computadores pareados",
-            footer = "A sincronização junta os dados como a importação de uma cópia: nada é apagado. Por isso, um cadastro apagado " +
-                "em só um dos aparelhos volta na próxima sincronização. Para apagar de vez, apague nos dois. As fotos não vão junto."
+            footer = "Os dois aparelhos ficam com os mesmos dados e fotos. O que foi apagado em um sai do outro na próxima sincronização, " +
+                "a menos que tenha sido mudado, emprestado ou reservado nele: aí fica nos dois. A primeira sincronização só junta, sem apagar nada."
         ) {
             if (computers.isEmpty()) {
                 SettingsRow(icon = Icons.Outlined.Computer, title = "Nenhum ainda", subtitle = "O pareamento acontece na primeira sincronização.")
@@ -200,20 +209,28 @@ fun SyncPage(viewModel: LibraryViewModel) {
     question?.let { q ->
         EducDialog(
             onDismiss = { q.answer.complete(false) },
-            title = "Conferir o código",
+            title = if (q.code != null) "Conferir o código" else "Apagar aqui também?",
             subtitle = q.computer,
             maxWidth = 420.dp,
             actions = {
-                TextButton(onClick = { q.answer.complete(false) }) { Text("É diferente") }
-                Button(onClick = { q.answer.complete(true) }) { Text("É o mesmo") }
+                TextButton(onClick = { q.answer.complete(false) }) { Text(if (q.code != null) "É diferente" else "Manter tudo") }
+                Button(onClick = { q.answer.complete(true) }) { Text(if (q.code != null) "É o mesmo" else "Apagar aqui") }
             }
         ) {
-            Text("O computador mostra este mesmo código?", style = MaterialTheme.typography.bodyMedium)
-            Text(q.code, fontSize = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
-            Text(
-                "Se for diferente, alguém pode estar no meio da conexão. Nada é enviado antes de você e o computador confirmarem.",
-                style = MaterialTheme.typography.bodySmall, color = LibraryMuted
-            )
+            if (q.code == null) {
+                Text("No computador foram apagados ${q.what} desde a última sincronização.", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Se foi de propósito, como na virada de ano, apague aqui também. Se você não reconhece, mantenha: eles voltam para o computador.",
+                    style = MaterialTheme.typography.bodySmall, color = LibraryMuted
+                )
+            } else {
+                Text("O computador mostra este mesmo código?", style = MaterialTheme.typography.bodyMedium)
+                Text(q.code, fontSize = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
+                Text(
+                    "Se for diferente, alguém pode estar no meio da conexão. Nada é enviado antes de você e o computador confirmarem.",
+                    style = MaterialTheme.typography.bodySmall, color = LibraryMuted
+                )
+            }
         }
     }
 

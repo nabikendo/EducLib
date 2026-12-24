@@ -86,6 +86,8 @@ internal class SecureChannel(private val frames: Frames, sendKey: ByteArray, rec
         const val PAIR = 2
         const val DATA = 3
         const val RESULT = 4
+        const val PHOTOS = 5
+        const val PHOTO = 6
         const val ERROR = 9
         const val SMALL = 4096
     }

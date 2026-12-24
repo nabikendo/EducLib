@@ -52,6 +52,51 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun numberOfADeletedBookIsNotReused() {
+        val s = store()
+        val ana = s.saveBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", classRoom = "7º A"))
+        val old = s.saveBook(book().copy(title = "Livro antigo", pageCount = 100))
+        s.lend(old, ana); s.returnLoan(s.data.value.loans.single().id)
+        s.deleteBook(old)
+
+        val new = s.saveBook(book().copy(title = "Livro novo", pageCount = 500))
+        s.lend(new, ana); s.returnLoan(s.data.value.loans.last().id)
+
+        assertTrue(new != old)
+        val d = s.data.value
+        val history = com.example.tools.buildReadingHistory(d.borrowers.single(), d.loans, d.borrowers, d.books)
+        assertEquals(setOf("Livro antigo", "Livro novo"), history.entries.map { it.title }.toSet())
+        assertEquals(500, history.entries.single { it.title == "Livro novo" }.pages)
+    }
+
+    @Test
+    fun newBookDoesNotGetTheCoverOfADeletedOne() {
+        val s = store()
+        val old = s.saveBook(book())
+        s.setCover(old, byteArrayOf(1))
+        s.deleteBook(old)
+        assertNull(s.covers.find(s.saveBook(book())))
+    }
+
+    @Test
+    fun theLastCopyGoesToOnlyOneReader() {
+        // Como a sincronização e a tela ao mesmo tempo: conferir e gravar têm de ser um passo só.
+        val s = store()
+        val last = s.saveBook(book(total = 1))
+        val readers = (1..8).map { s.saveBorrower(BorrowerEntity(name = "Leitor $it", type = "Aluno", identifier = "$it", classRoom = "7º A")) }
+        val start = java.util.concurrent.CountDownLatch(1)
+        val lent = java.util.concurrent.atomic.AtomicInteger()
+        val threads = readers.map { reader ->
+            Thread { start.await(); if (runCatching { s.lend(last, reader) }.isSuccess) lent.incrementAndGet() }.apply { start() }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+        assertEquals(1, lent.get())
+        assertEquals(1, s.data.value.loans.size)
+        assertEquals(0, s.data.value.books.single().availableQuantity)
+    }
+
+    @Test
     fun lateReturnBlocksReaderAndBlockedReaderCannotBorrow() {
         val s = store()
         val bookId = s.saveBook(book())

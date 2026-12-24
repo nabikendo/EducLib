@@ -90,13 +90,19 @@ data class LibraryData(
     }
 }
 
-class StoreException(message: String) : Exception(message)
+open class StoreException(message: String) : Exception(message)
+
+/** O arquivo de dados existe, mas não abre. Veja [DataRecovery]. */
+class DamagedDataException(message: String) : StoreException(message)
 
 /**
  * Armazenamento do EducLib para desktop. O arquivo de dados é um backup EducLib v2 válido, gravado
  * de forma atômica a cada alteração (com uma cópia `.bak` da versão anterior), e cifrado com a chave
  * deste computador ([LocalKeyStore], [LocalCrypto]): são dados de alunos, muitos menores de idade.
  * Para levar os dados ao celular ou a outro computador, use a cópia protegida ou o .json exportado.
+ *
+ * A sincronização com o celular grava de outra thread. Por isso toda função que confere uma regra e depois
+ * grava é [Synchronized] inteira, e não só na gravação: a regra tem de valer para os dados que serão gravados.
  */
 class LibraryStore(
     private val dataFile: Path,
@@ -105,6 +111,8 @@ class LibraryStore(
 ) {
     val covers = PhotoFolder(dataFile.resolveSibling("capas"))
     val readerPhotos = PhotoFolder(dataFile.resolveSibling("leitores"))
+    /** Fotos de uma cópia sendo importada; some no fim, e o que sobrar de uma importação interrompida sai na abertura. */
+    private val incoming: Path = dataFile.resolveSibling("fotos-importando")
     private val settingsFile: Path = dataFile.resolveSibling("configuracoes.properties")
     private val sealed = SealedFiles.unlock(dataFile, keys)
     /** Lida e gravada junto com os dados, no mesmo arquivo: veja [SyncMemory]. */
@@ -133,6 +141,7 @@ class LibraryStore(
 
     init {
         loadSettings()
+        incoming.toFile().deleteRecursively()
         // Arquivos de versões anteriores não têm identificadores: grava já, para que não mudem a cada abertura.
         val loaded = _data.value
         val identified = LibraryData.from(loaded.toSnapshot().withIdentity())
@@ -144,10 +153,13 @@ class LibraryStore(
 
     private fun load(): LibraryData {
         if (!Files.exists(dataFile)) return LibraryData()
-        val json = sealed.read(dataFile)
-        val payload = BackupFormat.fromJson(json)
-            ?: throw StoreException("O arquivo de dados ${dataFile.fileName} está corrompido. A cópia anterior está em ${dataFile.fileName}.bak.")
-        BackupFormat.validate(payload)?.let { throw StoreException("Dados inválidos em ${dataFile.fileName}: $it") }
+        val json = try {
+            sealed.read(dataFile)
+        } catch (e: StoreException) {
+            throw DamagedDataException("${dataFile.fileName}: ${e.message}")
+        }
+        val payload = BackupFormat.fromJson(json) ?: throw DamagedDataException("O arquivo de dados ${dataFile.fileName} está danificado.")
+        BackupFormat.validate(payload)?.let { throw DamagedDataException("Dados inválidos em ${dataFile.fileName}: $it") }
         syncMemory = SyncMemory.readFrom(json)
         return LibraryData.from(payload).sanitized()
     }
@@ -161,6 +173,7 @@ class LibraryStore(
         overdueBlockDays = sanitizeOverdueBlockDays(props.getProperty("overdue_block_days")?.toIntOrNull())
     }
 
+    @Synchronized
     fun setOverdueBlockDays(days: Int) {
         require(days == OVERDUE_BLOCK_OFF || days in 0..MAX_OVERDUE_BLOCK_DAYS) { "O bloqueio deve ficar entre 0 e $MAX_OVERDUE_BLOCK_DAYS dias, ou desligado." }
         overdueBlockDays = days
@@ -171,6 +184,7 @@ class LibraryStore(
     var studentLimit: Int = 0
         private set
 
+    @Synchronized
     fun setLoanDays(student: Long, teacher: Long, limit: Int = studentLimit) {
         require(student in 1..365 && teacher in 1..365) { "Prazos devem ficar entre 1 e 365 dias." }
         require(limit in 0..100) { "O limite deve ficar entre 0 e 100." }
@@ -192,6 +206,7 @@ class LibraryStore(
     }
 
     /** Executa a ação e devolve como desfazê-la; null se ela não mudou nada. */
+    @Synchronized
     fun undoable(message: String, action: () -> Unit): UndoStep? {
         val before = _data.value
         action()
@@ -200,6 +215,7 @@ class LibraryStore(
     }
 
     /** Volta ao estado anterior; false se algo mudou depois. */
+    @Synchronized
     fun undo(step: UndoStep): Boolean {
         if (!step.stillApplies(_data.value.toSnapshot())) return false
         // Sem marcar como edição nova: os registros voltam a ser exatamente os de antes.
@@ -207,6 +223,7 @@ class LibraryStore(
         return true
     }
 
+    @Synchronized
     fun turnYear(moves: List<ClassMove>): NewYear {
         val d = _data.value
         val year = com.example.tools.turnYear(moves, d.borrowers, d.loans, d.reservations)
@@ -239,7 +256,7 @@ class LibraryStore(
         Files.createDirectories(dataFile.toAbsolutePath().parent)
         val json = memory.attachTo(BackupFormat.toJson(data.toSnapshot(), createdAt = clock()))
         val tmp = dataFile.resolveSibling(dataFile.fileName.toString() + ".tmp")
-        Files.write(tmp, sealed.seal(json))
+        writeThrough(tmp, sealed.seal(json))
         if (Files.exists(dataFile)) Files.copy(dataFile, dataFile.resolveSibling(dataFile.fileName.toString() + ".bak"), StandardCopyOption.REPLACE_EXISTING)
         try {
             Files.move(tmp, dataFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -250,8 +267,14 @@ class LibraryStore(
 
     private fun <T : Any> nextId(items: List<T>, id: (T) -> Int) = (items.maxOfOrNull(id) ?: 0) + 1
 
+    /** O livro excluído continua no histórico: reaproveitar o número daria esse histórico ao livro novo. */
+    private fun nextBookId(d: LibraryData) = maxOf(
+        nextId(d.books) { it.id }, nextId(d.loans) { it.bookId }, nextId(d.reservations) { it.bookId }, nextId(d.suggestions) { it.bookId }
+    )
+
     // ---------------------------------------------------------------- Livros
 
+    @Synchronized
     fun saveBook(book: BookEntity): Int {
         val title = book.title.trim()
         val author = book.author.trim()
@@ -262,12 +285,13 @@ class LibraryStore(
         var savedId = book.id
         commit { d ->
             if (book.id == 0) {
-                savedId = nextId(d.books) { it.id }
+                savedId = nextBookId(d)
                 d.copy(books = d.books + book.copy(id = savedId, title = title, author = author))
             } else {
                 d.copy(books = d.books.map { if (it.id == book.id) book.copy(title = title, author = author) else it })
             }
         }
+        if (book.id == 0) covers.remove(savedId)
         return savedId
     }
 
@@ -278,6 +302,7 @@ class LibraryStore(
         return newTotal - lent
     }
 
+    @Synchronized
     fun deleteBook(bookId: Int) {
         val d = _data.value
         val book = d.books.firstOrNull { it.id == bookId } ?: return
@@ -287,6 +312,7 @@ class LibraryStore(
 
     // ---------------------------------------------------------------- Leitores
 
+    @Synchronized
     fun saveBorrower(borrower: BorrowerEntity): Int {
         val name = borrower.name.trim()
         if (name.isEmpty()) throw StoreException("Informe o nome do leitor.")
@@ -314,6 +340,7 @@ class LibraryStore(
      * Cadastra de uma vez os alunos de uma planilha, numa gravação só (o arquivo de dados continua cifrado).
      * Quem ficaria igual a um cadastro existente é pulado. Devolve quantos entraram.
      */
+    @Synchronized
     fun importBorrowers(borrowers: List<BorrowerEntity>): Int {
         val addedIds = ArrayList<Int>()
         commit { cur ->
@@ -334,6 +361,7 @@ class LibraryStore(
         return addedIds.size
     }
 
+    @Synchronized
     fun deleteBorrower(borrowerId: Int) {
         val d = _data.value
         val borrower = d.borrowers.firstOrNull { it.id == borrowerId } ?: return
@@ -350,6 +378,7 @@ class LibraryStore(
     fun lend(bookId: Int, borrowerId: Int, quantity: Int = 1) = lendAll(listOf(DeskItem(bookId, quantity)), borrowerId)
 
     /** Empresta vários livros numa gravação só: se um for recusado, nenhum sai. */
+    @Synchronized
     fun lendAll(items: List<DeskItem>, borrowerId: Int) {
         val now = clock()
         val d = _data.value
@@ -385,6 +414,7 @@ class LibraryStore(
     // ---------------------------------------------------------------- Reservas
 
     /** Põe o leitor na fila do livro, com as mesmas regras do app Android. Devolve o número da reserva. */
+    @Synchronized
     fun reserve(bookId: Int, borrowerId: Int): Int {
         val now = clock()
         val d = _data.value
@@ -405,6 +435,7 @@ class LibraryStore(
     }
 
     /** Aprova ou rejeita uma reserva que está esperando. */
+    @Synchronized
     fun setReservationStatus(reservationId: Int, status: String) {
         val current = _data.value.reservations.firstOrNull { it.id == reservationId } ?: throw StoreException("Esta reserva não existe mais.")
         if (!canChangeStatus(current.status, status)) throw StoreException("Só uma reserva que está esperando pode ser aprovada ou rejeitada.")
@@ -415,6 +446,7 @@ class LibraryStore(
      * Transforma a reserva em empréstimo e tira a reserva da fila numa gravação só. Respeita a ordem
      * da fila e as regras do balcão.
      */
+    @Synchronized
     fun promoteReservation(reservationId: Int) {
         val now = clock()
         val d = _data.value
@@ -437,6 +469,7 @@ class LibraryStore(
     /** Devolve vários empréstimos inteiros numa gravação só. */
     fun returnAll(loanIds: List<Int>) = commitReturns(loanIds.distinct().map { it to -1 })
 
+    @Synchronized
     private fun commitReturns(returns: List<Pair<Int, Int>>) {
         val now = clock()
         if (returns.isEmpty()) throw StoreException("Escolha pelo menos um livro.")
@@ -461,6 +494,7 @@ class LibraryStore(
         )
     }
 
+    @Synchronized
     fun renewLoan(loanId: Int) {
         val loan = _data.value.loans.firstOrNull { it.id == loanId } ?: throw StoreException("Empréstimo não encontrado.")
         if (loan.returnDate != null) throw StoreException("Empréstimos devolvidos não podem ser renovados.")
@@ -469,6 +503,7 @@ class LibraryStore(
 
     // ---------------------------------------------------------------- Estantes
 
+    @Synchronized
     fun saveShelf(shelf: ShelfEntity): Int {
         if (shelf.name.isBlank()) throw StoreException("Informe o nome da estante.")
         if (!shelf.hasValidLayout()) throw StoreException("Medidas inválidas: use números finitos, medidas até ${ShelfEntity.MAX_DIMENSION_M.toInt()} m, 1 a ${ShelfEntity.MAX_LEVELS} prateleiras e 1 a ${ShelfEntity.MAX_COLUMNS} colunas.")
@@ -493,6 +528,7 @@ class LibraryStore(
         )
     }
 
+    @Synchronized
     fun addPosition(shelfId: Int, coordinate: String, accessibilityLevel: Int): Int {
         if (coordinate.isBlank()) throw StoreException("Informe a posição.")
         if (_data.value.shelves.none { it.id == shelfId }) throw StoreException("Estante não encontrada.")
@@ -511,6 +547,7 @@ class LibraryStore(
         )
     }
 
+    @Synchronized
     fun placeBook(bookId: Int, positionId: Int?) {
         if (positionId != null && _data.value.positions.none { it.id == positionId }) throw StoreException("Posição não encontrada.")
         commit { d -> d.copy(books = d.books.map { if (it.id == bookId) it.copy(posicaoEstanteId = positionId) else it }) }
@@ -520,17 +557,38 @@ class LibraryStore(
 
     fun writeProtected(password: String, output: java.io.OutputStream) = PortableCopy.writeProtected(password, _data.value.toSnapshot(), covers, readerPhotos, output)
 
-    /** Troca tudo pela cópia, fotos inclusive. */
-    fun restore(copy: OpenedCopy) {
+    /** Grava ao lado e só troca [file] no fim: se faltar espaço no meio, a cópia que já estava lá continua boa. */
+    fun saveProtected(password: String, file: Path) = replaceFile(file) { writeProtected(password, it) }
+
+    /** Troca tudo pela cópia, fotos inclusive. Se as fotos não puderem ser lidas, nada muda. */
+    fun restore(copy: OpenedCopy) = withPhotosOf(copy) { newCovers, newReaders ->
         importBackup(copy.payload)
-        covers.replaceAll(copy.covers)
-        if ((copy.payload.formatVersion ?: 1) >= BackupFormat.CURRENT_FORMAT_VERSION) readerPhotos.replaceAll(copy.readers)
+        covers.replaceAll(newCovers)
+        if ((copy.payload.formatVersion ?: 1) >= BackupFormat.CURRENT_FORMAT_VERSION) readerPhotos.replaceAll(newReaders)
     }
 
-    fun exportJson(): String = BackupFormat.toJson(_data.value.toSnapshot(), createdAt = clock())
+    /**
+     * Traz as fotos da cópia para uma pasta ao lado, fora da trava porque pode demorar, e só então chama [use]
+     * para gravar tudo de uma vez.
+     */
+    private fun <T> withPhotosOf(copy: OpenedCopy, use: (PhotoFolder, PhotoFolder) -> T): T {
+        incoming.toFile().deleteRecursively()
+        try {
+            val newCovers = PhotoFolder(incoming.resolve("capas")); val newReaders = PhotoFolder(incoming.resolve("leitores"))
+            copy.extract(newCovers, newReaders)
+            return synchronized(this) { use(newCovers, newReaders) }
+        } finally {
+            incoming.toFile().deleteRecursively()
+        }
+    }
+
+    /** O .json para levar a outro lugar. Lança [com.example.data.BackupTooBigException] acima do que o EducLib abre. */
+    fun exportJson(): String = BackupFormat.toFile(_data.value.toSnapshot(), createdAt = clock()).toString(Charsets.UTF_8)
+
+    fun saveJson(file: Path) = replaceFile(file) { it.write(exportJson().toByteArray()) }
 
     /** A cópia diária: o mesmo conteúdo do .json, cifrado com a chave deste computador. */
-    fun sealedCopy(): ByteArray = sealed.seal(exportJson())
+    fun sealedCopy(): ByteArray = sealed.seal(BackupFormat.toJson(_data.value.toSnapshot(), createdAt = clock()))
 
     /** Abre uma cópia diária deste computador (para [PortableCopy.open]). */
     fun openLocalCopy(bytes: ByteArray): String = sealed.open(bytes)
@@ -539,6 +597,7 @@ class LibraryStore(
     fun overdueLoansCsv(): String = com.example.data.LoanReport.overdueLoansCsv(_data.value.loans, clock())
 
     /** Substitui todos os dados pelos do backup (mesma regra da restauração v2 do Android). */
+    @Synchronized
     fun importBackup(payload: BackupPayload) {
         BackupFormat.validate(payload)?.let { throw StoreException(it) }
         val version = payload.formatVersion ?: 1
@@ -555,26 +614,23 @@ class LibraryStore(
         BackupMerge.merge(_data.value.toSnapshot(), payload.withoutPhotos(), preferIncoming = false, now = clock()).report
 
     /** Junta a cópia aos dados deste computador sem apagar nada; veja [BackupMerge]. */
-    fun mergeBackup(payload: BackupPayload, preferIncoming: Boolean): MergeReport = mergeBackup(OpenedCopy(payload, emptyMap(), emptyMap()), preferIncoming)
+    fun mergeBackup(payload: BackupPayload, preferIncoming: Boolean): MergeReport = mergeBackup(OpenedCopy(payload), preferIncoming)
 
     /**
      * As fotos da cópia só entram onde o registro dela venceu ou onde não havia foto.
-     * Sincronizado: a sincronização com o celular chama isto de outra thread, e uma edição feita na tela ao mesmo
-     * tempo não pode se perder entre a leitura e a gravação.
      */
-    @Synchronized
-    fun mergeBackup(copy: OpenedCopy, preferIncoming: Boolean): MergeReport {
+    fun mergeBackup(copy: OpenedCopy, preferIncoming: Boolean): MergeReport = withPhotosOf(copy) { newCovers, newReaders ->
         val before = _data.value
         val merged = BackupMerge.merge(before.toSnapshot(), copy.payload.withoutPhotos(), preferIncoming, clock())
         replaceWith(memory = { old, new -> syncMemory.renamed(old.toSnapshot(), new.toSnapshot()) }) { LibraryData.from(merged.snapshot).sanitized() }
-        fun PhotoFolder.take(photos: Map<Int, ByteArray>, ids: Map<Int, Int>, won: Set<Int>, known: Set<Int>) {
+        fun PhotoFolder.take(photos: PhotoFolder, ids: Map<Int, Int>, won: Set<Int>, known: Set<Int>) {
             // Um número novo pode ter ficado com a foto de um cadastro excluído.
             ids.values.filter { it !in known }.forEach(::remove)
-            photos.forEach { (id, bytes) -> ids[id]?.let { if (it in won || find(it) == null) save(it, bytes) } }
+            photos.ids().forEach { id -> ids[id]?.let { if (it in won || find(it) == null) take(it, photos.file(id)) } }
         }
-        covers.take(copy.covers, merged.bookIds, merged.booksFromCopy, before.books.map { it.id }.toSet())
-        readerPhotos.take(copy.readers, merged.readerIds, merged.readersFromCopy, before.borrowers.map { it.id }.toSet())
-        return merged.report
+        covers.take(newCovers, merged.bookIds, merged.booksFromCopy, before.books.map { it.id }.toSet())
+        readerPhotos.take(newReaders, merged.readerIds, merged.readersFromCopy, before.borrowers.map { it.id }.toSet())
+        merged.report
     }
 
     // ---------------------------------------------------------------- Sincronização com o celular
@@ -684,5 +740,25 @@ class LibraryStore(
                 if (photo != b.photoPath || pos != b.posicaoEstanteId) b.copy(photoPath = photo, posicaoEstanteId = pos) else b
             }
         )
+    }
+}
+
+/** Só volta depois que o conteúdo está no disco: numa queda de energia, trocar por um arquivo ainda na memória deixaria zeros. */
+internal fun writeThrough(file: Path, bytes: ByteArray) {
+    java.nio.channels.FileChannel.open(file, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING, java.nio.file.StandardOpenOption.WRITE).use {
+        val buffer = java.nio.ByteBuffer.wrap(bytes)
+        while (buffer.hasRemaining()) it.write(buffer)
+        it.force(true)
+    }
+}
+
+/** Escreve um arquivo escolhido pela pessoa sem estragar o que já tinha esse nome se algo falhar no meio. */
+internal fun replaceFile(file: Path, write: (java.io.OutputStream) -> Unit) {
+    val staging = Files.createTempFile(file.toAbsolutePath().parent, "educlib-", ".parcial")
+    try {
+        Files.newOutputStream(staging).buffered().use(write)
+        Files.move(staging, file, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        Files.deleteIfExists(staging)
     }
 }

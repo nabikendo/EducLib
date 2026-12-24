@@ -65,6 +65,23 @@ class PortableMediaBackupTest {
     }
 
     @Test
+    fun moreThanAThousandPhotosFitInOneCopy() {
+        val workDir = File(context.cacheDir, "portable_many_${System.nanoTime()}").apply { mkdirs() }
+        val photo = File(workDir, "cover.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val one = snapshot(photo.absolutePath, null)
+        val many = one.copy(books = (1..1500).map { one.books.single().copy(id = it, title = "Livro $it") })
+        val archive = File(workDir, "backup.zip")
+        try {
+            archive.outputStream().use { PortableMediaBackup.write(context, many, it) }
+            val restored = PortableMediaBackup.read(context, Uri.fromFile(archive))
+            assertEquals((1..1500).toSet(), restored.bookPhotos.keys)
+            restored.stagingDir.deleteRecursively()
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsArchiveWhoseMediaIndexDeclaresAnOmittedPhoto() {
         val workDir = File(context.cacheDir, "portable_incomplete_${System.nanoTime()}").apply { mkdirs() }
         val photo = File(workDir, "cover.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }

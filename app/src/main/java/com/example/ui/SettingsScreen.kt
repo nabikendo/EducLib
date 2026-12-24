@@ -262,12 +262,12 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri != null) {
-            viewModel.exportBackupToJson { jsonStr ->
+            viewModel.exportBackupToJson { json, problem ->
                 try {
-                    if (jsonStr.isNullOrBlank()) error("Não foi possível preparar os dados da biblioteca.")
+                    if (json == null) error(problem ?: "Não foi possível preparar os dados da biblioteca.")
                     val output = context.contentResolver.openOutputStream(uri)
                         ?: error("O local escolhido não permite salvar o arquivo.")
-                    output.use { it.write(jsonStr.toByteArray(Charsets.UTF_8)) }
+                    output.use { it.write(json) }
                     Toast.makeText(context, "Cópia de segurança salva.", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     Toast.makeText(context, e.message ?: "Erro ao salvar a cópia.", Toast.LENGTH_LONG).show()
@@ -515,11 +515,11 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             SettingsPage.BACKUP -> BackupPage(
                 onSave = { saveBackupLauncher.launch("EducLib_backup_v2.json") },
                 onShare = {
-                    viewModel.getShareBackupIntent(context) { intent ->
+                    viewModel.getShareBackupIntent(context) { intent, problem ->
                         if (intent != null) {
                             context.startActivity(Intent.createChooser(intent, "Compartilhar cópia de segurança"))
                         } else {
-                            Toast.makeText(context, "Não foi possível preparar a cópia.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, problem ?: "Não foi possível preparar a cópia.", Toast.LENGTH_LONG).show()
                         }
                     }
                 },

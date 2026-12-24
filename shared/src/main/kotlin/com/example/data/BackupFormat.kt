@@ -45,9 +45,29 @@ data class BackupPreview(
     val problem: String? = null
 )
 
+/** Os dados não cabem num arquivo que o EducLib consiga abrir de volta. */
+class BackupTooBigException : Exception(BackupFormat.TOO_BIG_TO_EXPORT)
+
 object BackupFormat {
     const val CURRENT_FORMAT_VERSION = 2
-    const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
+
+    /**
+     * Maior arquivo de dados, sem as fotos, que o EducLib exporta, abre e sincroniza. Dá para uns 5 mil livros
+     * e 80 mil empréstimos; mais que isso não cabe com folga na memória de um celular simples.
+     */
+    const val MAX_BACKUP_BYTES = 30 * 1024 * 1024
+
+    /** Limites da cópia com fotos (.zip e .educlib): os mesmos no celular e no computador, senão um não abre a do outro. */
+    const val MAX_PHOTO_BYTES = 12 * 1024 * 1024
+    const val MAX_COPY_PHOTOS = 20_000
+    const val MAX_COPY_BYTES = 2L * 1024 * 1024 * 1024
+
+    const val TOO_BIG = "O arquivo é maior que ${MAX_BACKUP_BYTES / (1024 * 1024)} MB, o limite do EducLib."
+    const val TOO_BIG_TO_EXPORT = "Os dados da biblioteca passam de ${MAX_BACKUP_BYTES / (1024 * 1024)} MB. O EducLib não conseguiria abrir este arquivo depois, então ele não foi gravado."
+    const val TOO_MANY_PHOTOS = "Há fotos demais para uma cópia só: o limite é de $MAX_COPY_PHOTOS."
+    const val COPY_TOO_BIG = "A cópia passa de ${MAX_COPY_BYTES / (1024 * 1024 * 1024)} GB, o limite do EducLib."
+    const val PHOTO_TOO_BIG = "Uma foto da cópia passa de ${MAX_PHOTO_BYTES / (1024 * 1024)} MB."
+
     private val moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
         .build()
@@ -73,6 +93,13 @@ object BackupFormat {
         )
         return adapter.serializeNulls().toJson(payload)
     }
+
+    /**
+     * O mesmo JSON, em bytes, para gravar num arquivo que a pessoa vai levar para outro lugar. Lança
+     * [BackupTooBigException] acima do limite: melhor avisar agora do que na hora de restaurar.
+     */
+    fun toFile(snapshot: BackupSnapshot, createdAt: Long = System.currentTimeMillis()): ByteArray =
+        toJson(snapshot, createdAt).toByteArray(Charsets.UTF_8).also { if (it.size > MAX_BACKUP_BYTES) throw BackupTooBigException() }
 
     fun fromJson(json: String): BackupPayload? = try {
         adapter.fromJson(json)

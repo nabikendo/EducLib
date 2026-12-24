@@ -14,6 +14,7 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -33,38 +34,71 @@ class PhotoFolder(private val folder: Path) {
     }
     fun remove(id: Int) { Files.deleteIfExists(file(id)) }
     fun ids(): List<Int> = if (!Files.isDirectory(folder)) emptyList() else Files.list(folder).use { f -> f.toList().mapNotNull { it.fileName.toString().removeSuffix(".jpg").toIntOrNull() } }
-    /** Troca o conjunto inteiro, na restauração de uma cópia. Só mexe em arquivos com nome de número. */
-    fun replaceAll(photos: Map<Int, ByteArray>) { ids().filter { it !in photos }.forEach(::remove); photos.forEach { (id, b) -> save(id, b) } }
+    /** Traz a foto já gravada em [from] para o cadastro [id]. */
+    fun take(id: Int, from: Path) {
+        Files.createDirectories(folder)
+        Files.move(from, file(id), StandardCopyOption.REPLACE_EXISTING)
+    }
+    /** Troca o conjunto inteiro pelo de [other], na restauração de uma cópia. Só mexe em arquivos com nome de número. */
+    fun replaceAll(other: PhotoFolder) {
+        val new = other.ids()
+        (ids() - new.toSet()).forEach(::remove)
+        new.forEach { take(it, other.file(it)) }
+    }
 }
 
-/** Uma cópia aberta: os dados e as fotos. */
-class OpenedCopy(val payload: BackupPayload, val covers: Map<Int, ByteArray>, val readers: Map<Int, ByteArray>)
+/**
+ * Uma cópia já conferida do começo ao fim: os dados e quais fotos ela tem. As fotos continuam no arquivo até a
+ * importação ser confirmada, quando [extract] as grava uma por vez: uma cópia com milhares de capas não cabe na memória.
+ */
+class OpenedCopy(
+    val payload: BackupPayload, val coverIds: Set<Int> = emptySet(), val readerIds: Set<Int> = emptySet(),
+    private val reopen: (() -> InputStream)? = null
+) {
+    /** Grava em [covers] e [readers] as fotos dos cadastros da cópia. Falha se o arquivo mudou ou sumiu depois de aberto. */
+    fun extract(covers: PhotoFolder, readers: PhotoFolder) {
+        if (coverIds.isEmpty() && readerIds.isEmpty()) return
+        val missingCovers = coverIds.toMutableSet(); val missingReaders = readerIds.toMutableSet()
+        PortableCopy.scan(reopen!!()) { cover, id, bytes ->
+            if ((if (cover) missingCovers else missingReaders).remove(id)) (if (cover) covers else readers).save(id, bytes)
+        }
+        if (missingCovers.isNotEmpty() || missingReaders.isNotEmpty()) throw StoreException("O arquivo da cópia mudou depois de aberto. Abra de novo.")
+    }
+}
 
 /** O mesmo formato do app Android: ZIP com dados e fotos, ou esse ZIP trancado com senha (`.educlib`). */
 object PortableCopy {
-    private const val MAX_ENTRY = 12 * 1024 * 1024
-    private const val MAX_TOTAL = 200L * 1024 * 1024
-    private const val MAX_ENTRIES = 1000
     private val media = Regex("media/(books|borrowers)/([0-9]{1,9})")
 
     fun writeZip(snapshot: BackupSnapshot, covers: PhotoFolder, readers: PhotoFolder, output: OutputStream) {
         val books = snapshot.books.map { it.id }.filter { covers.find(it) != null }
         val people = snapshot.borrowers.map { it.id }.filter { readers.find(it) != null }
-        if (books.size + people.size + 2 > MAX_ENTRIES) throw StoreException("Há fotos demais para uma cópia só (o limite é ${MAX_ENTRIES - 2}).")
+        if (books.size + people.size > BackupFormat.MAX_COPY_PHOTOS) throw StoreException(BackupFormat.TOO_MANY_PHOTOS)
+        val manifest = BackupFormat.toFile(snapshot)
+        var total = 0L
         ZipOutputStream(output).run {
-            fun add(name: String, bytes: ByteArray) { if (bytes.size > MAX_ENTRY) throw StoreException("Um arquivo da cópia passa de 12 MB."); putNextEntry(ZipEntry(name)); write(bytes); closeEntry() }
-            add("manifest.json", BackupFormat.toJson(snapshot).toByteArray())
-            books.forEach { add("media/books/$it", Files.readAllBytes(covers.file(it))) }
-            people.forEach { add("media/borrowers/$it", Files.readAllBytes(readers.file(it))) }
+            fun add(name: String, bytes: ByteArray) {
+                total += bytes.size
+                if (total > BackupFormat.MAX_COPY_BYTES) throw StoreException(BackupFormat.COPY_TOO_BIG)
+                putNextEntry(ZipEntry(name)); write(bytes); closeEntry()
+            }
+            fun addPhoto(name: String, file: Path) {
+                if (Files.size(file) > BackupFormat.MAX_PHOTO_BYTES) throw StoreException(BackupFormat.PHOTO_TOO_BIG)
+                add(name, Files.readAllBytes(file))
+            }
+            add("manifest.json", manifest)
+            // JPEG já é comprimido: tentar de novo só demoraria.
+            setLevel(Deflater.NO_COMPRESSION)
+            books.forEach { addPhoto("media/books/$it", covers.file(it)) }
+            people.forEach { addPhoto("media/borrowers/$it", readers.file(it)) }
+            setLevel(Deflater.DEFAULT_COMPRESSION)
             add("media-index.json", """{"bookPhotoIds":[${books.joinToString(",")}],"borrowerPhotoIds":[${people.joinToString(",")}]}""".toByteArray())
             finish()
         }
     }
 
-    fun writeProtected(password: String, snapshot: BackupSnapshot, covers: PhotoFolder, readers: PhotoFolder, output: OutputStream) {
-        val zip = ByteArrayOutputStream().also { writeZip(snapshot, covers, readers, it) }.toByteArray()
-        BackupCrypto.encrypt(password, ByteArrayInputStream(zip), output)
-    }
+    fun writeProtected(password: String, snapshot: BackupSnapshot, covers: PhotoFolder, readers: PhotoFolder, output: OutputStream) =
+        BackupCrypto.encrypt(password, output) { writeZip(snapshot, covers, readers, it) }
 
     fun needsPassword(file: Path): Boolean = Files.newInputStream(file).use { BackupCrypto.isEncrypted(it.readNBytes(4)) }
 
@@ -75,20 +109,19 @@ object PortableCopy {
     fun open(file: Path, password: String? = null, local: ((ByteArray) -> String)? = null): OpenedCopy {
         val start = Files.newInputStream(file).use { it.readNBytes(4) }
         return when {
+            // Sem limite de tamanho: só abre o que este computador mesmo gravou, e tem o tamanho dos dados daqui.
             com.example.data.LocalCrypto.isSealed(start) -> {
-                if (Files.size(file) > BackupFormat.MAX_BACKUP_BYTES + 1024 * 1024) throw StoreException("O arquivo é maior que 10 MB.")
                 val unseal = local ?: throw StoreException("Esta cópia foi cifrada por um computador e só abre no EducLib dele.")
-                OpenedCopy(check(unseal(Files.readAllBytes(file))), emptyMap(), emptyMap())
+                OpenedCopy(check(unseal(Files.readAllBytes(file))))
             }
             BackupCrypto.isEncrypted(start) -> {
-                val plain = ByteArrayOutputStream()
-                Files.newInputStream(file).buffered().use { BackupCrypto.decrypt(password ?: throw StoreException("Esta cópia pede uma senha."), it, plain) }
-                readZip(ByteArrayInputStream(plain.toByteArray()))
+                val key = password ?: throw StoreException("Esta cópia pede uma senha.")
+                readZip { BackupCrypto.open(key, Files.newInputStream(file).buffered()) }
             }
-            start.size >= 2 && start[0] == 'P'.code.toByte() && start[1] == 'K'.code.toByte() -> Files.newInputStream(file).buffered().use(::readZip)
+            start.size >= 2 && start[0] == 'P'.code.toByte() && start[1] == 'K'.code.toByte() -> readZip { Files.newInputStream(file).buffered() }
             else -> {
-                if (Files.size(file) > BackupFormat.MAX_BACKUP_BYTES) throw StoreException("O arquivo é maior que 10 MB.")
-                OpenedCopy(check(Files.readString(file)), emptyMap(), emptyMap())
+                if (Files.size(file) > BackupFormat.MAX_BACKUP_BYTES) throw StoreException(BackupFormat.TOO_BIG)
+                OpenedCopy(check(Files.readString(file)))
             }
         }
     }
@@ -99,29 +132,42 @@ object PortableCopy {
         return payload
     }
 
-    private fun readZip(input: InputStream): OpenedCopy {
-        var manifest: String? = null
-        val books = mutableMapOf<Int, ByteArray>(); val people = mutableMapOf<Int, ByteArray>()
-        var total = 0L; var count = 0
-        ZipInputStream(input).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (++count > MAX_ENTRIES) throw StoreException("A cópia tem arquivos demais.")
-                val bytes = zip.readNBytes(MAX_ENTRY + 1)
-                total += bytes.size
-                if (bytes.size > MAX_ENTRY || total > MAX_TOTAL) throw StoreException("A cópia é grande demais.")
-                val match = media.matchEntire(entry.name)
-                when {
-                    entry.name == "manifest.json" -> manifest = bytes.toString(Charsets.UTF_8)
-                    entry.name == "media-index.json" -> Unit
-                    match != null -> (if (match.groupValues[1] == "books") books else people)[match.groupValues[2].toInt()] = bytes
-                    else -> throw StoreException("A cópia tem um arquivo inesperado.")
-                }
-            }
-        }
+    private fun readZip(source: () -> InputStream): OpenedCopy {
+        val books = mutableSetOf<Int>(); val people = mutableSetOf<Int>()
+        val manifest = scan(source()) { cover, id, _ -> (if (cover) books else people).add(id) }
         val payload = check(manifest ?: throw StoreException("A cópia não tem os dados da biblioteca."))
         val bookIds = payload.books.orEmpty().map { it.id }.toSet(); val readerIds = payload.borrowers.orEmpty().map { it.id }.toSet()
-        return OpenedCopy(payload, books.filterKeys { it in bookIds }, people.filterKeys { it in readerIds })
+        return OpenedCopy(payload, books intersect bookIds, people intersect readerIds, source)
+    }
+
+    /**
+     * Lê a cópia inteira, entregando cada foto a [onPhoto] (capa ou leitor, número, conteúdo), e devolve os dados.
+     * Vai até o fim do arquivo mesmo depois do ZIP: é no último bloco que uma cópia protegida cortada se revela.
+     */
+    internal fun scan(input: InputStream, onPhoto: (cover: Boolean, id: Int, bytes: ByteArray) -> Unit): String? = input.use {
+        var manifest: String? = null
+        var total = 0L; var count = 0
+        val zip = ZipInputStream(input)
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            // As fotos, os dados e o índice.
+            if (++count > BackupFormat.MAX_COPY_PHOTOS + 2) throw StoreException(BackupFormat.TOO_MANY_PHOTOS)
+            val match = media.matchEntire(entry.name)
+            val max = if (match != null) BackupFormat.MAX_PHOTO_BYTES else BackupFormat.MAX_BACKUP_BYTES
+            val bytes = zip.readNBytes(max + 1)
+            if (bytes.size > max) throw StoreException(if (match != null) BackupFormat.PHOTO_TOO_BIG else BackupFormat.TOO_BIG)
+            total += bytes.size
+            if (total > BackupFormat.MAX_COPY_BYTES) throw StoreException(BackupFormat.COPY_TOO_BIG)
+            when {
+                entry.name == "manifest.json" -> manifest = bytes.toString(Charsets.UTF_8)
+                entry.name == "media-index.json" -> Unit
+                match != null -> onPhoto(match.groupValues[1] == "books", match.groupValues[2].toInt(), bytes)
+                else -> throw StoreException("A cópia tem um arquivo inesperado.")
+            }
+        }
+        val rest = ByteArray(64 * 1024)
+        while (input.read(rest) >= 0) { /* só confere */ }
+        manifest
     }
 }
 

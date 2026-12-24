@@ -19,7 +19,7 @@ class BackupPasswordException :
 /**
  * Protege uma cópia de segurança com senha: AES-256-GCM, chave derivada por PBKDF2-HMAC-SHA256.
  *
- * O conteúdo vai em blocos de 1 MB, cada um autenticado. Assim um backup de 200 MB com fotos não
+ * O conteúdo vai em blocos de 1 MB, cada um autenticado. Assim uma cópia com milhares de fotos não
  * precisa caber na memória, e o nonce de cada bloco leva o número dele e a marca de "último":
  * trocar a ordem, cortar ou emendar blocos faz a leitura falhar.
  *
@@ -34,11 +34,19 @@ object BackupCrypto {
     private const val SALT = 16
     private const val PREFIX = 7
     private const val HEADER = 4 + 1 + 4 + SALT + PREFIX
+    private const val COPY_BUFFER = 64 * 1024
 
     fun isEncrypted(firstBytes: ByteArray): Boolean =
         firstBytes.size >= 4 && firstBytes.copyOf(4).contentEquals(MAGIC)
 
-    fun encrypt(password: String, input: InputStream, output: OutputStream, iterations: Int = ITERATIONS) {
+    fun encrypt(password: String, input: InputStream, output: OutputStream, iterations: Int = ITERATIONS) =
+        encrypt(password, output, iterations) { input.copyTo(it, COPY_BUFFER) }
+
+    /**
+     * Cifra o que [write] escrever, à medida que escreve. O fim do arquivo só é marcado se [write] terminar:
+     * uma gravação que falhou no meio não abre como se estivesse inteira.
+     */
+    fun encrypt(password: String, output: OutputStream, iterations: Int = ITERATIONS, write: (OutputStream) -> Unit) {
         require(password.length >= MIN_PASSWORD) { "Use uma senha com pelo menos $MIN_PASSWORD caracteres." }
         val random = SecureRandom()
         val salt = ByteArray(SALT).also(random::nextBytes)
@@ -46,11 +54,22 @@ object BackupCrypto {
         val header = ByteBuffer.allocate(HEADER)
             .put(MAGIC).put(VERSION).putInt(iterations).put(salt).put(prefix).array()
         output.write(header)
-        ChunkCipher.seal(deriveKey(password, salt, iterations), prefix, header, input, output)
+        val sealing = ChunkCipher.Sealing(deriveKey(password, salt, iterations), prefix, header, output)
+        write(sealing)
+        sealing.finish()
     }
 
     /** Quem chama deve descartar [output] se isto lançar exceção: os blocos já escritos não valem sozinhos. */
     fun decrypt(password: String, input: InputStream, output: OutputStream) {
+        open(password, input).copyTo(output, COPY_BUFFER)
+        output.flush()
+    }
+
+    /**
+     * O conteúdo aberto, lido aos poucos. A leitura lança [BackupPasswordException] num bloco que não confere,
+     * e um arquivo cortado só aparece no fim: quem lê deve ir até o fim antes de confiar no que leu.
+     */
+    fun open(password: String, input: InputStream): InputStream {
         val header = ByteArray(HEADER)
         try {
             DataInputStream(input).readFully(header)
@@ -66,7 +85,7 @@ object BackupCrypto {
         require(iterations in 1..MAX_ITERATIONS) { "O cabeçalho da cópia é inválido." }
         val salt = ByteArray(SALT).also { buffer.get(it) }
         val prefix = ByteArray(PREFIX).also { buffer.get(it) }
-        if (!ChunkCipher.open(deriveKey(password, salt, iterations), prefix, header, input, output)) throw BackupPasswordException()
+        return ChunkCipher.Opening(deriveKey(password, salt, iterations), prefix, header, input) { BackupPasswordException() }
     }
 
     /** Um bloco de PBKDF2 basta: a saída do SHA-256 tem os 32 bytes da chave. */
@@ -95,40 +114,83 @@ internal object ChunkCipher {
     const val TAG = 16
     private const val CHUNK = 1024 * 1024
 
-    fun seal(key: SecretKeySpec, prefix: ByteArray, header: ByteArray, input: InputStream, output: OutputStream) {
-        var index = 0
-        var current = readChunk(input, CHUNK)
-        while (true) {
-            val next = if (current.size == CHUNK) readChunk(input, CHUNK) else ByteArray(0)
-            val last = next.isEmpty()
-            output.write(cipher(Cipher.ENCRYPT_MODE, key, prefix, index, last, header).doFinal(current))
-            if (last) break
-            current = next
-            index = Math.addExact(index, 1)
+    fun seal(key: SecretKeySpec, prefix: ByteArray, header: ByteArray, input: InputStream, output: OutputStream) =
+        Sealing(key, prefix, header, output).run { input.copyTo(this); finish() }
+
+    /** Cifra o que for escrito aqui. Sem [finish], o arquivo fica sem o bloco final e não abre. */
+    class Sealing(private val key: SecretKeySpec, private val prefix: ByteArray, private val header: ByteArray, private val output: OutputStream) : OutputStream() {
+        private val chunk = ByteArray(CHUNK)
+        private var filled = 0
+        private var index = 0
+
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var from = off
+            while (from < off + len) {
+                // Um bloco cheio espera: só se sabe se ele é o último quando chega mais conteúdo.
+                if (filled == CHUNK) { emit(last = false); index = Math.addExact(index, 1) }
+                val n = minOf(CHUNK - filled, off + len - from)
+                b.copyInto(chunk, filled, from, from + n)
+                filled += n
+                from += n
+            }
         }
-        output.flush()
+
+        fun finish() {
+            emit(last = true)
+            output.flush()
+        }
+
+        private fun emit(last: Boolean) {
+            output.write(cipher(Cipher.ENCRYPT_MODE, key, prefix, index, last, header).doFinal(chunk, 0, filled))
+            filled = 0
+        }
     }
 
-    /** false se a chave não é a certa ou o conteúdo foi alterado; aí [output] deve ser descartado. */
-    fun open(key: SecretKeySpec, prefix: ByteArray, header: ByteArray, input: InputStream, output: OutputStream): Boolean {
-        var index = 0
-        var current = readChunk(input, CHUNK + TAG)
-        while (true) {
-            val next = if (current.size == CHUNK + TAG) readChunk(input, CHUNK + TAG) else ByteArray(0)
-            val last = next.isEmpty()
-            if (current.size < TAG) return false
-            val plain = try {
-                cipher(Cipher.DECRYPT_MODE, key, prefix, index, last, header).doFinal(current)
-            } catch (_: AEADBadTagException) {
-                return false
-            }
-            output.write(plain)
-            if (last) break
-            current = next
-            index = Math.addExact(index, 1)
+    /** Abre bloco por bloco. Lança [tampered] se a chave não é a certa ou se o conteúdo foi alterado ou cortado. */
+    class Opening(
+        private val key: SecretKeySpec, private val prefix: ByteArray, private val header: ByteArray, private val input: InputStream,
+        private val tampered: () -> Exception
+    ) : InputStream() {
+        private var plain = ByteArray(0)
+        private var position = 0
+        private var index = 0
+        private var sealed: ByteArray? = readChunk(input, CHUNK + TAG)
+
+        override fun read(): Int = if (fill()) plain[position++].toInt() and 0xFF else -1
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (!fill()) return -1
+            val n = minOf(len, plain.size - position)
+            plain.copyInto(b, off, position, position + n)
+            position += n
+            return n
         }
-        output.flush()
-        return true
+
+        override fun available(): Int = plain.size - position
+
+        override fun close() = input.close()
+
+        /** Garante que há o que ler; false no fim do arquivo. */
+        private fun fill(): Boolean {
+            while (position == plain.size) {
+                val current = sealed ?: return false
+                val next = if (current.size == CHUNK + TAG) readChunk(input, CHUNK + TAG) else ByteArray(0)
+                val last = next.isEmpty()
+                if (current.size < TAG) throw tampered()
+                plain = try {
+                    cipher(Cipher.DECRYPT_MODE, key, prefix, index, last, header).doFinal(current)
+                } catch (_: AEADBadTagException) {
+                    throw tampered()
+                }
+                position = 0
+                sealed = if (last) null else next
+                index = Math.addExact(index, 1)
+            }
+            return true
+        }
     }
 
     private fun cipher(mode: Int, key: SecretKeySpec, prefix: ByteArray, index: Int, last: Boolean, header: ByteArray): Cipher {

@@ -37,6 +37,7 @@ class DeskRulesTest {
         assertEquals(Scanned.Reader(ana), readCode("2024001", people, books))
         assertEquals(Scanned.Reader(rui), readCode("Rui Costa", people, books))
         assertEquals(Scanned.Title(areia), readCode("9788535914061", people, books))
+        assertEquals(Scanned.Title(areia), readCode("978853591406151990", people, books)) // leitor USB com o add-on de preço
         assertEquals(Scanned.Title(memorias), readCode("Memorias Postumas de", people, books))
         assertEquals(Scanned.Unknown, readCode("nada", people, books))
         assertTrue(readCode("2024001", listOf(ana, ana.copy(id = 5, name = "Outra")), books) is Scanned.Ambiguous)

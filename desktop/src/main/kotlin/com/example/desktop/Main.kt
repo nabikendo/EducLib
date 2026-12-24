@@ -528,7 +528,7 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
     var pages by remember { mutableStateOf(book.pageCount) }
     var finding by remember { mutableStateOf(false) }
     var cover by remember { mutableStateOf(store.covers.find(book.id)?.takeIf { book.id != 0 }?.let { Files.readAllBytes(it) }) }
-    if (finding) FinderDialog(onPick = { m, image ->
+    val fill: (com.example.network.BookMatch, ByteArray?) -> Unit = { m, image ->
         // Ao editar, a busca só completa o que está vazio.
         val new = book.id == 0
         if (new || title.isBlank()) title = m.title
@@ -539,7 +539,31 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
         if (m.pages != null && (new || pages == null)) pages = m.pages
         if (image != null) cover = image
         finding = false
-    }, onDismiss = { finding = false })
+    }
+    if (finding) FinderDialog(onPick = fill, onDismiss = { finding = false })
+    // Leitor de código de barras USB no campo ISBN: ele digita o código e tecla Enter, e os dados vêm sozinhos.
+    // Sem internet ou sem resultado, o ISBN fica e o resto é preenchido à mão.
+    val scope = rememberCoroutineScope()
+    var readingIsbn by remember { mutableStateOf(false) }
+    var isbnNote by remember { mutableStateOf<String?>(null) }
+    val fillFromIsbn: () -> Unit = {
+        val code = isbn
+        val clean = com.example.network.IsbnLookup.isbnFrom(code)
+        if (clean == null) {
+            isbnNote = com.example.network.IsbnLookup.message(com.example.network.IsbnLookup.Result.NotIsbn(code))
+        } else if (!readingIsbn) {
+            isbn = clean
+            isbnNote = null
+            readingIsbn = true
+            scope.launch {
+                val result = com.example.network.IsbnLookup.lookup(clean)
+                if (result is com.example.network.IsbnLookup.Result.Found) fill(result.match, downloadCover(result.match))
+                val existing = com.example.network.IsbnLookup.inCollection(clean, data.books, editingId = book.id.takeIf { it != 0 })
+                isbnNote = com.example.network.IsbnLookup.message(result, existing)
+                readingIsbn = false
+            }
+        }
+    }
     val shelvesById = data.shelves.associateBy { it.id }
     fun positionLabel(id: Int?) = data.positions.firstOrNull { it.id == id }?.let { "${shelvesById[it.shelfId]?.name ?: "Estante"} — ${it.coordinate}" } ?: "Sem posição"
 
@@ -560,9 +584,15 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
                 OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(author, { author = it }, label = { Text("Autoria") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(isbn, { isbn = it.filter { c -> c.isDigit() || c == 'X' || c == 'x' || c == '-' } }, label = { Text("ISBN") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        isbn, { isbn = it.filter { c -> c.isDigit() || c == 'X' || c == 'x' || c == '-' } }, label = { Text("ISBN") },
+                        placeholder = { Text("Leia com o leitor ou digite e tecle Enter") }, singleLine = true, enabled = !readingIsbn,
+                        modifier = Modifier.weight(1f).onEnter(fillFromIsbn)
+                    )
                     OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, label = { Text("Ano") }, singleLine = true, modifier = Modifier.weight(0.5f))
                 }
+                if (readingIsbn) Text("Buscando o livro pelo ISBN…", style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+                isbnNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LibraryMuted) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(genre, { genre = it }, label = { Text("Gênero") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(total, { total = it.filter(Char::isDigit).take(4) }, label = { Text("Exemplares") }, singleLine = true, modifier = Modifier.weight(0.5f))

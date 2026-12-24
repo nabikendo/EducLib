@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,8 +42,6 @@ import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryPaper
 import com.example.ui.theme.LibrarySurfaceAlt
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,7 +53,7 @@ fun BookFinderDialog(onPick: (BookMatch) -> Unit, onDismiss: () -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<SearchOutcome?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let { query = it } }
+    val scan = rememberCodeScanner { code -> query = com.example.network.IsbnLookup.isbnFrom(code) ?: code }
 
     // Espera a pessoa parar de digitar. Mudar o texto cancela a busca anterior.
     LaunchedEffect(query, attempt) {
@@ -82,7 +79,7 @@ fun BookFinderDialog(onPick: (BookMatch) -> Unit, onDismiss: () -> Unit) {
             )
             IconButton(
                 onClick = {
-                    scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.EAN_13).setPrompt("Aponte para o código de barras do livro").setBeepEnabled(false).setOrientationLocked(false))
+                    scan(ScanTarget.BOOK_ISBN)
                 },
                 modifier = Modifier.size(52.dp)
             ) { Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler o código de barras", tint = LibraryForest) }

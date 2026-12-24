@@ -70,6 +70,15 @@ class ReservationNoticeTest {
     }
 
     @Test
+    fun aRenamedBookIsAnnouncedByItsCurrentTitle() {
+        val queue = listOf(reserve(1, ana, title = "Dom Casmuro"))
+        val item = ready(listOf(book(1, "Dom Casmurro", 1)), queue).single()
+        assertEquals("Dom Casmurro", item.title)
+        assertTrue(reservationNoticeText(item, NoticeRecipient.READER).contains("“Dom Casmurro”"))
+        assertEquals(listOf("Dom Casmurro"), titlesToSetAside(listOf(1), listOf(loan(1, 1)), listOf(book(1, "Dom Casmurro", 0)), queue))
+    }
+
+    @Test
     fun messageForTheReader() = assertEquals(
         "Olá, Ana! Aqui é da biblioteca da escola. O livro “Dom Casmurro”, que você reservou, já está disponível e guardado para você.\n\n" +
             "Passe na biblioteca para retirar assim que puder. Obrigado!",

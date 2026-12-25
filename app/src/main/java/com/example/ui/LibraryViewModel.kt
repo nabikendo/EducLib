@@ -471,13 +471,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun renewLoan(context: Context, loanId: Int, onResult: (Boolean) -> Unit) {
+    /** Mais uma semana de prazo. [onResult] recebe o motivo da recusa, ou null se renovou. */
+    fun renewLoan(context: Context, loanId: Int, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            val success = repository.renewLoan(loanId)
-            onResult(success)
-            if (success) {
-                LoansWidgetProvider.requestUpdate(context)
-            }
+            val refusal = runCatching { repository.renewLoan(loanId) }.getOrElse { "Não foi possível renovar o empréstimo." }
+            onResult(refusal)
+            if (refusal == null) LoansWidgetProvider.requestUpdate(context)
         }
     }
 

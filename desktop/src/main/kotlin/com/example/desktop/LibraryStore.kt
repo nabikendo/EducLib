@@ -52,6 +52,7 @@ import com.example.data.RENEWAL_DAYS
 import com.example.data.loanClassLabel
 import com.example.data.canChangeStatus
 import com.example.data.promotionRefusal
+import com.example.data.renewalRefusal
 import com.example.data.reservationRefusal
 import com.example.notice.reachedReservations
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -494,11 +495,14 @@ class LibraryStore(
         )
     }
 
+    /** Dá mais uma semana de prazo, com a mesma regra do app Android (veja [renewalRefusal]). */
     @Synchronized
     fun renewLoan(loanId: Int) {
-        val loan = _data.value.loans.firstOrNull { it.id == loanId } ?: throw StoreException("Empréstimo não encontrado.")
-        if (loan.returnDate != null) throw StoreException("Empréstimos devolvidos não podem ser renovados.")
-        commit { d -> d.copy(loans = d.loans.map { if (it.id == loanId) it.copy(dueDate = it.dueDate + RENEWAL_DAYS * DAY_MS) else it }) }
+        val d = _data.value
+        val loan = d.loans.firstOrNull { it.id == loanId } ?: throw StoreException("Empréstimo não encontrado.")
+        renewalRefusal(loan, d.books.firstOrNull { it.id == loan.bookId }, loan.borrowerIn(d.borrowers), d.reservations, clock())
+            ?.let { throw StoreException(it) }
+        commit { cur -> cur.copy(loans = cur.loans.map { if (it.id == loanId) it.copy(dueDate = it.dueDate + RENEWAL_DAYS * DAY_MS) else it }) }
     }
 
     // ---------------------------------------------------------------- Estantes

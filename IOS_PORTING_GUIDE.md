@@ -31,6 +31,10 @@ Regras da junção (implementação de referência: `BackupMerge` em `shared/`):
 - Uma devolução registrada nunca é desfeita. `availableQuantity` é recalculada a partir dos empréstimos ativos.
 - Nada é apagado. Exclusões não fazem parte do formato: um registro excluído em um só aparelho volta.
 
+### Inventário
+
+O campo opcional `inventory` (texto), acrescentado à v2 na 17.5.0, leva o inventário em andamento ou o último concluído, no formato de `InventoryState.encode` (`shared/`). Livros e estantes aparecem pelo `uid`. Um texto que não puder ser lido é ignorado, sem recusar o arquivo. Ausente quer dizer "a cópia não diz nada": o inventário que já está no aparelho fica como está, mesmo em *Substituir tudo*. A junção segue `InventoryMerge`.
+
 No `.edulib.zip`, `media-index.json` pode trazer `partial` (booleano) e `pendingPhotos` (lista de `kind`, `id`, `name`, `reason`) quando fotos inacessíveis ficaram de fora com a confirmação da pessoa.
 
 ### Campos do domínio

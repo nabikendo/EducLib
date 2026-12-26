@@ -1,8 +1,8 @@
 # EducLib: estado e pendências
 
-## Estado em 2026-12-24
+## Estado em 2026-12-26
 
-- Android **17.4.1** (`versionCode` 40): correções da análise do repositório. O computador **1.9.0** sai junto, na mesma release; a 1.7.0 e a 1.8.0 não chegaram a sair, e quem está na 1.6.0 recebe as novidades das três.
+- Android **17.5.0** (`versionCode` 41): inventário na cópia e na sincronização, fotos dos leitores cifradas e renovação que respeita o prazo e a fila. O computador **1.10.0** sai junto, na mesma release.
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.
@@ -59,7 +59,8 @@
 - [x] Android: o banco em texto das versões até a 17.1 é cifrado na primeira abertura (`PlaintextMigration`): cópia cifrada, conferência de versão, esquema e conteúdo de cada tabela, troca de arquivos, e o original só é apagado depois que o banco cifrado abre. Se algo falhar, o app segue com o banco em texto e tenta de novo na próxima abertura.
 - [x] Teste com o SQLCipher de verdade em `app/src/androidTest` (`EncryptedDatabaseTest`), rodado num emulador pelo job `device-tests` do CI.
 - [x] Computador: `biblioteca.json`, `.bak` e as cópias diárias cifrados com AES-256-GCM (`LocalCrypto`). Chave protegida pelo DPAPI no Windows e num arquivo só do dono em `~/.config/educlib` no Linux (`LocalKeyStore`). Os arquivos em texto são cifrados na primeira abertura, conferidos byte a byte.
-- [ ] Fotos dos leitores (`leitores/` no computador e a pasta privada do app no Android) continuam sem cifra própria.
+- [x] Fotos dos leitores cifradas com o mesmo formato (`LocalCrypto`). Computador: pasta `leitores/`, com a chave dos dados (`PhotoFolder`). Android: `PhotoVault`, com chave própria em `noBackupFilesDir/fotos.chave` (`PhotoKey`), porque a do banco pode ser trocada quando ele ainda está em texto. As fotos antigas são cifradas na primeira abertura, uma a uma e conferidas. Na cópia e na sincronização elas vão legíveis, protegidas pela senha da cópia ou pela conexão. As capas de livros continuam abertas.
+- [ ] Conferir num celular de verdade, com muitas fotos, quanto demora a primeira abertura depois de atualizar.
 
 ## Sincronização pelo Wi-Fi
 
@@ -71,7 +72,7 @@
 - [x] Fotos viajam (`SyncPhotos`), comparadas pelo hash e pela última sincronização. No computador, tirar uma capa passa por `LibraryStore.setCover`, que registra que foi uma pessoa que tirou.
 - [x] Compatível com a 17.3.0: o que é novo vai no campo `sync` do JSON, que ela ignora. `Session1730` nos testes é a sessão dela, congelada.
 - [ ] Um celular que continua na 17.3.0 ainda traz de volta o que foi apagado nos outros aparelhos; só para quando ele atualiza.
-- [ ] O inventário continua só no aparelho, por decisão do PR dele.
+- [x] O inventário também viaja, quando os dois aparelhos têm uma versão que o conhece (`InventoryMerge`, `SyncExtras.inventory`).
 
 ## Cadastro pelo código de barras
 
@@ -93,11 +94,12 @@
 
 - [x] Já existia: leitura contínua pela câmera, leitor USB, lista do que falta sem contar os emprestados, livros fora do lugar e planilha.
 - [x] Conta exemplares (`shared/.../tools/Inventory.kt`): o leitor USB soma um a cada leitura; a câmera nunca soma sozinha e pergunta quantos há quando o título tem mais de um.
-- [x] Fica guardado para continuar outro dia (Android: tabela `configs`, chave `inventario`, sem migração; computador: `preferencias.properties`). Usa o `uid` dos livros, então aguenta restaurar uma cópia. O esperado de cada título é o da hora da contagem, e concluir congela o resultado.
+- [x] Fica guardado para continuar outro dia (Android: tabela `configs`, chave `inventario`, sem migração; computador: `inventario.dat`, cifrado; até a 1.9.0 ficava em `preferencias.properties` e é trazido de lá). Usa o `uid` dos livros, então aguenta restaurar uma cópia. O esperado de cada título é o da hora da contagem, e concluir congela o resultado.
 - [x] No acervo inteiro, dá para dizer em que estante se está. Livro que consta emprestado e está na estante aparece numa lista própria.
 - [x] Resultado em PDF (`inventoryPdf`), sem nome de aluno.
 - [ ] Testar num aparelho com livros de verdade e com um leitor USB no computador.
-- [ ] O inventário é de um aparelho só: não viaja na sincronização nem na cópia de segurança.
+- [x] Vai na cópia de segurança (campo opcional `inventory`) e na sincronização. Duas pessoas podem conferir estantes diferentes e juntar no fim. Dois inventários diferentes em andamento não se misturam: cada aparelho fica com o seu, e a tela avisa.
+- [ ] Testar com dois aparelhos de verdade contando ao mesmo tempo.
 
 ## Carteirinha com QR no balcão
 

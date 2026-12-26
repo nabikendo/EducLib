@@ -55,6 +55,8 @@ import com.example.data.promotionRefusal
 import com.example.data.renewalRefusal
 import com.example.data.reservationRefusal
 import com.example.notice.reachedReservations
+import com.example.tools.InventoryMerge
+import com.example.tools.InventoryState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,12 +74,14 @@ data class LibraryData(
     val reservations: List<ReservationEntity> = emptyList(),
     val shelves: List<ShelfEntity> = emptyList(),
     val positions: List<ShelfPositionEntity> = emptyList(),
-    val suggestions: List<WeeklySuggestionEntity> = emptyList()
+    val suggestions: List<WeeklySuggestionEntity> = emptyList(),
+    /** O inventário em andamento ou o último concluído. Fica num arquivo só dele; veja [LibraryStore.setInventory]. */
+    val inventory: InventoryState? = null
 ) {
-    fun toSnapshot() = BackupSnapshot(books, loans, borrowers, reservations, shelves, positions, suggestions)
+    fun toSnapshot() = BackupSnapshot(books, loans, borrowers, reservations, shelves, positions, suggestions, inventory)
 
     companion object {
-        fun from(s: BackupSnapshot) = LibraryData(s.books, s.loans, s.borrowers, s.reservations, s.shelves, s.shelfPositions, s.weeklySuggestions)
+        fun from(s: BackupSnapshot) = LibraryData(s.books, s.loans, s.borrowers, s.reservations, s.shelves, s.shelfPositions, s.weeklySuggestions, s.inventory)
 
         fun from(payload: BackupPayload) = LibraryData(
             books = payload.books.orEmpty(),
@@ -86,7 +90,8 @@ data class LibraryData(
             reservations = payload.reservations.orEmpty(),
             shelves = payload.shelves.orEmpty(),
             positions = payload.shelfPositions.orEmpty(),
-            suggestions = payload.weeklySuggestions.orEmpty()
+            suggestions = payload.weeklySuggestions.orEmpty(),
+            inventory = payload.inventoryState()
         )
     }
 }
@@ -111,11 +116,14 @@ class LibraryStore(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     val covers = PhotoFolder(dataFile.resolveSibling("capas"))
-    val readerPhotos = PhotoFolder(dataFile.resolveSibling("leitores"))
     /** Fotos de uma cópia sendo importada; some no fim, e o que sobrar de uma importação interrompida sai na abertura. */
     private val incoming: Path = dataFile.resolveSibling("fotos-importando")
     private val settingsFile: Path = dataFile.resolveSibling("configuracoes.properties")
+    /** O inventário muda a cada livro conferido: num arquivo à parte, o leitor de código não espera o acervo inteiro ser regravado. */
+    private val inventoryFile: Path = dataFile.resolveSibling("inventario.dat")
     private val sealed = SealedFiles.unlock(dataFile, keys)
+    /** São fotos de alunos: cifradas, como os dados deles. */
+    val readerPhotos = PhotoFolder(dataFile.resolveSibling("leitores"), sealed)
     /** Lida e gravada junto com os dados, no mesmo arquivo: veja [SyncMemory]. */
     private var syncMemory = SyncMemory()
     private val _data = MutableStateFlow(load())
@@ -153,7 +161,9 @@ class LibraryStore(
     }
 
     private fun load(): LibraryData {
-        if (!Files.exists(dataFile)) return LibraryData()
+        // Um inventário que não abre não impede de usar a biblioteca.
+        val inventory = runCatching { if (Files.exists(inventoryFile)) InventoryState.decode(sealed.read(inventoryFile)) else null }.getOrNull()
+        if (!Files.exists(dataFile)) return LibraryData(inventory = inventory)
         val json = try {
             sealed.read(dataFile)
         } catch (e: StoreException) {
@@ -162,7 +172,7 @@ class LibraryStore(
         val payload = BackupFormat.fromJson(json) ?: throw DamagedDataException("O arquivo de dados ${dataFile.fileName} está danificado.")
         BackupFormat.validate(payload)?.let { throw DamagedDataException("Dados inválidos em ${dataFile.fileName}: $it") }
         syncMemory = SyncMemory.readFrom(json)
-        return LibraryData.from(payload).sanitized()
+        return LibraryData.from(payload).sanitized().copy(inventory = inventory)
     }
 
     private fun loadSettings() {
@@ -243,6 +253,8 @@ class LibraryStore(
     private fun replaceWith(memory: (LibraryData, LibraryData) -> SyncMemory = { _, _ -> syncMemory }, change: (LibraryData) -> LibraryData) {
         val next = change(_data.value)
         val nextMemory = memory(_data.value, next)
+        // Antes dos dados e da base da sincronização, que vão juntas: se faltar luz no meio, a base nunca fala de uma conferência que não está aqui.
+        if (next.inventory != _data.value.inventory) saveInventory(next.inventory)
         save(next, nextMemory)
         _data.value = next
         syncMemory = nextMemory
@@ -255,7 +267,7 @@ class LibraryStore(
 
     private fun save(data: LibraryData, memory: SyncMemory = syncMemory) {
         Files.createDirectories(dataFile.toAbsolutePath().parent)
-        val json = memory.attachTo(BackupFormat.toJson(data.toSnapshot(), createdAt = clock()))
+        val json = memory.attachTo(BackupFormat.toJson(data.copy(inventory = null).toSnapshot(), createdAt = clock()))
         val tmp = dataFile.resolveSibling(dataFile.fileName.toString() + ".tmp")
         writeThrough(tmp, sealed.seal(json))
         if (Files.exists(dataFile)) Files.copy(dataFile, dataFile.resolveSibling(dataFile.fileName.toString() + ".bak"), StandardCopyOption.REPLACE_EXISTING)
@@ -264,6 +276,26 @@ class LibraryStore(
         } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
             Files.move(tmp, dataFile, StandardCopyOption.REPLACE_EXISTING)
         }
+    }
+
+    private fun saveInventory(state: InventoryState?) {
+        Files.createDirectories(inventoryFile.toAbsolutePath().parent)
+        val tmp = inventoryFile.resolveSibling("inventario.tmp")
+        writeThrough(tmp, sealed.seal(state?.encode().orEmpty()))
+        try {
+            Files.move(tmp, inventoryFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(tmp, inventoryFile, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    /** Guarda o que a pessoa fez no inventário que estava na tela ([shown]), sem perder o que uma sincronização trouxe no meio. */
+    @Synchronized
+    fun setInventory(shown: InventoryState?, next: InventoryState?) {
+        val state = InventoryMerge.edit(shown, next, _data.value.inventory)
+        if (state == _data.value.inventory) return
+        saveInventory(state)
+        _data.value = _data.value.copy(inventory = state)
     }
 
     private fun <T : Any> nextId(items: List<T>, id: (T) -> Int) = (items.maxOfOrNull(id) ?: 0) + 1
@@ -578,7 +610,7 @@ class LibraryStore(
     private fun <T> withPhotosOf(copy: OpenedCopy, use: (PhotoFolder, PhotoFolder) -> T): T {
         incoming.toFile().deleteRecursively()
         try {
-            val newCovers = PhotoFolder(incoming.resolve("capas")); val newReaders = PhotoFolder(incoming.resolve("leitores"))
+            val newCovers = PhotoFolder(incoming.resolve("capas")); val newReaders = PhotoFolder(incoming.resolve("leitores"), sealed)
             copy.extract(newCovers, newReaders)
             return synchronized(this) { use(newCovers, newReaders) }
         } finally {
@@ -609,7 +641,8 @@ class LibraryStore(
         replaceWith(memory = { _, _ -> SyncMemory() }) { cur ->
             val next = if (version >= BackupFormat.CURRENT_FORMAT_VERSION) LibraryData.from(payload)
             else cur.copy(books = payload.books.orEmpty(), loans = payload.loans.orEmpty())
-            LibraryData.from(next.sanitized().toSnapshot().withIdentity())
+            // Uma cópia sem inventário não diz que ele acabou: o daqui continua.
+            LibraryData.from(next.sanitized().toSnapshot().withIdentity()).let { if (it.inventory == null) it.copy(inventory = cur.inventory) else it }
         }
     }
 
@@ -670,7 +703,7 @@ class LibraryStore(
     @Synchronized
     fun setCover(bookId: Int, bytes: ByteArray?) {
         val key = _data.value.books.firstOrNull { it.id == bookId }?.let { SyncKey(SyncKind.BOOK, it.uid) } ?: return
-        if (covers.find(bookId)?.let(Files::readAllBytes).contentEquals(bytes)) return
+        if (covers.read(bookId).contentEquals(bytes)) return
         setPhoto(key, bookId, bytes)
         // Trocar a capa é editar o livro, como no celular: uma exclusão feita lá sem ver a capa nova não o apaga.
         replaceWith { d -> d.copy(books = d.books.map { if (it.id == bookId) it.copy(updatedAt = clock()) else it }) }
@@ -684,6 +717,16 @@ class LibraryStore(
         if (bytes == null && had) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, true) }) { it }
         if (bytes != null) folder.save(id, bytes) else folder.remove(id)
         if (bytes != null && key in syncMemory.removedPhotos) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, false) }) { it }
+    }
+
+    /**
+     * Cifra as fotos de leitores que as versões até a 1.9 deixaram abertas. Pode demorar na primeira vez: é chamado fora
+     * da thread da tela, e a trava é de uma foto por vez para o programa continuar respondendo. Uma que falhar fica como
+     * está e é tentada na próxima abertura. Devolve quantas cifrou.
+     */
+    fun sealOldPhotos(): Int {
+        synchronized(this) { runCatching { readerPhotos.removeLeftovers() } }
+        return readerPhotos.ids().count { id -> synchronized(this) { runCatching { readerPhotos.sealOld(id) }.getOrDefault(false) } }
     }
 
     private fun folderOf(key: SyncKey) = if (key.kind == SyncKind.BOOK) covers else readerPhotos
@@ -711,20 +754,20 @@ class LibraryStore(
         override fun photos(): Map<SyncKey, LocalPhoto> {
             val (owners, removed) = synchronized(this@LibraryStore) { photoOwners(_data.value) to syncMemory.removedPhotos }
             return owners.mapNotNull { (key, id) ->
-                val file = folderOf(key).find(id)
+                val bytes = folderOf(key).read(id)
                 when {
-                    file != null -> key to LocalPhoto(photoHash(Files.readAllBytes(file)))
+                    bytes != null -> key to LocalPhoto(photoHash(bytes))
                     key in removed -> key to LocalPhoto(null, removed = true)
                     else -> null
                 }
             }.toMap()
         }
 
-        override fun readPhoto(key: SyncKey): ByteArray? = photoOwners(_data.value)[key]?.let { folderOf(key).find(it) }?.let(Files::readAllBytes)
+        override fun readPhoto(key: SyncKey): ByteArray? = photoOwners(_data.value)[key]?.let { folderOf(key).read(it) }
 
         override fun replacePhoto(key: SyncKey, expected: String?, bytes: ByteArray?): Boolean = synchronized(this@LibraryStore) {
             val id = photoOwners(_data.value)[key] ?: return false
-            if (folderOf(key).find(id)?.let { photoHash(Files.readAllBytes(it)) } != expected) return false
+            if (folderOf(key).read(id)?.let(::photoHash) != expected) return false
             setPhoto(key, id, bytes)
             true
         }

@@ -5,11 +5,14 @@ import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.DAY_MS
 import com.example.data.LocalCrypto
+import com.example.sync.InventorySync
 import com.example.sync.SyncNetwork
 import com.example.sync.SyncPrompt
 import com.example.sync.SyncResult
 import com.example.sync.SyncServer
 import com.example.sync.SyncSession
+import com.example.tools.Inventory
+import com.example.tools.InventoryState
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
@@ -156,7 +159,7 @@ class SyncStoreTest {
         computer.saveBook(book("Mais um"))
         assertEquals(2, sync(phone, computer).photos!!.sent)
         assertContentEquals(byteArrayOf(1, 2, 3), Files.readAllBytes(computer.covers.file(computer.idOf("Dois"))))
-        assertContentEquals(byteArrayOf(4, 5), Files.readAllBytes(computer.readerPhotos.file(computer.data.value.borrowers.single().id)))
+        assertContentEquals(byteArrayOf(4, 5), computer.readerPhotos.read(computer.data.value.borrowers.single().id))
 
         // Capa trocada no computador, que não mexe na data do registro.
         computer.setCover(computer.idOf("Dois"), byteArrayOf(9))
@@ -178,6 +181,46 @@ class SyncStoreTest {
         phone.deleteBorrower(ana)
         sync(phone, again)
         assertTrue(again.readerPhotos.ids().isEmpty())
+    }
+
+    @Test
+    fun theInventoryTravels_isEncrypted_andSurvivesReopening() {
+        val phone = open(dirB)
+        val computer = open(dirA)
+        phone.saveBook(book("Um"))
+        phone.saveBook(book("Dois"))
+        fun LibraryStore.count(title: String, found: Int) = data.value.let { d ->
+            val book = d.books.first { it.title == title }
+            setInventory(d.inventory, Inventory(d.inventory!!, d.books, d.shelves, d.positions).setCount(book, found))
+        }
+        fun LibraryStore.counted() = data.value.let { d -> d.books.associate { it.title to d.inventory!!.counts[it.uid]?.found } }
+        phone.setInventory(null, InventoryState(startedAt = 5))
+        phone.count("Um", 1)
+        assertEquals(InventorySync.SHARED, sync(phone, computer).inventory)
+        computer.count("Dois", 1)
+        sync(phone, open(dirA))
+        assertEquals(mapOf("Um" to 1, "Dois" to 1), phone.counted())
+        assertEquals(phone.counted(), open(dirA).counted())
+        assertTrue(LocalCrypto.isSealed(Files.readAllBytes(dirA.resolve("inventario.dat"))))
+        // Vai na cópia, e o arquivo de dados, regravado a cada empréstimo, não o repete.
+        assertEquals(2, BackupFormat.fromJson(phone.exportJson())!!.inventoryState()!!.counts.size)
+        assertNull(BackupFormat.fromJson(phone.openLocalCopy(Files.readAllBytes(dirB.resolve("biblioteca.json"))))!!.inventory)
+        // Trocar tudo por uma cópia sem inventário não descarta o daqui; por uma com inventário, vale o dela.
+        val copy = BackupFormat.fromJson(phone.exportJson())!!
+        phone.count("Um", 2)
+        phone.importBackup(copy.copy(inventory = null))
+        assertEquals(2, phone.counted()["Um"])
+        phone.importBackup(copy)
+        assertEquals(1, open(dirB).counted()["Um"])
+        // Descartado aqui, sai do outro lado também e não volta ao abrir de novo.
+        sync(phone, open(dirA))
+        phone.setInventory(phone.data.value.inventory, null)
+        sync(phone, open(dirA))
+        assertNull(open(dirA).data.value.inventory)
+        assertNull(open(dirB).data.value.inventory)
+        // Um arquivo estragado não impede de abrir a biblioteca.
+        Files.write(dirB.resolve("inventario.dat"), byteArrayOf(1, 2, 3))
+        assertEquals(setOf("Um", "Dois"), open(dirB).titles())
     }
 
     @Test

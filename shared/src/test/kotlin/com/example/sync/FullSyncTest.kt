@@ -11,8 +11,10 @@ import com.example.data.ReservationEntity
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
 import com.example.data.stampedSince
+import com.example.tools.BookCount
 import com.example.tools.ClassMove
 import com.example.tools.FORMER_READER
+import com.example.tools.InventoryState
 import com.example.tools.turnYear
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -42,7 +44,16 @@ class FullSyncTest {
                 BackupMerge.merge(library.data, payload, preferIncoming, time).also { library.data = it.snapshot }.report
         }) { time }
 
+        val session1740 = Session1740(state, name, library, { time })
+
         var data by library::data
+        var inventory: InventoryState?
+            get() = data.inventory
+            set(value) { data = data.copy(inventory = value) }
+        /** A pessoa conferiu [found] exemplares do livro. */
+        fun count(title: String, found: Int) { inventory = inventory!!.let { it.copy(counts = it.counts + (book(title).uid to BookCount(found, 3))) } }
+        fun uncount(title: String) { inventory = inventory!!.let { it.copy(counts = it.counts - book(title).uid) } }
+        val counted get() = inventory?.counts.orEmpty().map { (uid, c) -> data.books.first { it.uid == uid }.title to c.found }.toMap()
         val titles get() = data.books.map { it.title }.sorted()
         val readers get() = data.borrowers.map { it.name }.sorted()
         fun book(title: String) = data.books.first { it.title == title }
@@ -677,6 +688,195 @@ class FullSyncTest {
         assertArrayEquals(byteArrayOf(1), pc.library.photos[key])
     }
 
+    // ------------------------------------------------------------ Inventário
+
+    private fun counting(vararg titles: String, at: Long = 500): Pair<Device, Device> {
+        val (phone, pc) = pair()
+        phone.inventory = InventoryState(startedAt = at)
+        titles.forEach { phone.count(it, 1) }
+        return phone to pc
+    }
+
+    @Test fun twoPeopleCountDifferentShelvesAtTheSameTime() {
+        val (phone, pc) = counting("Dom Casmurro")
+        val (atPhone, atPc) = sync(phone, pc)
+        assertEquals(InventorySync.SHARED to InventorySync.SHARED, atPhone.inventory to atPc.inventory)
+        assertEquals(mapOf("Dom Casmurro" to 1), pc.counted)
+        // Cada um segue numa estante; onde a pessoa está é de cada aparelho.
+        phone.inventory = phone.inventory!!.copy(here = "norte", elsewhere = setOf(phone.book("Iracema").uid))
+        pc.inventory = pc.inventory!!.copy(here = "sul")
+        phone.count("Iracema", 2)
+        pc.count("Senhora", 3)
+        pc.count("Só do computador", 1)
+        sync(phone, pc)
+        assertEquals(mapOf("Dom Casmurro" to 1, "Iracema" to 2, "Senhora" to 3, "Só do computador" to 1), phone.counted)
+        assertEquals(phone.counted, pc.counted)
+        assertEquals("norte" to "sul", phone.inventory!!.here to pc.inventory!!.here)
+        assertEquals(phone.inventory!!.elsewhere, pc.inventory!!.elsewhere)
+        assertTrue(sync(phone, pc).second.summary("no celular").contains("O inventário está igual nos dois."))
+    }
+
+    @Test fun correctionsAndUndoneReadingsAreFollowedInsteadOfComingBack() {
+        val (phone, pc) = counting("Dom Casmurro", "Iracema", "Senhora")
+        sync(phone, pc)
+        pc.count("Iracema", 3)
+        sync(phone, pc)
+        phone.count("Iracema", 2) // contou errado: eram dois
+        phone.uncount("Senhora")
+        pc.count("Dom Casmurro", 3)
+        sync(phone, pc)
+        for (d in listOf(phone, pc)) assertEquals(mapOf("Dom Casmurro" to 3, "Iracema" to 2), d.counted)
+        // Os dois contaram o mesmo título desde a última vez: fica a maior contagem.
+        phone.count("Senhora", 1)
+        pc.count("Senhora", 2)
+        sync(phone, pc)
+        for (d in listOf(phone, pc)) assertEquals(2, d.counted["Senhora"])
+    }
+
+    @Test fun finishingReopeningAndDiscardingReachTheOtherSide() {
+        val (phone, pc) = counting("Dom Casmurro")
+        sync(phone, pc)
+        pc.inventory = pc.inventory!!.copy(finishedAt = 900, counts = pc.inventory!!.counts + (pc.book("Iracema").uid to BookCount(0, 3)))
+        phone.count("Senhora", 1)
+        sync(phone, pc)
+        assertEquals(900L, phone.inventory!!.finishedAt)
+        assertEquals(mapOf("Dom Casmurro" to 1, "Iracema" to 0, "Senhora" to 1), phone.counted)
+        phone.inventory = phone.inventory!!.copy(finishedAt = null, counts = phone.inventory!!.counts.filterValues { it.found > 0 })
+        sync(phone, pc)
+        assertNull(pc.inventory!!.finishedAt)
+        assertEquals(mapOf("Dom Casmurro" to 1, "Senhora" to 1), pc.counted)
+        phone.inventory = null
+        assertEquals(InventorySync.NONE, sync(phone, pc).first.inventory)
+        assertNull(pc.inventory)
+        // Começou outro depois de descartar: vai para o outro lado como novo.
+        pc.inventory = InventoryState(startedAt = 5_000)
+        sync(phone, pc)
+        assertEquals(5_000L, phone.inventory!!.startedAt)
+    }
+
+    @Test fun discardedOnOneSideButStillCountedOnTheOtherIsKept() {
+        val (phone, pc) = counting("Dom Casmurro")
+        sync(phone, pc)
+        phone.inventory = null
+        pc.count("Senhora", 1)
+        sync(phone, pc)
+        for (d in listOf(phone, pc)) assertEquals(mapOf("Dom Casmurro" to 1, "Senhora" to 1), d.counted)
+    }
+
+    @Test fun twoDifferentInventoriesInProgressStayWhereTheyAre() {
+        val (phone, pc) = counting("Dom Casmurro")
+        pc.inventory = InventoryState(shelf = "norte", startedAt = 700, counts = mapOf(pc.book("Só do computador").uid to BookCount(1, 1)))
+        repeat(2) {
+            val (atPhone, atPc) = sync(phone, pc)
+            assertEquals(InventorySync.DIFFERENT to InventorySync.DIFFERENT, atPhone.inventory to atPc.inventory)
+            assertEquals(500L to 700L, phone.inventory!!.startedAt to pc.inventory!!.startedAt)
+            assertEquals(mapOf("Dom Casmurro" to 1), phone.counted)
+            assertEquals(mapOf("Só do computador" to 1), pc.counted)
+            assertTrue(atPhone.summary("no computador").contains("cada um continua com o seu"))
+        }
+        // Um deles é descartado: o outro passa a valer nos dois.
+        phone.inventory = null
+        sync(phone, pc)
+        assertEquals(pc.inventory, phone.inventory)
+        assertEquals(700L, phone.inventory!!.startedAt)
+    }
+
+    @Test fun aNewInventoryReplacesTheOneFinishedBeforeIt() {
+        val (phone, pc) = counting("Dom Casmurro")
+        phone.inventory = phone.inventory!!.copy(finishedAt = 600)
+        pc.inventory = InventoryState(startedAt = 700)
+        sync(phone, pc)
+        for (d in listOf(phone, pc)) assertEquals(700L, d.inventory!!.startedAt)
+    }
+
+    @Test fun countingDuringTheSyncIsNotLost() {
+        val (phone, pc) = counting("Dom Casmurro")
+        sync(phone, pc)
+        pc.count("Senhora", 2)
+        phone.library.beforeUpdate = { phone.count("Iracema", 1); phone.uncount("Dom Casmurro") }
+        syncWithoutChecking(phone, pc)
+        assertEquals(mapOf("Iracema" to 1, "Senhora" to 2), phone.counted)
+        sync(phone, pc)
+        assertEquals(mapOf("Iracema" to 1, "Senhora" to 2), pc.counted)
+    }
+
+    @Test fun anInventoryBroughtBackByAnOldCopyLosesNoCountOnTheOtherSide() {
+        val (phone, pc) = counting("Dom Casmurro")
+        val old = phone.data
+        sync(phone, pc)
+        phone.count("Iracema", 1)
+        pc.count("Senhora", 1)
+        sync(phone, pc)
+        phone.replaceWithCopy(old)
+        sync(phone, pc)
+        for (d in listOf(phone, pc)) assertEquals(mapOf("Dom Casmurro" to 1, "Iracema" to 1, "Senhora" to 1), d.counted)
+        // E uma cópia sem inventário nenhum não descarta o do outro.
+        phone.replaceWithCopy(old.copy(inventory = null))
+        sync(phone, pc)
+        assertEquals(3, pc.counted.size)
+        assertEquals(3, phone.counted.size)
+    }
+
+    @Test fun countsFollowABookWhoseIdentifierChangesWhenJoined() {
+        // O mesmo livro e a mesma estante foram cadastrados nos dois aparelhos, com uids diferentes.
+        fun shelf(uid: String) = ShelfEntity(id = 1, name = "Norte", uid = uid, updatedAt = 10)
+        val phone = Device("Celular", snap(listOf(book(1, "Iracema").copy(uid = "zz")), shelves = listOf(shelf("s9"))))
+        val pc = Device("Computador", snap(listOf(book(5, "Iracema").copy(uid = "aa")), shelves = listOf(shelf("s1"))))
+        phone.inventory = InventoryState(shelf = "s9", startedAt = 500)
+        phone.count("Iracema", 2)
+        sync(phone, pc)
+        for (d in listOf(phone, pc)) {
+            assertEquals("s1", d.inventory!!.shelf)
+            assertEquals(mapOf("aa" to BookCount(2, 3)), d.inventory!!.counts)
+        }
+        phone.count("Iracema", 1)
+        sync(phone, pc)
+        assertEquals(mapOf("aa" to BookCount(1, 3)), pc.inventory!!.counts)
+    }
+
+    @Test fun aDroppedConnectionLosesNoCount() {
+        for (limit in 200..6_200 step 120) for (cutPhone in listOf(true, false)) {
+            val (phone, pc) = counting("Dom Casmurro", "Iracema")
+            sync(phone, pc)
+            phone.uncount("Iracema")
+            phone.count("Dom Casmurro", 2)
+            pc.count("Senhora", 1)
+            time += 1000
+            connect(
+                { i, o -> phone.session.asClient(i, if (cutPhone) Cut(o, limit) else o, phone.prompt) },
+                { i, o -> pc.session.asServer(i, if (cutPhone) o else Cut(o, limit), true, pc.prompt) }
+            )
+            sync(phone, pc)
+            for (d in listOf(phone, pc)) assertEquals("corte em $limit, celular $cutPhone", mapOf("Dom Casmurro" to 2, "Senhora" to 1), d.counted)
+        }
+    }
+
+    @Test fun devicesStillOn1740KeepTheirInventoryApart() {
+        fun run(phone: Device, pc: Device, oldPhone: Boolean) = connect(
+            { i, o -> if (oldPhone) phone.session1740.asClient(i, o, phone.prompt) else phone.session.asClient(i, o, phone.prompt) },
+            { i, o -> if (oldPhone) pc.session.asServer(i, o, true, pc.prompt) else pc.session1740.asServer(i, o, true, pc.prompt) }
+        ).let { it.phone.getOrThrow() to it.computer.getOrThrow() }
+        for (oldPhone in listOf(true, false)) {
+            val (phone, pc) = pair()
+            val (new, old) = if (oldPhone) pc to phone else phone to pc
+            new.inventory = InventoryState(startedAt = 500)
+            new.count("Iracema", 1)
+            repeat(2) {
+                val result = run(phone, pc, oldPhone).let { if (oldPhone) it.second else it.first }
+                assertTrue(result.complete)
+                assertEquals(InventorySync.OLD_PEER, result.inventory)
+                assertEquals(mapOf("Iracema" to 1), new.counted)
+                assertNull(old.inventory)
+            }
+            old.deleteBook("Senhora")
+            run(phone, pc, oldPhone)
+            assertFalse("Senhora" in new.titles)
+            // O outro atualiza: o inventário passa, e o que ele tinha de seu não apaga o daqui.
+            sync(phone, pc)
+            for (d in listOf(phone, pc)) assertEquals(mapOf("Iracema" to 1), d.counted)
+        }
+    }
+
     // ------------------------------------------------------------ Texto guardado
 
     @Test fun theBaseSurvivesBeingSavedAndRefusesDamagedText() {
@@ -687,6 +887,15 @@ class FullSyncTest {
             SyncKey(SyncKind.SHELF, "f6") to Seen(8, setOf("g7"))
         ))
         assertEquals(base.records, SyncBase.decode(base.encode()).records)
+        assertNull(SyncBase.decode(base.encode()).inventory)
+        for (state in listOf(null, InventoryState("n1", 5, 9, null, mapOf("u1" to BookCount(2, 3), "#7" to BookCount(1, 1)), setOf("u9")))) {
+            val known = SyncBase(base.records, com.example.tools.KnownInventory(state))
+            val back = SyncBase.decode(known.encode())
+            assertEquals(known.records to known.inventory, back.records to back.inventory)
+        }
+        // Um inventário estragado vale como não saber, e o resto da base continua.
+        val odd = SyncBase.decode(base.encode() + ";=lixo")
+        assertEquals(base.records to null, odd.records to odd.inventory)
         assertTrue(SyncBase.decode(null).isEmpty)
         assertTrue(SyncBase.decode("").isEmpty)
         assertTrue(SyncBase.decode(base.encode().dropLast(3) + ";lixo").isEmpty)

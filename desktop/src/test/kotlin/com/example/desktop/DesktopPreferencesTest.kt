@@ -24,12 +24,16 @@ class DesktopPreferencesTest {
         assertFalse(again.updateCheck || again.dailyCopy)
     }
 
-    @Test fun inventory_continuesAfterRestart_andCanBeDiscarded() {
+    @Test fun inventoryFromOlderVersions_movesToTheLibraryData_onlyAfterItIsSaved() {
         val state = com.example.tools.InventoryState("n1", 5, null, null, mapOf("u1" to com.example.tools.BookCount(2, 3), "#7" to com.example.tools.BookCount(1, 1)), setOf("u9"))
-        DesktopPreferences(dir).inventory = state
-        assertEquals(state, DesktopPreferences(dir).inventory)
-        DesktopPreferences(dir).inventory = null
-        assertEquals(null, DesktopPreferences(dir).inventory)
+        Files.writeString(dir.resolve("preferencias.properties"), "aviso_atrasos=sim\ninventario=${state.encode()}\n")
+        runCatching { DesktopPreferences(dir).moveInventory { error("disco cheio") } }
+        val moved = mutableListOf<com.example.tools.InventoryState>()
+        DesktopPreferences(dir).moveInventory(moved::add)
+        assertEquals(listOf(state), moved)
+        DesktopPreferences(dir).moveInventory(moved::add)
+        assertEquals(1, moved.size)
+        assertTrue(DesktopPreferences(dir).overdueNotice)
     }
 
     @Test fun textSizeStartsNormal_andSurvivesRestart() {

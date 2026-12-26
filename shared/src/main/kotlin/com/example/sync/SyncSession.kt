@@ -3,6 +3,7 @@ package com.example.sync
 import com.example.data.BackupFormat
 import com.example.data.BackupPayload
 import com.example.data.MergeReport
+import com.example.tools.InventoryChange
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -25,6 +26,17 @@ fun interface SyncPrompt {
     fun confirmRemoval(peerName: String, what: String): Boolean = false
 }
 
+/** O inventário do acervo no fim de uma sincronização. */
+enum class InventorySync {
+    /** Nenhum dos dois tem inventário. */
+    NONE,
+    SHARED,
+    /** Há um diferente em andamento em cada aparelho: cada um ficou com o seu. */
+    DIFFERENT,
+    /** Há um aqui, mas o outro aparelho é de uma versão que não o recebe. */
+    OLD_PEER
+}
+
 /**
  * Como terminou uma sincronização. [here] é o que mudou neste aparelho; os campos `there` são do outro.
  * [complete] é falso quando o outro aparelho tem a versão 17.3.0 ou anterior: só os dados novos e editados passaram.
@@ -38,7 +50,8 @@ data class SyncResult(
     /** A pessoa não quis apagar aqui o que o outro aparelho apagou. */
     val refusedRemoval: Boolean = false,
     /** null se as fotos não chegaram a ser trocadas; aí [photoProblem] diz por quê. */
-    val photos: PhotoReport? = null, val photoProblem: String? = null
+    val photos: PhotoReport? = null, val photoProblem: String? = null,
+    val inventory: InventorySync = InventorySync.NONE
 )
 
 /**
@@ -51,6 +64,7 @@ data class SyncResult(
  *    os daqui quando não dá para saber qual edição é a mais nova.
  * 3. O computador manda os dados já juntados e o que foi apagado nele; o celular faz o mesmo. No fim os dois ficam iguais,
  *    e cada um guarda a base ([SyncBase]) para reconhecer as exclusões da próxima vez.
+ *    O inventário vai junto: duas pessoas podem conferir estantes diferentes, uma em cada aparelho.
  * 4. Por último, as fotos ([SyncPhotos]). Se elas falharem, os dados já estão gravados e as fotos continuam na próxima.
  *
  * Quando o outro aparelho tem a versão 17.3.0, faltam os extras: nada é apagado e as fotos não vão, como era nela.
@@ -77,7 +91,7 @@ class SyncSession(
             if (pairing) state = pair(channel, hand, state, prompt)
 
             val mine = library.read(peer)
-            channel.sendJson(SecureChannel.DATA, SyncExtras(mine.base.missingIn(mine.data), !mine.base.isEmpty).attachTo(BackupFormat.toJson(mine.data, clock())))
+            channel.sendJson(SecureChannel.DATA, SyncExtras(mine.base.missingIn(mine.data), !mine.base.isEmpty, mine.base.inventory != null).attachTo(BackupFormat.toJson(mine.data, clock())))
             val there = channel.receive(SecureChannel.RESULT).counts()
             val text = channel.receive(SecureChannel.DATA, BackupFormat.MAX_BACKUP_BYTES).toString(Charsets.UTF_8)
             val theirs = payload(text)
@@ -89,14 +103,18 @@ class SyncSession(
             }
             val extras = SyncExtras.readFrom(text) ?: throw SyncException("Resposta inválida do outro aparelho.")
             val allowed = mayRemove(peer, hand.peerName, extras.deleted, prompt)
+            // Ele já juntou o que este celular mandou: daqui, só falta o que mudou enquanto ele respondia.
             val sent = SyncBase.of(mine.data)
+            val counting = extras.inventoryIn(theirs)
+            val counted = if (counting == true) theirs else theirs.copy(inventory = null)
             val done = library.update(peer) { view ->
-                val merge = SyncMerge.run(view, theirs, if (allowed) extras.deleted else emptySet(), ours = sent, preferIncoming = true, now = clock())
-                SyncWrite(merge.data, SyncBase.agreed(theirs.toSnapshot(), merge.data, sent).keepingPhotos(view.base), merge)
+                val merge = SyncMerge.run(view, counted, if (allowed) extras.deleted else emptySet(), sent.withInventoryIf(counting == true), preferIncoming = true, now = clock())
+                val agreed = SyncBase.agreed(counted.toSnapshot(), merge.data, sent).withInventoryIf(counting == true && merge.report.inventory != InventoryChange.DIFFERENT)
+                SyncWrite(merge.data, agreed.keepingPhotos(view.base), merge)
             }
             channel.send(SecureChannel.RESULT, counts(done.report.added, done.report.updated, done.removed.size, done.kept.size))
             store.save(state.synced(hand.peerKey, clock()))
-            result(hand, pairing, done, there, allowed) { SyncPhotos.asClient(channel, library, peer, onPhoto) }
+            result(hand, pairing, done, there, allowed, counting) { SyncPhotos.asClient(channel, library, peer, onPhoto) }
         }
     }
 
@@ -128,21 +146,24 @@ class SyncSession(
                 return@guarded SyncResult(hand.peerName, pairing, here, there[0], there[1])
             }
             val allowed = mayRemove(peer, hand.peerName, extras.deleted, prompt)
+            val counting = extras.inventoryIn(theirs)
+            val counted = if (counting == null) theirs.copy(inventory = null) else theirs
             val done = library.update(peer) { view ->
                 // Um celular sem base não apagaria nada do que foi apagado aqui: o que ele tem volta, e a base começa agora.
-                val ours = if (extras.hasBase) view.base else SyncBase.EMPTY
-                val merge = SyncMerge.run(view, theirs, if (allowed) extras.deleted else emptySet(), ours, preferIncoming = false, now = clock())
+                val ours = (if (extras.hasBase) view.base else SyncBase.EMPTY).withInventoryIf(counting == true)
+                val merge = SyncMerge.run(view, counted, if (allowed) extras.deleted else emptySet(), ours, preferIncoming = false, now = clock())
                 SyncWrite(merge.data, null, merge)
             }
             channel.send(SecureChannel.RESULT, counts(done.report.added, done.report.updated, done.removed.size, done.kept.size))
+            val shared = counting != null && done.report.inventory != InventoryChange.DIFFERENT
             val sent = library.read(peer).data
-            channel.sendJson(SecureChannel.DATA, SyncExtras(done.toRemoveThere, true).attachTo(BackupFormat.toJson(sent, clock())))
+            channel.sendJson(SecureChannel.DATA, SyncExtras(done.toRemoveThere, true, shared).attachTo(BackupFormat.toJson(sent, clock())))
             val there = channel.receive(SecureChannel.RESULT).counts()
             if (there.size == OLD_COUNTS) throw SyncException("Resposta inválida do outro aparelho.")
             // Só agora se sabe que o celular gravou: antes disto, a base continua a da sincronização anterior.
-            library.update(peer) { view -> SyncWrite(view.data, SyncBase.of(sent).keepingPhotos(view.base), Unit) }
+            library.update(peer) { view -> SyncWrite(view.data, SyncBase.of(sent).withInventoryIf(shared).keepingPhotos(view.base), Unit) }
             store.save(state.synced(hand.peerKey, clock()))
-            result(hand, pairing, done, there, allowed) { SyncPhotos.asServer(channel, library, peer, onPhoto) }
+            result(hand, pairing, done, there, allowed, counting?.let { shared }) { SyncPhotos.asServer(channel, library, peer, onPhoto) }
         }
     }
 
@@ -156,13 +177,19 @@ class SyncSession(
         return !plan.isLarge || prompt.confirmRemoval(peerName, plan.removed.describe())
     }
 
-    private fun result(hand: Handshake, pairing: Boolean, done: SyncMerge, there: List<Int>, allowed: Boolean, photos: () -> PhotoReport): SyncResult {
+    private fun result(hand: Handshake, pairing: Boolean, done: SyncMerge, there: List<Int>, allowed: Boolean, shared: Boolean?, photos: () -> PhotoReport): SyncResult {
         // Os dados já estão gravados dos dois lados: um problema nas fotos não pode parecer que nada foi sincronizado.
         val moved = runCatching(photos)
         return SyncResult(
             hand.peerName, pairing, done.report, there[0], there[1], complete = true, removedHere = done.removed.size, thereRemoved = there[2],
             kept = done.kept.size + there[3], refusedRemoval = !allowed, photos = moved.getOrNull(),
-            photoProblem = moved.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+            photoProblem = moved.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName },
+            inventory = when {
+                shared == false || done.report.inventory == InventoryChange.DIFFERENT -> InventorySync.DIFFERENT
+                done.data.inventory == null -> InventorySync.NONE
+                shared == null -> InventorySync.OLD_PEER
+                else -> InventorySync.SHARED
+            }
         )
     }
 
@@ -184,6 +211,9 @@ class SyncSession(
         runCatching { channel.send(SecureChannel.ERROR, message) }
         throw if (e is SyncException) e else SyncException(e.message ?: "A sincronização falhou.", e)
     }
+
+    /** Um inventário que este aparelho não sabe ler (de uma versão mais nova) não pode passar por "foi descartado". */
+    private fun SyncExtras.inventoryIn(data: BackupPayload): Boolean? = inventory.takeIf { data.inventory == null || data.inventoryState() != null }
 
     private fun ByteArray.flag(): Boolean {
         if (size != 1 || this[0] !in 0..1) throw SyncException("Resposta inválida do outro aparelho.")
@@ -231,6 +261,12 @@ fun SyncResult.summary(there: String): String = buildList {
     add("Sincronizado com $peerName: $mine; $theirs.")
     if (here.conflicts.isNotEmpty()) add("${here.conflicts.size} registros estavam diferentes nos dois lados sem como saber o mais novo; ficou a versão do computador.")
     if (kept > 0) add(if (kept == 1) "1 registro apagado em um lado tinha mudado ou estava em uso no outro e foi mantido." else "$kept registros apagados em um lado tinham mudado ou estavam em uso no outro e foram mantidos.")
+    when (inventory) {
+        InventorySync.NONE -> Unit
+        InventorySync.SHARED -> add("O inventário está igual nos dois.")
+        InventorySync.DIFFERENT -> add("Há um inventário diferente em cada aparelho; cada um continua com o seu.")
+        InventorySync.OLD_PEER -> add("O inventário só passa quando os dois aparelhos têm a versão nova do EducLib. Atualize o outro.")
+    }
     if (refusedRemoval) add("O que foi apagado $there continua aqui e volta para lá.")
     if (!complete) add("Fotos e exclusões só passam quando os dois aparelhos têm a versão nova do EducLib. Atualize o outro.")
     photos?.run {

@@ -109,14 +109,15 @@ internal fun rememberPrinting(): Printing {
 }
 
 /** Foto guardada no aparelho, reduzida ao que a carteirinha usa. Avatares desenhados e endereços ficam de fora. */
-private fun ticketPhoto(path: String?): ImageBitmap? {
+private fun ticketPhoto(context: Context, path: String?): ImageBitmap? {
     if (path.isNullOrBlank() || path.startsWith("avatar:") || path.startsWith("http")) return null
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(path, size)
+    val bytes = com.example.data.PhotoVault.of(context).read(File(path.removePrefix("file://"))) ?: return null
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
     if (size.outWidth <= 0) return null
     var sample = 1
     while (minOf(size.outWidth, size.outHeight) / (sample * 2) >= 400) sample *= 2
-    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }
 
 @Composable
@@ -146,10 +147,11 @@ private fun rememberJob(): Pair<Boolean, (suspend () -> Unit) -> Unit> {
 
 @Composable
 fun CarteirinhaDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     val printing = rememberPrinting()
     val (busy, run) = rememberJob()
     val info by produceState<TicketInfo?>(null, borrower) {
-        value = withContext(Dispatchers.IO) { ticketOf(borrower, runCatching { ticketPhoto(borrower.photoUri) }.getOrNull()) }
+        value = withContext(Dispatchers.IO) { ticketOf(borrower, runCatching { ticketPhoto(context, borrower.photoUri) }.getOrNull()) }
     }
     EducDialog(
         onDismiss = onDismiss,

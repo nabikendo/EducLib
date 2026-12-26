@@ -18,7 +18,9 @@ class UndoStep(val message: String, val before: BackupSnapshot, val after: Backu
     private fun BackupSnapshot.sorted() = copy(
         books = books.sortedBy { it.id }, loans = loans.sortedBy { it.id }, borrowers = borrowers.sortedBy { it.id },
         reservations = reservations.sortedBy { it.id }, shelves = shelves.sortedBy { it.id }, shelfPositions = shelfPositions.sortedBy { it.id },
-        weeklySuggestions = weeklySuggestions.sortedBy { it.id }
+        weeklySuggestions = weeklySuggestions.sortedBy { it.id },
+        // A ação não mexe no inventário, e conferir um livro logo depois não pode impedir de desfazê-la.
+        inventory = null
     )
 }
 

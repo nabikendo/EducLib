@@ -24,7 +24,7 @@ data class BookCount(val found: Int, val expected: Int)
 
 /**
  * O inventário como fica guardado no aparelho, para continuar outro dia. Livros e estantes aparecem pela
- * [inventoryKey], que não muda quando uma cópia de segurança é restaurada. [shelf] nulo confere o acervo
+ * [inventoryKey], que é a mesma em todos os aparelhos: o inventário vai na cópia de segurança e na sincronização. [shelf] nulo confere o acervo
  * inteiro; nesse caso [here] é a estante onde a pessoa está agora, se ela disse.
  */
 data class InventoryState(
@@ -40,8 +40,10 @@ data class InventoryState(
         /** Lê o que [encode] gravou; se estiver vazio ou estragado, devolve null e nenhum inventário aparece. */
         fun decode(text: String?): InventoryState? {
             val p = text?.split('|')?.takeIf { it.size == 7 && it[0] == "1" } ?: return null
+            // O texto também chega de cópias e de outros aparelhos: só entram chaves que [inventoryKey] escreveria.
+            if ((listOf(p[1], p[4]) + p[6].split(',')).any { it.isNotEmpty() && !STORED_KEY.matches(it) }) return null
             val counts = p[5].split(',').filter { it.isNotEmpty() }.associate { item ->
-                val c = item.split(':').takeIf { it.size == 3 } ?: return null
+                val c = item.split(':').takeIf { it.size == 3 && STORED_KEY.matches(it[0]) } ?: return null
                 c[0] to BookCount(c[1].toIntOrNull()?.takeIf { it >= 0 } ?: return null, c[2].toIntOrNull()?.takeIf { it >= 0 } ?: return null)
             }
             return InventoryState(
@@ -53,6 +55,7 @@ data class InventoryState(
 }
 
 private val SAFE_KEY = Regex("[A-Za-z0-9_-]{1,64}")
+private val STORED_KEY = Regex("[A-Za-z0-9_-]{1,64}|#-?[0-9]{1,10}")
 
 /** O `uid` do registro; o número deste aparelho só quando o `uid` falta ou não cabe no formato guardado. */
 val Tracked.inventoryKey: String get() = if (SAFE_KEY.matches(uid)) uid else "#$id"

@@ -19,6 +19,7 @@ object PortableMediaBackup {
     /** As fotos, o manifesto e o índice. */
     private const val MAX_ENTRIES = BackupFormat.MAX_COPY_PHOTOS + 2
     private const val MEDIA_INDEX_NAME = "media-index.json"
+    private const val SEAL_ROOM = 4 * 1024
 
     data class Imported(
         val payload: BackupPayload,
@@ -114,8 +115,16 @@ object PortableMediaBackup {
         } ?: throw IllegalStateException("A foto local de $owner não está mais acessível. Atualize ou remova essa foto antes de exportar.")
 
         input.use {
-            val bytes = readBounded(it, BackupFormat.MAX_PHOTO_BYTES, BackupFormat.PHOTO_TOO_BIG)
-            require(bytes.isNotEmpty()) { "A foto local de $owner está vazia." }
+            // Cifrada, a foto tem algumas dezenas de bytes a mais.
+            val stored = readBounded(it, BackupFormat.MAX_PHOTO_BYTES + SEAL_ROOM, BackupFormat.PHOTO_TOO_BIG)
+            require(stored.isNotEmpty()) { "A foto local de $owner está vazia." }
+            // Na cópia ela vai aberta, para outro aparelho poder ler; quem protege a cópia é a senha dela.
+            val bytes = try {
+                PhotoVault.of(context).open(stored)
+            } catch (exception: Exception) {
+                throw IllegalStateException("A foto de $owner está danificada. Troque ou remova essa foto antes de exportar.", exception)
+            }
+            require(bytes.size <= BackupFormat.MAX_PHOTO_BYTES) { BackupFormat.PHOTO_TOO_BIG }
             return bytes
         }
     }
@@ -205,11 +214,12 @@ object PortableMediaBackup {
     fun copyToPermanent(context: Context, imported: Imported): Pair<Map<Int, String>, Map<Int, String>> {
         val directory = File(context.filesDir, "restored_media").apply { mkdirs() }
         val createdFiles = mutableListOf<File>()
+        val vault = PhotoVault.of(context)
         try {
             fun copy(map: Map<Int, File>, prefix: String): Map<Int, String> = map.mapValues { (id, source) ->
                 val destination = File(directory, "${prefix}_${id}_${System.nanoTime()}.jpg")
-                source.copyTo(destination)
                 createdFiles += destination
+                if (prefix == "reader") vault.save(destination, source.readBytes()) else source.copyTo(destination)
                 destination.absolutePath
             }
             return copy(imported.bookPhotos, "book") to copy(imported.borrowerPhotos, "reader")

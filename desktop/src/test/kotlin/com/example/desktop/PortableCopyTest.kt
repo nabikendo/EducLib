@@ -32,7 +32,7 @@ class PortableCopyTest {
         assertEquals(s.data.value, other.data.value)
         assertEquals(listOf(id), other.covers.ids())
         assertContentEquals(Files.readAllBytes(s.covers.file(id)), Files.readAllBytes(other.covers.file(id)))
-        assertContentEquals(byteArrayOf(1, 2, 3), Files.readAllBytes(other.readerPhotos.file(ana)))
+        assertContentEquals(byteArrayOf(1, 2, 3), other.readerPhotos.read(ana))
     }
 
     @Test fun mergingACopyBringsPhotosToTheRightRecords() {
@@ -51,7 +51,7 @@ class PortableCopyTest {
         assertContentEquals(byteArrayOf(1), Files.readAllBytes(b.covers.file(ids.getValue("Areia"))))
         assertContentEquals(byteArrayOf(9), Files.readAllBytes(b.covers.file(mine)))
         val readers = b.data.value.borrowers.associate { it.name to it.id }
-        assertContentEquals(byteArrayOf(3), Files.readAllBytes(b.readerPhotos.file(readers.getValue("Ana"))))
+        assertContentEquals(byteArrayOf(3), b.readerPhotos.read(readers.getValue("Ana")))
         assertNull(b.readerPhotos.find(readers.getValue("Bia")))
     }
 

@@ -69,7 +69,7 @@ fun SchoolCalendarView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Pular os dias sem aula", style = MaterialTheme.typography.bodyLarge, color = LibraryInk, modifier = Modifier.weight(1f))
-                Switch(records.rule.on, null)
+                EducSwitch(records.rule.on, null)
             }
         }
         if (waiting > 0) Section("Empréstimos já feitos") {

@@ -142,6 +142,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Checklist
 import com.example.ui.WelcomeDeck
 import com.example.ui.isFuzzyMatch
+import com.example.ui.theme.EducSwitch
 import com.example.ui.theme.StatusBorrowedAmberText
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -151,7 +152,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.Role
@@ -1404,7 +1404,7 @@ private fun PreferenceRow(title: String, note: String?, checked: Boolean, onChan
             Text(title)
             if (note != null) Text(note, fontSize = 12.sp, color = LibraryMuted)
         }
-        Switch(checked = checked, onCheckedChange = null)
+        EducSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.School
@@ -71,8 +72,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,9 +91,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.EducSwitch
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryInk
-import com.example.ui.theme.LibraryOnAccent
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryOutline
 import com.example.ui.theme.LibraryPaper
@@ -132,6 +131,17 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     var returnRemindersEnabled by remember {
         mutableStateOf(com.example.reminders.LoanReminderSettings.isEnabled(context))
     }
+    var reminderMinute by remember { mutableStateOf(com.example.reminders.LoanReminderSettings.minuteOfDay(context)) }
+    var choosingReminderTime by rememberSaveable { mutableStateOf(false) }
+    if (choosingReminderTime) ReminderTimeDialog(
+        minuteOfDay = reminderMinute,
+        onDismiss = { choosingReminderTime = false },
+        onChoose = { minute ->
+            choosingReminderTime = false
+            reminderMinute = minute
+            com.example.reminders.LoanReminderSettings.setMinuteOfDay(context, minute)
+        }
+    )
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -386,19 +396,19 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 SettingsRow(
                     icon = Icons.Outlined.Notifications,
                     title = "Lembretes de devolução",
-                    subtitle = "Resumo diário às 9h",
-                    trailing = {
-                        Switch(
-                            checked = returnRemindersEnabled,
-                            onCheckedChange = toggleReminders,
-                            colors = SwitchDefaults.colors(
-                                checkedTrackColor = LibraryForest,
-                                checkedThumbColor = LibraryOnAccent
-                            )
-                        )
-                    },
+                    subtitle = "Resumo diário do que vence e do que atrasou",
+                    trailing = { EducSwitch(checked = returnRemindersEnabled, onCheckedChange = toggleReminders) },
                     modifier = Modifier.clickable { toggleReminders(!returnRemindersEnabled) }
                 )
+                if (returnRemindersEnabled) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Schedule,
+                        title = "Horário do lembrete",
+                        value = com.example.reminders.reminderTimeLabel(reminderMinute),
+                        onClick = { choosingReminderTime = true }
+                    )
+                }
             }
             SettingsGroup(title = "Aparência") {
                 SettingsRow(

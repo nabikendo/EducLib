@@ -195,7 +195,7 @@ private fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, 
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) LibraryInk else LibraryMuted, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        EducSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

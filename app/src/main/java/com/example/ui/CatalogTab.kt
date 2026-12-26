@@ -281,6 +281,7 @@ fun CatalogTab(
                     }
                     Text(
                         text = when {
+                            book.totalQuantity == 0 -> "Sem exemplares"
                             book.availableQuantity <= 0 -> "Esgotado"
                             book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
                             else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
@@ -510,6 +511,7 @@ fun BookCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = when {
+                            book.totalQuantity == 0 -> "Sem exemplares"
                             book.availableQuantity <= 0 -> "Esgotado"
                             book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
                             else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"

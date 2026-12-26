@@ -47,6 +47,24 @@ private class SyncQuestion(val computer: String, val code: String? = null, val w
 /** A partir do Android 17, falar com outro aparelho da rede local pede esta permissão (grupo "Dispositivos próximos"). */
 private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
+/** Faz a ação depois de ter a permissão da rede local, pedindo se for preciso. [onDenied] é chamado se a pessoa negar. */
+@Composable
+internal fun rememberLocalNetwork(onDenied: () -> Unit): (() -> Unit) -> Unit {
+    val context = LocalContext.current
+    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val next = afterPermission
+        afterPermission = null
+        if (granted) next?.invoke() else onDenied()
+    }
+    return { action ->
+        if (Build.VERSION.SDK_INT >= 37 && ContextCompat.checkSelfPermission(context, LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+            afterPermission = action
+            launcher.launch(LOCAL_NETWORK)
+        } else action()
+    }
+}
+
 /**
  * Sincronização com o computador pelo Wi-Fi. O computador precisa estar com a janela de sincronização aberta.
  * Na primeira vez, as duas telas mostram o mesmo código de seis dígitos e a pessoa confere antes de qualquer dado sair.
@@ -64,25 +82,12 @@ fun SyncPage(viewModel: LibraryViewModel) {
     var question by remember { mutableStateOf<SyncQuestion?>(null) }
     var photosDone by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var forgetting by remember { mutableStateOf<SyncPeer?>(null) }
-    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     LaunchedEffect(Unit) { viewModel.pairedComputers { computers = it } }
     // Saiu da tela no meio do pareamento: vale como "não confirmei".
     DisposableEffect(Unit) { onDispose { question?.answer?.complete(false) } }
 
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val next = afterPermission
-        afterPermission = null
-        if (granted) next?.invoke()
-        else problem = "Sem a permissão de dispositivos próximos, o EducLib não consegue achar o computador na rede. Ela pode ser dada em Configurações > Apps > EducLib > Permissões."
-    }
-
-    fun withNetwork(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= 37 && ContextCompat.checkSelfPermission(context, LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
-            afterPermission = action
-            permissionLauncher.launch(LOCAL_NETWORK)
-        } else action()
-    }
+    val withNetwork = rememberLocalNetwork { problem = "Sem a permissão de dispositivos próximos, o EducLib não consegue achar o computador na rede. Ela pode ser dada em Configurações > Apps > EducLib > Permissões." }
 
     fun search() = withNetwork {
         searching = true

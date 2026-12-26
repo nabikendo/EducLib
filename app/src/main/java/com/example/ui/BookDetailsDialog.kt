@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -60,6 +61,11 @@ fun BookDetailsDialog(
     val bookLoans = remember(loans, book.id) {
         loans.filter { it.bookId == book.id }
     }
+    var writingOff by rememberSaveable(book.id) { mutableStateOf(false) }
+    if (writingOff) com.example.tools.WriteOffDialog(listOf(book), book, onDismiss = { writingOff = false }) { request, done ->
+        // A ficha fecha junto: ela ainda mostraria a quantidade de antes, e o "Desfazer" aparece na tela de trás.
+        viewModel.writeOff(context, request) { refusal -> done(refusal); if (refusal == null) { writingOff = false; onDismiss() } }
+    }
     // Fila na ordem de atendimento: aprovadas primeiro, depois as que esperam; rejeitadas ficam fora.
     val bookReservations = remember(reservations, book.id) {
         com.example.data.bookQueue(reservations, book.id)
@@ -74,6 +80,8 @@ fun BookDetailsDialog(
     val shareBook: () -> Unit = {
                             val statusLabel = if (book.availableQuantity > 0) {
                                 "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
+                            } else if (book.totalQuantity == 0) {
+                                "SEM EXEMPLARES"
                             } else {
                                 "TODOS EMPRESTADOS (Esgotado)"
                             }
@@ -134,6 +142,11 @@ fun BookDetailsDialog(
                         text = { Text("Ver no mapa 3D") },
                         leadingIcon = { Icon(Icons.Outlined.ViewInAr, contentDescription = null) },
                         onClick = { menuOpen = false; showBookMap = true }
+                    )
+                    if (book.availableQuantity > 0) DropdownMenuItem(
+                        text = { Text("Dar baixa") },
+                        leadingIcon = { Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = null) },
+                        onClick = { menuOpen = false; writingOff = true }
                     )
                     DropdownMenuItem(
                         text = { Text("Excluir livro", color = StatusOverdueRedText) },
@@ -202,6 +215,7 @@ fun BookDetailsDialog(
                 }
                 Text(
                     text = when {
+                        book.totalQuantity == 0 -> "Sem exemplares"
                         book.availableQuantity <= 0 -> "Esgotado"
                         book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
                         else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"

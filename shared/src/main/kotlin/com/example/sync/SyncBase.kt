@@ -235,7 +235,7 @@ object SyncDeletions {
             BackupSnapshot(
                 books, loans, data.borrowers.filter { it.id !in goneReaders }, reservations, data.shelves.filter { it.id !in goneShelves },
                 data.shelfPositions.filter { it.id !in gonePositions }, data.weeklySuggestions.filter { it.id !in goneSuggestions },
-                data.inventory
+                data.inventory, data.records
             ),
             removed, kept
         )
@@ -244,10 +244,11 @@ object SyncDeletions {
 
 internal fun BackupPayload.toSnapshot() = BackupSnapshot(
     books.orEmpty(), loans.orEmpty(), borrowers.orEmpty(), reservations.orEmpty(), shelves.orEmpty(), shelfPositions.orEmpty(), weeklySuggestions.orEmpty(),
-    inventoryState()
+    inventoryState(), schoolRecords() ?: com.example.tools.SchoolRecords.NONE
 )
 
 internal fun BackupPayload.with(data: BackupSnapshot) = copy(
     books = data.books, loans = data.loans, borrowers = data.borrowers, reservations = data.reservations,
-    shelves = data.shelves, shelfPositions = data.shelfPositions, weeklySuggestions = data.weeklySuggestions, inventory = data.inventory?.encode()
+    shelves = data.shelves, shelfPositions = data.shelfPositions, weeklySuggestions = data.weeklySuggestions, inventory = data.inventory?.encode(),
+    records = data.records.takeIf { !it.isEmpty }?.encode()
 )

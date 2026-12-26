@@ -39,6 +39,7 @@ fun ReadingHistoryView(
     onExportPdf: (String, ByteArray) -> Unit, modifier: Modifier = Modifier
 ) {
     val history = remember(borrower, loans, borrowers, books) { buildReadingHistory(borrower, loans, borrowers, books) }
+    val tips = remember(borrower, loans, borrowers, books) { readingTips(borrower, loans, borrowers, books) }
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     // Desfazer um empréstimo pode tirar o ano escolhido da lista.
     val year = chosen?.takeIf { it in history.years }
@@ -50,6 +51,7 @@ fun ReadingHistoryView(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (history.entries.isEmpty()) {
             Text("Os livros aparecem aqui depois do primeiro empréstimo.", style = MaterialTheme.typography.bodyLarge, color = LibraryMuted)
+            ReadingTips(tips)
             return@Column
         }
         Text(shown.summary(), style = MaterialTheme.typography.titleMedium, color = LibraryInk, modifier = Modifier.testTag("resumo_historico"))
@@ -57,6 +59,7 @@ fun ReadingHistoryView(
             FilterChip(year == null, { chosen = null }, label = { Text("Tudo") })
             history.years.forEach { y -> FilterChip(year == y, { chosen = y }, label = { Text("$y") }, modifier = Modifier.testTag("historico_$y")) }
         }
+        ReadingTips(tips)
         shown.entries.groupBy { it.year }.forEach { (y, list) ->
             Column(Modifier.fillMaxWidth()) {
                 Text("$y", style = MaterialTheme.typography.titleSmall, color = LibraryMuted, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp).semantics { heading() })

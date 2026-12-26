@@ -65,6 +65,7 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
     val limit by viewModel.studentLimit.collectAsStateWithLifecycle()
     val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
+    val records by viewModel.records.collectAsStateWithLifecycle()
     val state = remember { LendState(book) }
     var saving by remember { mutableStateOf(false) }
     var registering by remember { mutableStateOf<String?>(null) }
@@ -94,7 +95,7 @@ fun LendDialog(viewModel: LibraryViewModel, book: BookEntity? = null, onDismiss:
         LendForm(
             state, borrowers, books, loans, studentDays, teacherDays, limit, reservations, overdueBlockDays,
             scanButton = { ScanButton { state.scanNext(it, borrowers, books, loans, System.currentTimeMillis(), limit, reservations, overdueBlockDays) } },
-            onRegister = { registering = it }
+            onRegister = { registering = it }, calendar = records.calendar
         )
     }
     registering?.let { name -> AddEditBorrowerDialog(borrowerToEdit = null, viewModel = viewModel, onDismiss = { registering = null }, prefilledName = name) }

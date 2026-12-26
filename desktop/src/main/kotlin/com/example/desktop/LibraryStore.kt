@@ -45,10 +45,10 @@ import com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
 import com.example.data.MAX_OVERDUE_BLOCK_DAYS
 import com.example.data.OVERDUE_BLOCK_OFF
 import com.example.data.sanitizeOverdueBlockDays
-import com.example.data.DAY_MS
 import com.example.data.DEFAULT_STUDENT_LOAN_DAYS
 import com.example.data.DEFAULT_TEACHER_LOAN_DAYS
-import com.example.data.RENEWAL_DAYS
+import com.example.data.loansDueOnClosedDays
+import com.example.data.renewedDueDate
 import com.example.data.loanClassLabel
 import com.example.data.canChangeStatus
 import com.example.data.promotionRefusal
@@ -57,6 +57,12 @@ import com.example.data.reservationRefusal
 import com.example.notice.reachedReservations
 import com.example.tools.InventoryMerge
 import com.example.tools.InventoryState
+import com.example.tools.SchoolRecords
+import com.example.tools.WriteOffReason
+import com.example.tools.afterRecovery
+import com.example.tools.afterWriteOff
+import com.example.tools.newWriteOff
+import com.example.tools.writeOffRefusal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,12 +82,14 @@ data class LibraryData(
     val positions: List<ShelfPositionEntity> = emptyList(),
     val suggestions: List<WeeklySuggestionEntity> = emptyList(),
     /** O inventário em andamento ou o último concluído. Fica num arquivo só dele; veja [LibraryStore.setInventory]. */
-    val inventory: InventoryState? = null
+    val inventory: InventoryState? = null,
+    /** Dias sem aula, metas de leitura e baixas. Vão no arquivo dos dados: uma baixa e o livro dela são gravados juntos. */
+    val records: SchoolRecords = SchoolRecords.NONE
 ) {
-    fun toSnapshot() = BackupSnapshot(books, loans, borrowers, reservations, shelves, positions, suggestions, inventory)
+    fun toSnapshot() = BackupSnapshot(books, loans, borrowers, reservations, shelves, positions, suggestions, inventory, records)
 
     companion object {
-        fun from(s: BackupSnapshot) = LibraryData(s.books, s.loans, s.borrowers, s.reservations, s.shelves, s.shelfPositions, s.weeklySuggestions, s.inventory)
+        fun from(s: BackupSnapshot) = LibraryData(s.books, s.loans, s.borrowers, s.reservations, s.shelves, s.shelfPositions, s.weeklySuggestions, s.inventory, s.records)
 
         fun from(payload: BackupPayload) = LibraryData(
             books = payload.books.orEmpty(),
@@ -91,7 +99,8 @@ data class LibraryData(
             shelves = payload.shelves.orEmpty(),
             positions = payload.shelfPositions.orEmpty(),
             suggestions = payload.weeklySuggestions.orEmpty(),
-            inventory = payload.inventoryState()
+            inventory = payload.inventoryState(),
+            records = payload.schoolRecords() ?: SchoolRecords.NONE
         )
     }
 }
@@ -230,7 +239,7 @@ class LibraryStore(
     fun undo(step: UndoStep): Boolean {
         if (!step.stillApplies(_data.value.toSnapshot())) return false
         // Sem marcar como edição nova: os registros voltam a ser exatamente os de antes.
-        replaceWith { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations) }
+        replaceWith { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations, records = step.records ?: it.records) }
         return true
     }
 
@@ -436,7 +445,7 @@ class LibraryStore(
                 borrowerName = borrower.name,
                 borrowerClass = borrowerClass,
                 loanDate = now,
-                dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays),
+                dueDate = loanDueDate(borrowerClass, now, studentLoanDays, teacherLoanDays, records.calendar),
                 quantity = item.quantity,
                 borrowerId = borrower.id
             )
@@ -527,6 +536,52 @@ class LibraryStore(
         )
     }
 
+    // ---------------------------------------------------------------- Calendário, metas e baixas
+
+    /** [change] recebe as anotações de agora: a sincronização pode ter trazido outras desde que a tela abriu. */
+    fun editRecords(change: (SchoolRecords, Long) -> SchoolRecords) = commit { it.copy(records = change(it.records, clock())) }
+
+    /** Passa para o próximo dia de aula os prazos que caem em dia sem aula. Devolve quantos mudaram. */
+    @Synchronized
+    fun moveDueDates(): Int {
+        val moved = loansDueOnClosedDays(_data.value.loans, _data.value.records.calendar, clock()).associate { (loan, due) -> loan.id to due }
+        if (moved.isNotEmpty()) commit { d -> d.copy(loans = d.loans.map { l -> moved[l.id]?.let { l.copy(dueDate = it) } ?: l }) }
+        return moved.size
+    }
+
+    /** Tira do acervo exemplares que estão na biblioteca. */
+    @Synchronized
+    fun writeOff(bookId: Int, copies: Int, reason: WriteOffReason, note: String) {
+        val book = _data.value.books.firstOrNull { it.id == bookId }
+        writeOffRefusal(book, copies)?.let { throw StoreException(it) }
+        commit { it.withWriteOff(book!!, copies, reason, note) }
+    }
+
+    /** O livro se perdeu ou estragou com o leitor: encerra o empréstimo desses exemplares e tira do acervo, numa gravação só. */
+    @Synchronized
+    fun writeOffLoan(loanId: Int, copies: Int, reason: WriteOffReason, note: String) {
+        val loan = _data.value.loans.firstOrNull { it.id == loanId && it.returnDate == null } ?: throw StoreException("Este empréstimo já foi encerrado.")
+        if (copies !in 1..loan.quantity) throw StoreException("Diga de 1 a ${loan.quantity}.")
+        val now = clock()
+        commit { d ->
+            val returned = d.afterReturn(loanId, copies, now)
+            returned.withWriteOff(returned.books.first { it.id == loan.bookId }, copies, reason, note)
+        }
+    }
+
+    private fun LibraryData.withWriteOff(book: BookEntity, copies: Int, reason: WriteOffReason, note: String) = copy(
+        books = books.map { if (it.id == book.id) it.afterWriteOff(copies) else it }, records = records.with(newWriteOff(book, copies, reason, note, clock()))
+    )
+
+    /** O exemplar apareceu ou foi consertado: volta a contar, e a baixa sai da lista. */
+    @Synchronized
+    fun recoverWriteOff(uid: String) {
+        val d = _data.value
+        val item = d.records.activeWriteOffs.firstOrNull { it.uid == uid } ?: throw StoreException("Esta baixa já foi desfeita.")
+        val book = d.books.firstOrNull { it.uid == item.bookUid } ?: throw StoreException("“${item.title}” não está mais no acervo. Cadastre o livro de novo.")
+        commit { it.copy(books = it.books.map { b -> if (b.id == book.id) b.afterRecovery(item.copies) else b }, records = it.records.without(item, clock())) }
+    }
+
     /** Dá mais uma semana de prazo, com a mesma regra do app Android (veja [renewalRefusal]). */
     @Synchronized
     fun renewLoan(loanId: Int) {
@@ -534,7 +589,7 @@ class LibraryStore(
         val loan = d.loans.firstOrNull { it.id == loanId } ?: throw StoreException("Empréstimo não encontrado.")
         renewalRefusal(loan, d.books.firstOrNull { it.id == loan.bookId }, loan.borrowerIn(d.borrowers), d.reservations, clock())
             ?.let { throw StoreException(it) }
-        commit { cur -> cur.copy(loans = cur.loans.map { if (it.id == loanId) it.copy(dueDate = it.dueDate + RENEWAL_DAYS * DAY_MS) else it }) }
+        commit { cur -> cur.copy(loans = cur.loans.map { if (it.id == loanId) it.copy(dueDate = renewedDueDate(it.dueDate, cur.records.calendar)) else it }) }
     }
 
     // ---------------------------------------------------------------- Estantes
@@ -641,8 +696,9 @@ class LibraryStore(
         replaceWith(memory = { _, _ -> SyncMemory() }) { cur ->
             val next = if (version >= BackupFormat.CURRENT_FORMAT_VERSION) LibraryData.from(payload)
             else cur.copy(books = payload.books.orEmpty(), loans = payload.loans.orEmpty())
-            // Uma cópia sem inventário não diz que ele acabou: o daqui continua.
+            // Uma cópia sem inventário não diz que ele acabou: o daqui continua. O mesmo para o calendário, as metas e as baixas.
             LibraryData.from(next.sanitized().toSnapshot().withIdentity()).let { if (it.inventory == null) it.copy(inventory = cur.inventory) else it }
+                .let { if (payload.schoolRecords() == null) it.copy(records = cur.records) else it }
         }
     }
 

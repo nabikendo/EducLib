@@ -168,7 +168,7 @@ fun AddEditBookScreen(
                             "ano".takeIf { parsedYear == null }, "exemplares".takeIf { parsedTotal == null },
                             "onde fica".takeIf { location.isBlank() }
                         ).joinToString(", ") + "."
-                    } else if (parsedTotal <= 0) {
+                    } else if (parsedTotal <= 0 && bookToEdit?.totalQuantity != 0) { // um livro que ficou sem exemplares por baixa ainda pode ser corrigido
                         errorText = "A quantidade total deve ser maior que zero."
                     } else if (!saving) {
                         saving = true

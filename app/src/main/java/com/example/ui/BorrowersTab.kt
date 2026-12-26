@@ -869,6 +869,7 @@ fun BorrowerDetailsDialog(
     }
 
     if (showPanel) {
+        val records by viewModel.records.collectAsStateWithLifecycle()
         // Lista inteira: a da tela segue a busca e esconderia alunos da turma.
         val everyone by viewModel.allBorrowers.collectAsStateWithLifecycle()
         EducDialog(
@@ -879,7 +880,7 @@ fun BorrowerDetailsDialog(
             modifier = Modifier.testTag("teacher_panel_dialog"),
             actions = { TextButton(onClick = { showPanel = false }) { Text("Fechar", color = ThemeSecondaryText) } }
         ) {
-            TeacherPanelView(borrower, loans, everyone, onExportPdf = { name, pdf -> sharePdf(context, name, pdf) })
+            TeacherPanelView(borrower, loans, everyone, onExportPdf = { name, pdf -> sharePdf(context, name, pdf) }, records = records)
         }
     }
 

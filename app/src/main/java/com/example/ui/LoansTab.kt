@@ -26,6 +26,7 @@ import com.example.data.borrowerIn
 import com.example.data.daysLate
 import com.example.data.renewalRefusal
 import com.example.data.renewals
+import com.example.data.renewedDueDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -71,6 +72,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     // O acervo inteiro: uma busca aberta no Acervo esconderia daqui os exemplares livres.
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    val records by viewModel.records.collectAsStateWithLifecycle()
+    var lost by remember { mutableStateOf<LoanEntity?>(null) }
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val allBorrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
     val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
@@ -254,7 +257,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                     val matchingBook = books.find { it.id == loan.bookId }
                     LoanCard(
                         loan = loan,
-                        renewalCount = loan.renewals(studentDays, teacherDays),
+                        renewalCount = loan.renewals(studentDays, teacherDays, records.calendar),
                         book = matchingBook,
                         borrower = matchingBorrower,
                         borrowerPhone = borrowerPhone,
@@ -262,7 +265,7 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         onRenew = {
                             viewModel.renewLoan(context, loan.id) { refusal ->
                                 if (refusal == null) {
-                                    Toast.makeText(context, "Empréstimo renovado com sucesso! (+1 semana)", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Empréstimo renovado até ${SimpleDateFormat("dd/MM", Locale.getDefault()).format(Date(renewedDueDate(loan.dueDate, records.calendar)))}.", Toast.LENGTH_SHORT).show()
                                 } else {
                                     Toast.makeText(context, refusal, Toast.LENGTH_LONG).show()
                                 }
@@ -282,12 +285,19 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         onDelete = {
                             viewModel.deleteLoan(context, loan)
                         },
+                        onWriteOff = { lost = loan }.takeIf { matchingBook != null },
                         onAlertWhatsApp = {
                             noticeGroup = overdueGroupFor(loan, loans, allBorrowers, System.currentTimeMillis())
                         }
                     )
                 }
             }
+        }
+    }
+
+    lost?.let { loan ->
+        com.example.tools.WriteOffDialog(books, books.find { it.id == loan.bookId }, onDismiss = { lost = null }, lent = loan.quantity) { request, done ->
+            viewModel.writeOff(context, request, loan.id) { refusal -> done(refusal); if (refusal == null) lost = null }
         }
     }
 
@@ -347,6 +357,8 @@ fun LoanCard(
     onRenew: () -> Unit,
     onReturn: () -> Unit,
     onDelete: () -> Unit,
+    /** O livro se perdeu ou estragou com o leitor. */
+    onWriteOff: (() -> Unit)? = null,
     onAlertWhatsApp: (() -> Unit)? = null
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
@@ -461,6 +473,11 @@ fun LoanCard(
                                 }
                                 shareContext.startActivity(Intent.createChooser(sendIntent, "Compartilhar Comprovante"))
                             }
+                        )
+                        if (loan.returnDate == null && onWriteOff != null) DropdownMenuItem(
+                            text = { Text("Perdido ou danificado") },
+                            leadingIcon = { Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = null) },
+                            onClick = { menuOpen = false; onWriteOff() }
                         )
                         DropdownMenuItem(
                             text = { Text("Excluir registro", color = StatusOverdueRedText) },

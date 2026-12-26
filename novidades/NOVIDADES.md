@@ -14,6 +14,18 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.8.0
+
+**Horário do lembrete**
+Em Ajustes › Empréstimos, com os lembretes de devolução ligados, toque em Horário do lembrete e escolha a hora no relógio. Se você não mexer, continua às 9h.
+
+- O Android pode atrasar um pouco o aviso para economizar bateria.
+- A chave de ligar mostra um ✓ quando está ligada.
+
+### Computador 1.13.0
+
+- A chave de ligar mostra um ✓ quando está ligada.
+
 ## 17.7.0
 
 **Visual mais novo do Android**

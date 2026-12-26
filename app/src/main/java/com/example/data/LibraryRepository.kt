@@ -267,16 +267,16 @@ class LibraryRepository(
     }
 
     /**
-     * Renews a loan, adding 1 additional week (7 days) to its due date.
+     * Dá mais uma semana de prazo, se o livro está em dia e ninguém está esperando por ele (veja
+     * [renewalRefusal]). Devolve o motivo da recusa, ou null se renovou.
      */
-    suspend fun renewLoan(loanId: Int): Boolean {
-        val loan = loanDao.getLoanById(loanId) ?: return false
-        if (loan.returnDate != null) {
-            return false // Cannot renew returned student/teacher books
-        }
-        val updated = loan.copy(dueDate = loan.dueDate + RENEWAL_DAYS * DAY_MS)
-        loanDao.updateLoan(updated.touched())
-        return true
+    suspend fun renewLoan(loanId: Int): String? = database.withTransaction {
+        val loan = loanDao.getLoanById(loanId) ?: return@withTransaction "Empréstimo não encontrado."
+        val borrower = loan.borrowerIn(borrowerDao.getAllBorrowersSnapshot())
+        renewalRefusal(loan, bookDao.getBookById(loan.bookId), borrower, reservationDao.getAllReservationsSnapshot(), clock())
+            ?.let { return@withTransaction it }
+        loanDao.updateLoan(loan.copy(dueDate = loan.dueDate + RENEWAL_DAYS * DAY_MS).touched())
+        null
     }
 
     suspend fun getStudentLoanDays(): Long {

@@ -53,6 +53,7 @@ A varredura com RA só pode ser testada em um aparelho físico compatível com A
 - **Painel do professor:** na ficha do professor, em Leitores, mostra o que os alunos das turmas dele estão lendo agora e quem está com atraso, e gera um PDF para entregar a ele. As turmas vêm do campo Turmas do cadastro; matrícula, telefone e bloqueios não aparecem.
 - Desfazer para exclusões e devoluções, e limite opcional de livros por aluno.
 - Bloqueio por atraso: quem está com um livro atrasado além do limite escolhido em Ajustes → Prazos não pega outro nem entra na fila de reservas até devolver; a tela mostra o motivo. O padrão bloqueia já no primeiro dia de atraso, e o ajuste pode ser desligado.
+- Renovação: mais 7 dias de prazo, só para livro em dia e que ninguém está esperando. Livro atrasado precisa ser devolvido, e quem está na fila sem exemplar livre passa na frente. Quando não dá para renovar, o motivo aparece no lugar do botão.
 - Aviso de reserva: quando um livro volta, o EducLib diz para quem separá-lo e abre a mensagem de WhatsApp já escrita para o próximo da fila, ou para o responsável. Quem envia é a pessoa. No modo balcão, o monitor só vê que o livro deve ser separado; a mensagem espera alguém sair do balcão.
 - Cópia semanal com senha numa pasta escolhida (Android). O computador também grava e abre a cópia `.educlib`.
 - No computador, os mesmos temas, modo escuro e busca de livros com capa do Android.

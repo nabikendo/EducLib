@@ -78,6 +78,8 @@ import com.example.data.isOverdue
 import com.example.data.summaryLines
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
+import com.example.data.borrowerIn
+import com.example.data.renewalRefusal
 import com.example.data.LoanEntity
 import com.example.data.ShelfEntity
 import com.example.data.isBlocked
@@ -894,6 +896,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     }.filter { query.isBlank() || isFuzzyMatch(query, it.bookTitle) || isFuzzyMatch(query, it.borrowerName) }
         .sortedBy { if (filter == LoanFilter.HISTORY) -(it.returnDate ?: 0) else it.dueDate }
     val overdueCount = data.loans.count { it.isOverdue(now) }
+    val booksById = remember(data.books) { data.books.associateBy { it.id } }
 
     Column {
         ScreenHeader("Empréstimos", "${data.loans.count { it.returnDate == null }} em aberto · $overdueCount ${if (overdueCount == 1) "atrasado" else "atrasados"} · prazo ${store.studentLoanDays} dias (alunos) e ${store.teacherLoanDays} (professores)") {
@@ -917,6 +920,9 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
         else LazyColumn {
             items(loans, key = { it.id }) { loan ->
                 val late = loan.isOverdue(now)
+                // O motivo de não renovar aparece no lugar do botão, como nas reservas de leitor bloqueado.
+                val refusal = if (loan.returnDate != null) null
+                    else renewalRefusal(loan, booksById[loan.bookId], loan.borrowerIn(data.borrowers), data.reservations, now)
                 RowCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -929,10 +935,11 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
                                 color = if (late) StatusOverdueRedText else LibraryMuted,
                                 fontWeight = if (late) FontWeight.SemiBold else FontWeight.Normal
                             )
+                            if (refusal != null) Text(refusal, fontSize = 12.sp, color = if (late) LibraryMuted else StatusBorrowedAmberText)
                         }
                         if (loan.returnDate == null) {
                             if (late) TextButton(onClick = { noticeGroup = overdueGroupFor(loan, data.loans, data.borrowers, System.currentTimeMillis()) }) { Text("Avisar", color = StatusOverdueRedText) }
-                            TextButton(onClick = { act("Prazo renovado por 7 dias.") { store.renewLoan(loan.id) } }) { Text("Renovar") }
+                            if (refusal == null) TextButton(onClick = { act("Prazo renovado por 7 dias.") { store.renewLoan(loan.id) } }) { Text("Renovar") }
                             Button(onClick = { if (loan.quantity > 1) returning = loan else undoable("“${loan.bookTitle}” devolvido.") { store.returnLoan(loan.id) } }) { Text("Devolver") }
                         }
                     }

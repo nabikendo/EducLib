@@ -71,6 +71,7 @@ A primeira versão iOS pode ser nativa. Se surgir uma necessidade real de compar
 - Atraso não deve ser contado para empréstimos já devolvidos. A classificação deve considerar a data/hora atual e a zona local de forma consistente.
 - Quantidade emprestada deve ser positiva e não pode superar os exemplares disponíveis.
 - Devoluções parciais mantêm a quantidade ainda emprestada e registram a parte devolvida no histórico.
+- Renovar soma 7 dias ao prazo. Não vale para empréstimo atrasado, porque a data nova apagaria o atraso e o bloqueio da devolução, nem enquanto houver leitor na fila sem exemplar livre para ele (`renewalRefusal`, em `shared/`).
 - As datas persistidas/transportadas são timestamps epoch em milissegundos; cálculos de “hoje” devem usar calendário e zona local, não divisões fixas por 24 horas.
 - Notificações são opcionais, discretas e não incluem nome do leitor ou título do livro na tela bloqueada.
 

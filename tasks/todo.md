@@ -46,6 +46,13 @@
 - [x] Computador (fatia 5): Reservar no Acervo quando o livro está esgotado; Empréstimos > Reservas com aprovar, rejeitar, emprestar e cancelar (com desfazer).
 - Sem mudança no banco: o campo `status` já existe desde a versão 12.
 
+## Renovação com regra
+
+- [x] `renewalRefusal` (`shared/.../LoanRules.kt`), a mesma no Android e no computador: livro atrasado não renova, porque a data nova apagava até 7 dias de atraso e o bloqueio da devolução; livro com leitor na fila sem exemplar livre também não. A reserva do próprio leitor não conta.
+- [x] Nas duas telas, o motivo aparece no lugar do botão Renovar. A regra é conferida de novo na hora de gravar.
+- [x] Android: a tela de Empréstimos usa o acervo inteiro. Ela usava a lista filtrada pela busca do Acervo, e uma reserva com exemplar na estante aparecia como "Aguardando devolução".
+- Continua sem limite de quantas vezes renovar, e quem está bloqueado ainda renova outro livro que esteja em dia. Mudar isso é decisão da escola.
+
 ## Dados dos leitores cifrados no aparelho
 
 - [x] Android: banco Room cifrado com o SQLCipher (`net.zetetic:sqlcipher-android`). A chave são 32 bytes aleatórios guardados em `noBackupFilesDir/banco.chave`, cifrados por uma chave AES-GCM do Android Keystore (`DatabaseKey`).

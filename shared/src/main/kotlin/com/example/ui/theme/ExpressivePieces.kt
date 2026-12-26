@@ -133,7 +133,8 @@ fun SplitButton(
                 { open = true }, Modifier.width(48.dp).heightIn(min = 48.dp).semantics { contentDescription = moreLabel }, colors = colors, contentPadding = PaddingValues(0.dp),
                 shape = RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = 24.dp, bottomEnd = 24.dp)
             ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.rotate(turn)) }
-            DropdownMenu(open, { open = false }) {
+            // cor própria: a do tema é igual à do fundo da página, e a lista se misturava com o texto de trás
+            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(16.dp), containerColor = LibrarySurfaceAlt) {
                 more.forEach { (text, action) -> DropdownMenuItem({ Text(text) }, { open = false; action() }) }
             }
         }

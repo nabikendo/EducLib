@@ -39,13 +39,6 @@ internal fun Section(title: String, note: String? = null, content: @Composable C
     if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp))
 }
 
-@Composable
-private fun Choice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    options.forEachIndexed { i, label ->
-        SegmentedButton(selected == i, { onSelect(i) }, SegmentedButtonDefaults.itemShape(i, options.size), Modifier.heightIn(min = 48.dp)) { Text(label, maxLines = 1) }
-    }
-}
-
 // ------------------------------------------------------------------ Relatórios
 
 /**
@@ -64,7 +57,7 @@ fun ReportsView(
     if (pdfOpen && onExportPdf != null) TermPdfDialog(loans, borrowers, terms, onTermsChange, onDismiss = { pdfOpen = false }) { name, bytes -> pdfOpen = false; onExportPdf(name, bytes) }
     val report = remember(loans, borrowers, period) { buildReport(loans, borrowers, period, System.currentTimeMillis()) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Choice(ReportPeriod.entries.map { it.label }, period.ordinal) { period = ReportPeriod.entries[it] }
+        ChoiceGroup(ReportPeriod.entries.map { it.label }, period.ordinal) { period = ReportPeriod.entries[it] }
         if (report.classes.isEmpty()) Text("Os relatórios aparecem depois dos primeiros leitores e empréstimos.", color = LibraryMuted, style = MaterialTheme.typography.bodyLarge)
         else {
             Section("Por turma", "Emprestados conta o período escolhido. Em aberto e atrasados são de hoje.") {
@@ -88,9 +81,12 @@ fun ReportsView(
             if (onGoal != null) GoalsSection(loans, borrowers, records, onGoal)
             if (report.books.isNotEmpty()) Section("Livros mais lidos") { report.books.forEachIndexed { i, r -> RankRow(i + 1, r) } }
             if (report.readers.isNotEmpty()) Section("Quem mais leu") { report.readers.forEachIndexed { i, r -> RankRow(i + 1, r) } }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val spreadsheet = { onExport("educlib-turmas.csv", report.classesCsv()) }
+            if (LocalExpressive.current && onExportPdf != null) SplitButton(
+                "Relatório do bimestre (PDF)", { pdfOpen = true }, "Outras formas de exportar", listOf("Planilha por turma (CSV)" to spreadsheet), Modifier.testTag("relatorio_pdf")
+            ) else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (onExportPdf != null) Button(onClick = { pdfOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("relatorio_pdf")) { Text("Relatório do bimestre (PDF)") }
-                OutlinedButton(onClick = { onExport("educlib-turmas.csv", report.classesCsv()) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Exportar por turma (CSV)") }
+                OutlinedButton(onClick = spreadsheet, modifier = Modifier.heightIn(min = 48.dp)) { Text("Exportar por turma (CSV)") }
             }
         }
     }
@@ -120,7 +116,7 @@ private fun TermPdfDialog(
         title = { Text("Relatório do bimestre") },
         text = {
             Column(Modifier.verticalScrollIfNeeded(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Choice((1..4).map { "${it}º" }, number - 1) { number = it + 1 }
+                ChoiceGroup((1..4).map { "${it}º" }, number - 1) { number = it + 1 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { year-- }, modifier = Modifier.semantics { contentDescription = "Ano anterior" }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
                     Text("$year", style = MaterialTheme.typography.titleMedium, color = LibraryInk)

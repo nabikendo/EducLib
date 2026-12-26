@@ -11,7 +11,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -129,6 +133,55 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
             }
         }
         shot("icones")
+    }
+
+    /** As peças do estilo nas telas de ferramentas: no Expressive a exportação é um botão só, com a seta. */
+    @Test fun tools() {
+        theme()
+        val books = listOf("Dom Casmurro", "Vidas Secas", "Iracema").mapIndexed { i, t -> BookEntity(id = i + 1, title = t, author = "Autor", genre = "Romance", year = 1937, location = "", photoPath = null, totalQuantity = 3, availableQuantity = 2, uid = "u$i") }
+        val reader = com.example.data.BorrowerEntity(id = 1, name = "Leitor de exemplo", type = "Aluno", identifier = "1", classRoom = "13.01")
+        val now = System.currentTimeMillis()
+        val loan = com.example.data.LoanEntity(id = 1, bookId = 1, bookTitle = "Dom Casmurro", bookAuthor = "Autor", borrowerName = reader.name, borrowerClass = "13.01", loanDate = now, dueDate = now + 86_400_000, borrowerId = 1)
+        val files = mutableListOf<String>()
+        rule.setContent {
+            MyApplicationTheme {
+                Column(Modifier.fillMaxSize().background(LibraryPaper).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    com.example.tools.ReportsView(listOf(loan), listOf(reader), { name, _ -> files += name }, onExportPdf = { _, _ -> })
+                    com.example.tools.InventoryView(
+                        books, emptyList(), emptyList(), com.example.tools.InventoryState(startedAt = now, counts = mapOf("u0" to com.example.tools.BookCount(3, 3))), {},
+                        onExport = { name, _ -> files += name }, onExportPdf = { _, _ -> }
+                    )
+                    com.example.ui.DownloadLine(Modifier.padding(top = 20.dp))
+                }
+            }
+        }
+        shot("ferramentas")
+        val more = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Outras formas de exportar"))
+        if (style == AppStyle.EXPRESSIVE) {
+            repeat(2) { more[it].performScrollTo().performClick(); rule.waitForIdle(); if (it == 0) shot("exportar"); rule.onAllNodesWithText("(CSV)", substring = true).onFirst().performClick() }
+        } else {
+            more.assertCountEquals(0)
+            listOf("Exportar por turma (CSV)", "Planilha (CSV)").forEach { rule.onNodeWithText(it).performScrollTo().performClick() }
+        }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("educlib-turmas.csv", "educlib-inventario.csv"), files)
+    }
+
+    /** No Expressive, a vista e o zoom do mapa ficam na barra flutuante. */
+    @Test fun map() {
+        theme()
+        rule.setContent {
+            MyApplicationTheme {
+                com.example.map.LibraryMap3DDialog(listOf(com.example.data.ShelfEntity(1, "Norte", uid = "n1"), com.example.data.ShelfEntity(2, "Sul", uid = "s1")), emptyList(), emptyList(), onSaveShelf = {}, onDismiss = {})
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(if (style == AppStyle.EXPRESSIVE) "3D" else "Vista 3D").assertIsSelected()
+        listOf("Aproximar", "Afastar").forEach { rule.onNodeWithContentDescription(it).performClick() }
+        rule.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("build/telas/$style-$mode-mapa.png")
+        rule.onNodeWithText("Planta").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Planta").assertIsSelected()
     }
 
     @Test fun lock() {

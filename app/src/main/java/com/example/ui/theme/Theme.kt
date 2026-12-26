@@ -139,6 +139,6 @@ fun MyApplicationTheme(
         typography = if (expressive) ExpressiveTypography else SchoolLibraryTypography
     ) {
         // Texto sem cor própria fora de Surface e cartões: sem isto o Compose usa preto, que some no modo escuro.
-        CompositionLocalProvider(LocalContentColor provides palette.ink, content = content)
+        CompositionLocalProvider(LocalContentColor provides palette.ink, LocalExpressive provides expressive, content = content)
     }
 }

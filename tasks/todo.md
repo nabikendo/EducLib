@@ -169,3 +169,10 @@
 - [x] Novidades escritas e versão 17.6.0 / 1.11.0.
 - [ ] Testar a consulta no Wi-Fi da escola, com o celular e com o computador, e a permissão do Android 17.
 - Dois aparelhos que dão baixa no mesmo título antes de sincronizar guardam as duas baixas, mas a quantidade fica a da última edição. Confira o total do livro depois.
+
+## Peças do Material 3 Expressive
+
+- [x] `shared/.../ui/theme/ExpressivePieces.kt`: grupo de botões, botão dividido, andamento em onda e barra flutuante, iguais no Android e no computador. A biblioteca do computador (Material 3 1.8.2) ainda não traz essas peças; quando trouxer, dá para trocar pelas oficiais.
+- [x] Só no estilo Material 3 Expressive. No Liquid Glass, os controles são os de antes.
+- [x] Relatórios e inventário: PDF no botão e planilha na seta. Mapa 3D: vista e zoom juntos na barra flutuante. Tema, relatórios e bimestre: grupo de botões.
+- [ ] Conferir num celular e no computador de verdade.

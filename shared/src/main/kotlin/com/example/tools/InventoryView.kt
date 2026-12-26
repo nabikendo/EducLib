@@ -118,7 +118,7 @@ fun InventoryView(
                 style = MaterialTheme.typography.bodyMedium, color = LibraryMuted
             )
             Text("${inventory.checked} de $total ${if (total == 1) "livro conferido" else "livros conferidos"}", style = MaterialTheme.typography.headlineSmall, color = LibraryInk)
-            LinearProgressIndicator(progress = { if (total == 0) 0f else (inventory.checked / total.toFloat()).coerceAtMost(1f) }, color = LibraryForest, trackColor = LibrarySurfaceAlt, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp))
+            ProgressLine(if (total == 0) 0f else (inventory.checked / total.toFloat()).coerceAtMost(1f), Modifier.padding(top = 10.dp))
             if (finished) Text(
                 when (val n = inventory.copiesMissing) { 0 -> "Nenhum exemplar faltou."; 1 -> "Falta 1 exemplar."; else -> "Faltam $n exemplares." },
                 style = MaterialTheme.typography.titleMedium, color = if (inventory.copiesMissing == 0) StatusAvailableGreenText else StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)
@@ -245,15 +245,21 @@ private fun InventoryActions(
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; failed = true }
         }
     }
-    val pdfButton: @Composable () -> Unit = { Text(if (busy) "Gerando…" else "Resultado em PDF") }
+    val pdfLabel = if (busy) "Gerando…" else "Resultado em PDF"
+    val pdfButton: @Composable () -> Unit = { Text(pdfLabel) }
+    val spreadsheet = { onExport("educlib-inventario.csv", inventory.csv()) }
+    val expressive = LocalExpressive.current
     if (failed) Text("Não foi possível gerar o PDF.", style = MaterialTheme.typography.bodyMedium, color = StatusOverdueRedText)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (finished) Button(onClick = ::pdf, enabled = !busy, modifier = tall.testTag("inventario_pdf")) { pdfButton() }
+        if (expressive) {
+            if (!finished) Button(onClick = onFinish, modifier = tall.testTag("concluir_inventario")) { Text("Concluir") }
+            SplitButton(pdfLabel, ::pdf, "Outras formas de exportar", listOf("Planilha (CSV)" to spreadsheet), Modifier.testTag("inventario_pdf"), enabled = !busy, filled = finished)
+        } else if (finished) Button(onClick = ::pdf, enabled = !busy, modifier = tall.testTag("inventario_pdf")) { pdfButton() }
         else {
             Button(onClick = onFinish, modifier = tall.testTag("concluir_inventario")) { Text("Concluir") }
             OutlinedButton(onClick = ::pdf, enabled = !busy, modifier = tall.testTag("inventario_pdf")) { pdfButton() }
         }
-        OutlinedButton(onClick = { onExport("educlib-inventario.csv", inventory.csv()) }, modifier = tall) { Text("Planilha (CSV)") }
+        if (!expressive) OutlinedButton(onClick = spreadsheet, modifier = tall) { Text("Planilha (CSV)") }
         if (finished) OutlinedButton(onClick = onResume, modifier = tall.testTag("continuar_inventario")) { Text("Continuar conferindo") }
         TextButton(onClick = onDiscard, modifier = tall.testTag("descartar_inventario")) { Text(if (finished) "Começar outro" else "Descartar") }
     }

@@ -85,11 +85,14 @@ import com.example.data.BookEntity
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
 import com.example.ui.isFuzzyMatch
+import com.example.ui.theme.FloatingBar
+import com.example.ui.theme.FloatingBarChoice
 import com.example.ui.theme.LibraryForestDeep
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryOutline
 import com.example.ui.theme.LibraryPaper
+import com.example.ui.theme.LocalExpressive
 import java.util.Locale
 
 private val WoodFront = Color(0xFFC9A27E)
@@ -236,18 +239,20 @@ fun LibraryMap3DDialog(
                     }
                 }
 
-                Row(
+                val expressive = LocalExpressive.current
+                // No Expressive, a vista e o zoom ficam juntos na barra que flutua sobre o mapa.
+                if (!expressive || estimatedCount > 0) Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
+                    if (!expressive) FilterChip(
                         selected = camera.pitchDeg < 80,
                         onClick = { camera = camera.copy(pitchDeg = 40.0) },
                         label = { Text("Vista 3D") },
                         leadingIcon = { Icon(Icons.Outlined.ViewInAr, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
-                    FilterChip(
+                    if (!expressive) FilterChip(
                         selected = camera.pitchDeg >= 80,
                         onClick = { camera = camera.copy(pitchDeg = 89.0) },
                         label = { Text("Planta") },
@@ -325,16 +330,18 @@ fun LibraryMap3DDialog(
                                 textMeasurer = textMeasurer
                             )
                         }
-                        Column(
+                        fun zoom(factor: Double) { camera = camera.copy(distance = (camera.distance * factor).coerceIn(1.0, 300.0)) }
+                        if (expressive) FloatingBar(Modifier.align(Alignment.BottomCenter).padding(10.dp)) {
+                            FloatingBarChoice("3D", camera.pitchDeg < 80) { camera = camera.copy(pitchDeg = 40.0) }
+                            FloatingBarChoice("Planta", camera.pitchDeg >= 80) { camera = camera.copy(pitchDeg = 89.0) }
+                            IconButton(onClick = { zoom(1.25) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Remove, contentDescription = "Afastar") }
+                            IconButton(onClick = { zoom(1 / 1.25) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Add, contentDescription = "Aproximar") }
+                        } else Column(
                             modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            FilledTonalIconButton(onClick = { camera = camera.copy(distance = (camera.distance / 1.25).coerceIn(1.0, 300.0)) }) {
-                                Icon(Icons.Outlined.Add, contentDescription = "Aproximar")
-                            }
-                            FilledTonalIconButton(onClick = { camera = camera.copy(distance = (camera.distance * 1.25).coerceIn(1.0, 300.0)) }) {
-                                Icon(Icons.Outlined.Remove, contentDescription = "Afastar")
-                            }
+                            FilledTonalIconButton(onClick = { zoom(1 / 1.25) }) { Icon(Icons.Outlined.Add, contentDescription = "Aproximar") }
+                            FilledTonalIconButton(onClick = { zoom(1.25) }) { Icon(Icons.Outlined.Remove, contentDescription = "Afastar") }
                         }
                     }
                 }

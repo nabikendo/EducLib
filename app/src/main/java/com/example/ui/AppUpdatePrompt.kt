@@ -377,6 +377,6 @@ fun AppUpdatePrompt() {
             },
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
         )
-        if (downloading) androidx.compose.material3.LinearProgressIndicator(modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+        if (downloading) DownloadLine()
     }
 }

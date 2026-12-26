@@ -111,6 +111,13 @@ fun EducLoading(modifier: Modifier = Modifier, size: Dp = 24.dp) {
     else androidx.compose.material3.CircularProgressIndicator(modifier = modifier.size(size), strokeWidth = 2.dp)
 }
 
+/** Download sem porcentagem conhecida: a onda que corre no Expressive, a linha no Liquid Glass. */
+@Composable
+internal fun DownloadLine(modifier: Modifier = Modifier) {
+    if (isExpressive) androidx.compose.material3.LinearWavyProgressIndicator(modifier.fillMaxWidth())
+    else androidx.compose.material3.LinearProgressIndicator(modifier = modifier.fillMaxWidth())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Estrutura das telas
 // ---------------------------------------------------------------------------------------------

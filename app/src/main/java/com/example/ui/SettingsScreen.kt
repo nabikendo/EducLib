@@ -67,7 +67,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -745,7 +744,7 @@ private fun UpdatePage() {
                         checked = true
                     }
                 }),
-                trailing = if (checking) ({ CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp) }) else null
+                trailing = if (checking) ({ EducLoading(size = 22.dp) }) else null
             )
         }
         found?.let { release ->
@@ -769,7 +768,7 @@ private fun UpdatePage() {
                 shape = EducShapes.control,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
             ) { Text(if (downloading) "Baixando…" else "Baixar e instalar ${release.versionName}") }
-            if (downloading) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (downloading) DownloadLine()
         }
         problem?.let { EducNotice(text = it, danger = true) }
     }

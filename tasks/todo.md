@@ -2,7 +2,7 @@
 
 ## Estado em 2026-12-26
 
-- Android **17.6.0** (`versionCode` 42): dias sem aula, baixas, metas e sugestões de leitura, e consulta do acervo pelo celular do aluno. O computador **1.11.0** sai junto, na mesma release.
+- Android **17.7.0** (`versionCode` 43): peças do Material 3 Expressive no lugar dos controles antigos, só nesse estilo. O computador **1.12.0** sai junto, na mesma release.
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.
@@ -169,3 +169,10 @@
 - [x] Novidades escritas e versão 17.6.0 / 1.11.0.
 - [ ] Testar a consulta no Wi-Fi da escola, com o celular e com o computador, e a permissão do Android 17.
 - Dois aparelhos que dão baixa no mesmo título antes de sincronizar guardam as duas baixas, mas a quantidade fica a da última edição. Confira o total do livro depois.
+
+## Peças do Material 3 Expressive
+
+- [x] `shared/.../ui/theme/ExpressivePieces.kt`: grupo de botões, botão dividido, andamento em onda e barra flutuante, iguais no Android e no computador. A biblioteca do computador (Material 3 1.8.2) ainda não traz essas peças; quando trouxer, dá para trocar pelas oficiais.
+- [x] Só no estilo Material 3 Expressive. No Liquid Glass, os controles são os de antes.
+- [x] Relatórios e inventário: PDF no botão e planilha na seta. Mapa 3D: vista e zoom juntos na barra flutuante. Tema, relatórios e bimestre: grupo de botões.
+- [ ] Conferir num celular e no computador de verdade.

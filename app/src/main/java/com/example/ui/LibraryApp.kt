@@ -266,7 +266,7 @@ fun RenderScreen(
                         AddEditBookScreen(bookToEdit = book, viewModel = viewModel, onBack = onBack)
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            EducLoading(size = 40.dp)
                         }
                     }
                 }

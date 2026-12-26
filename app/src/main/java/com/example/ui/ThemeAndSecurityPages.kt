@@ -64,16 +64,7 @@ internal fun ThemePage() {
                 }
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            AppMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    selected = Appearance.mode == mode,
-                    onClick = { Appearance.setMode(context, mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index, AppMode.entries.size),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text(mode.label, maxLines = 1, softWrap = false) }
-            }
-        }
+        ChoiceGroup(AppMode.entries.map { it.label }, Appearance.mode.ordinal) { Appearance.setMode(context, AppMode.entries[it]) }
         TextSizeGroup()
         SettingsGroup(
             title = "Cor",

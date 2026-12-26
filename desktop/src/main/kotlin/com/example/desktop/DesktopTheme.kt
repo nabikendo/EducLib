@@ -60,6 +60,7 @@ internal fun DesktopTheme(prefs: DesktopPreferences?, content: @Composable () ->
         CompositionLocalProvider(
             LocalReduceTransparency provides (prefs?.reduceTransparency == true || expressive),
             LocalDensity provides density,
+            LocalExpressive provides expressive,
             // Texto sem cor própria fora de cartões e diálogos: sem isto o Compose usa preto, que some no escuro.
             LocalContentColor provides palette.ink,
             content = content
@@ -70,16 +71,11 @@ internal fun DesktopTheme(prefs: DesktopPreferences?, content: @Composable () ->
 @Composable
 internal fun ThemeSettings(prefs: DesktopPreferences) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text("Tema", fontWeight = FontWeight.Bold)
-    SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-        AppStyle.entries.forEachIndexed { i, s -> SegmentedButton(prefs.style == s, { prefs.style = s }, SegmentedButtonDefaults.itemShape(i, AppStyle.entries.size)) { Text(s.label, maxLines = 1) } }
-    }
-    SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-        AppMode.entries.forEachIndexed { i, m -> SegmentedButton(prefs.mode == m, { prefs.mode = m }, SegmentedButtonDefaults.itemShape(i, AppMode.entries.size)) { Text(m.label, maxLines = 1) } }
-    }
+    val width = Modifier.widthIn(max = 520.dp)
+    ChoiceGroup(AppStyle.entries.map { it.label }, prefs.style.ordinal, width) { prefs.style = AppStyle.entries[it] }
+    ChoiceGroup(AppMode.entries.map { it.label }, prefs.mode.ordinal, width) { prefs.mode = AppMode.entries[it] }
     Text("Tamanho da letra", color = LibraryMuted, style = MaterialTheme.typography.labelLarge)
-    SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-        TextSize.entries.forEachIndexed { i, t -> SegmentedButton(prefs.textSize == t, { prefs.textSize = t }, SegmentedButtonDefaults.itemShape(i, TextSize.entries.size)) { Text(t.label, maxLines = 1) } }
-    }
+    ChoiceGroup(TextSize.entries.map { it.label }, prefs.textSize.ordinal, width) { prefs.textSize = TextSize.entries[it] }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         EducAccent.entries.forEach { a ->
             val p = EducColors.palette(a, EducColors.current.isDark, prefs.style == AppStyle.EXPRESSIVE)

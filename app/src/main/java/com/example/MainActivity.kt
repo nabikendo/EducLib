@@ -54,7 +54,10 @@ class MainActivity : FragmentActivity() {
       com.example.security.AppLock.load(this)
       com.example.security.DeskMode.load(this)
       com.example.security.AppLock.protectWindow(this)
-      Thread { runCatching { com.example.data.SharedFiles.cleanUp(applicationContext) } }.start()
+      Thread {
+        runCatching { com.example.data.SharedFiles.cleanUp(applicationContext) }
+        runCatching { com.example.data.PhotoVault.of(this).sealOld(filesDir) }
+      }.start()
       setContent {
         LibraryApp(viewModel = viewModel)
       }

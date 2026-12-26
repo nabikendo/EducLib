@@ -6,6 +6,7 @@ import com.example.data.BackupSnapshot
 import com.example.data.MergeReport
 import com.example.data.MergeResult
 import com.example.tools.FORMER_READER
+import com.example.tools.KnownInventory
 import com.squareup.moshi.JsonReader
 import okio.Buffer
 
@@ -59,14 +60,14 @@ class SyncMerge(
     companion object {
         /**
          * [deletedThere] sai daqui e [ours] diz o que não deve voltar de lá, cada um pelas regras de [SyncDeletions].
-         * O que sobra é juntado como na importação de uma cópia ([BackupMerge]).
+         * O que sobra é juntado como na importação de uma cópia ([BackupMerge]). O inventário parte do que está em [ours].
          */
         fun run(
             mine: SyncView, theirs: BackupPayload, deletedThere: Set<SyncKey>, ours: SyncBase, preferIncoming: Boolean, now: Long
         ): SyncMerge {
             val here = SyncDeletions.apply(mine.data, mine.base, deletedThere)
             val there = SyncDeletions.apply(theirs.toSnapshot(), ours, ours.missingIn(mine.data))
-            val merged = join(here.data, theirs.with(there.data), preferIncoming, now)
+            val merged = join(here.data, theirs.with(there.data), preferIncoming, now, ours.inventory)
             return SyncMerge(merged.snapshot, merged.report, here.removed, here.kept + there.kept, there.removed)
         }
 
@@ -77,7 +78,7 @@ class SyncMerge(
          * fica (foi mudado no outro aparelho, ou alguém escolheu manter), o histórico tem de ficar com ele: a versão com
          * dono passa a ser a mais nova. Quando o cadastro sai dos dois lados, não há dono e o nome some dos dois.
          */
-        fun join(mine: BackupSnapshot, theirs: BackupPayload, preferIncoming: Boolean, now: Long): MergeResult {
+        fun join(mine: BackupSnapshot, theirs: BackupPayload, preferIncoming: Boolean, now: Long, agreedInventory: KnownInventory? = null): MergeResult {
             val incoming = theirs.toSnapshot()
             fun keepingOwners(data: BackupSnapshot, other: BackupSnapshot): BackupSnapshot {
                 val nameless = other.loans.filter { it.borrowerId == null && it.borrowerName == FORMER_READER }.associate { it.uid to it.updatedAt }
@@ -88,7 +89,7 @@ class SyncMerge(
                     nameless[loan.uid]?.takeIf { loan.borrowerId in readers }?.let { loan.copy(updatedAt = maxOf(now, it + 1)) } ?: loan
                 })
             }
-            return BackupMerge.merge(keepingOwners(mine, incoming), theirs.with(keepingOwners(incoming, mine)), preferIncoming, now)
+            return BackupMerge.merge(keepingOwners(mine, incoming), theirs.with(keepingOwners(incoming, mine)), preferIncoming, now, agreedInventory)
         }
     }
 }
@@ -96,13 +97,18 @@ class SyncMerge(
 /**
  * O que a sincronização completa manda a mais, dentro do mesmo JSON dos dados, no campo `sync`. A versão 17.3.0 ignora
  * campos que não conhece, e a falta deste campo diz que o outro aparelho é dela: aí tudo funciona como antes.
+ *
+ * [inventory] é nulo quando o outro aparelho é da 17.4 ou da 1.9, que não mandam o inventário: ele nem é olhado. Do
+ * celular, diz se ele lembra do inventário combinado da última vez; do computador, se o que ele mandou é para os dois
+ * (falso: há um diferente em cada aparelho, e cada um fica com o seu).
  */
-internal data class SyncExtras(val deleted: Set<SyncKey>, val hasBase: Boolean) {
+internal data class SyncExtras(val deleted: Set<SyncKey>, val hasBase: Boolean, val inventory: Boolean? = null) {
     fun attachTo(json: String): String {
         require(json.endsWith('}'))
         // As chaves só têm letras, números e hífen ([SyncKey.isSafe]): não precisam de escape.
         val list = deleted.filter { SyncKey.isSafe(it.uid) }.joinToString(",") { "\"${it.encode()}\"" }
-        return json.dropLast(1) + ",\"$FIELD\":{\"base\":$hasBase,\"deleted\":[$list]}}"
+        val counting = inventory?.let { ",\"inventory\":$it" }.orEmpty()
+        return json.dropLast(1) + ",\"$FIELD\":{\"base\":$hasBase$counting,\"deleted\":[$list]}}"
     }
 
     companion object {
@@ -114,10 +120,12 @@ internal data class SyncExtras(val deleted: Set<SyncKey>, val hasBase: Boolean) 
             while (reader.hasNext()) {
                 if (reader.nextName() != FIELD) { reader.skipValue(); continue }
                 var hasBase = false
+                var inventory: Boolean? = null
                 val deleted = mutableSetOf<SyncKey>()
                 reader.beginObject()
                 while (reader.hasNext()) when (reader.nextName()) {
                     "base" -> hasBase = reader.nextBoolean()
+                    "inventory" -> inventory = reader.nextBoolean()
                     "deleted" -> {
                         reader.beginArray()
                         while (reader.hasNext()) SyncKey.decode(reader.nextString())?.let(deleted::add)
@@ -126,7 +134,7 @@ internal data class SyncExtras(val deleted: Set<SyncKey>, val hasBase: Boolean) 
                     else -> reader.skipValue()
                 }
                 reader.endObject()
-                return SyncExtras(deleted, hasBase)
+                return SyncExtras(deleted, hasBase, inventory)
             }
             return null
         }

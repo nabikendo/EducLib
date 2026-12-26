@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.sync.InventorySync
 import com.example.sync.MemoryLibrary
 import com.example.sync.MemoryState
 import com.example.sync.PhoneLibrary
@@ -15,7 +16,9 @@ import com.example.sync.SyncResult
 import com.example.sync.SyncSession
 import com.example.sync.SyncWrite
 import com.example.sync.connect
+import com.example.tools.BookCount
 import com.example.tools.ClassMove
+import com.example.tools.InventoryState
 import com.example.tools.UndoStep
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -40,6 +43,7 @@ class SyncRoomTest {
     private lateinit var db: AppDatabase
     private lateinit var phone: LibraryRepository
     private lateinit var files: File
+    private val vault = PhotoVault { ByteArray(32) { it.toByte() } }
     private val phoneState = MemoryState()
     private val pcState = MemoryState()
     private val pc = MemoryLibrary(BackupSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())) { time }
@@ -62,7 +66,7 @@ class SyncRoomTest {
             override fun confirmRemoval(peerName: String, what: String) = true
         }
         val run = connect(
-            { i, o -> SyncSession(phoneState, "Celular", PhoneLibrary(phone, files), { time }).asClient(i, o, yes) },
+            { i, o -> SyncSession(phoneState, "Celular", PhoneLibrary(phone, files, vault), { time }).asClient(i, o, yes) },
             { i, o -> SyncSession(pcState, "Computador", pc, { time }).asServer(i, o, true, yes) }
         )
         run.computer.getOrThrow()
@@ -186,6 +190,53 @@ class SyncRoomTest {
         sync()
         assertFalse(face.exists())
         assertTrue(now.exists())
+    }
+
+    @Test fun readerPhotosTravelReadableAndStayEncryptedHere() = runBlocking {
+        phone.insertBorrower(BorrowerEntity(name = "Ana", type = "Aluno", identifier = "1", photoUri = File(files, "ana.jpg").also { vault.save(it, byteArrayOf(3)) }.absolutePath))
+        phone.insertBorrower(BorrowerEntity(name = "Bia", type = "Aluno", identifier = "2"))
+        fun key(name: String) = SyncKey(SyncKind.READER, data().borrowers.first { it.name == name }.uid)
+        assertEquals(1, sync().photos!!.sent)
+        assertArrayEquals(byteArrayOf(3), pc.photos[key("Ana")])
+
+        pc.photos[key("Bia")] = byteArrayOf(8)
+        assertEquals(1, sync().photos!!.received)
+        val stored = File(data().borrowers.first { it.name == "Bia" }.photoUri!!)
+        assertTrue(LocalCrypto.isSealed(stored.readBytes()))
+        assertArrayEquals(byteArrayOf(8), vault.read(stored))
+        // Cifrada, ela continua sendo a mesma foto: nada vai nem volta de novo.
+        val again = sync().photos!!
+        assertEquals(0, again.sent + again.received)
+
+        // Danificada aqui, ela volta do computador, onde está boa.
+        stored.writeBytes(stored.readBytes().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() })
+        assertEquals(1, sync().photos!!.received)
+        assertArrayEquals(byteArrayOf(8), vault.read(File(data().borrowers.first { it.name == "Bia" }.photoUri!!)))
+    }
+
+    @Test fun theInventoryIsCountedOnBothSides() = runBlocking {
+        phone.insertBook(book("Um"))
+        phone.insertBook(book("Dois"))
+        sync()
+        fun uid(title: String) = data().books.first { it.title == title }.uid
+        phone.setInventory(null, InventoryState(startedAt = 10, here = "estante1", counts = mapOf(uid("Um") to BookCount(1, 2))))
+        assertEquals(InventorySync.SHARED, sync().inventory)
+        // O lugar onde a pessoa está é só deste aparelho.
+        assertNull(pc.data.inventory!!.here)
+        assertEquals("estante1", phone.inventory()!!.here)
+
+        pc.data = pc.data.copy(inventory = pc.data.inventory!!.copy(counts = pc.data.inventory!!.counts + (uid("Dois") to BookCount(2, 2))))
+        phone.setInventory(phone.inventory(), phone.inventory()!!.copy(counts = mapOf(uid("Um") to BookCount(2, 2))))
+        sync()
+        val both = mapOf(uid("Um") to BookCount(2, 2), uid("Dois") to BookCount(2, 2))
+        assertEquals(both, phone.inventory()!!.counts)
+        assertEquals(both, pc.data.inventory!!.counts)
+
+        // Descartado no celular, sai do computador também.
+        phone.setInventory(phone.inventory(), null)
+        sync()
+        assertNull(pc.data.inventory)
+        assertNull(phone.inventory())
     }
 
     @Test fun aMissingFileIsRestoredAndAPathOutsideTheAppIsNeverRead() = runBlocking {

@@ -360,8 +360,10 @@ fun BorrowerAvatar(
             }
         } else if (!photoUri.isNullOrEmpty() && !photoUri.startsWith("avatar:")) {
             val photoModel: Any? = when {
-                photoUri.startsWith("content://") || photoUri.startsWith("file://") || photoUri.startsWith("http") -> photoUri
-                else -> File(photoUri).takeIf { it.isFile }
+                photoUri.startsWith("content://") || photoUri.startsWith("http") -> photoUri
+                else -> LocalContext.current.let { context ->
+                    remember(photoUri) { File(photoUri.removePrefix("file://")).takeIf { it.isFile }?.let { readerPhotoRequest(context, it) } }
+                }
             }
             if (photoModel != null) {
                 AsyncImage(
@@ -418,7 +420,8 @@ fun AddEditBorrowerDialog(
                         context,
                         uri,
                         directoryName = "reader_photos",
-                        filePrefix = "reader"
+                        filePrefix = "reader",
+                        vault = com.example.data.PhotoVault.of(context)
                     )
                 }
                 if (savedPath != null) {

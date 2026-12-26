@@ -7,6 +7,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.example.tools.BookCount
+import com.example.tools.InventoryState
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -64,6 +66,31 @@ class BackupMergeRoomTest {
         assertEquals(1, end.books.first { it.title == "Comum" }.availableQuantity)
         assertEquals(end.books.first { it.title == "Comum" }.id, end.loans.single().bookId)
         assertTrue(a.previewMerge(b.createBackupSnapshot().asCopy()).changesNothing)
+    }
+
+    @Test fun theInventoryGoesInTheCopyAndACopyWithoutOneKeepsTheCurrent() = runBlocking {
+        val a = library(1_000)
+        a.insertBook(book("Um"))
+        val uid = a.createBackupSnapshot().books.single().uid
+        val before = a.createBackupSnapshot().asCopy()
+        val counting = InventoryState(startedAt = 10, here = "estante1", counts = mapOf(uid to BookCount(1, 2)))
+        a.setInventory(null, counting)
+        val copy = a.createBackupSnapshot().asCopy()
+
+        // Num aparelho novo, o inventário continua de onde parou; onde a pessoa está não vai junto.
+        val b = library(2_000)
+        b.restoreBackup(copy)
+        assertEquals(counting.copy(here = null), b.inventory())
+        val c = library(3_000)
+        c.mergeBackup(copy, preferIncoming = false)
+        assertEquals(counting.copy(here = null), c.inventory())
+        assertTrue(c.previewMerge(copy).changesNothing)
+
+        // Uma cópia de antes do inventário não apaga a contagem que está em andamento.
+        a.restoreBackup(before)
+        assertEquals(counting, a.inventory())
+        a.mergeBackup(before, preferIncoming = true)
+        assertEquals(counting, a.inventory())
     }
 
     @Test fun invalidCopyChangesNothing() = runBlocking {

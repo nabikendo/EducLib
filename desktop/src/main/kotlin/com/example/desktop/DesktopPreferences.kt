@@ -66,11 +66,13 @@ class DesktopPreferences(private val dataDir: Path) {
         get() = termsState
         set(value) { store("bimestres", com.example.tools.Terms.encode(value)); termsState = value }
 
-    /** O inventário em andamento ou o último concluído, no formato de [com.example.tools.InventoryState.encode]. */
-    private var inventoryState by mutableStateOf(com.example.tools.InventoryState.decode(values.getProperty("inventario")))
-    var inventory: com.example.tools.InventoryState?
-        get() = inventoryState
-        set(value) { store("inventario", value?.encode().orEmpty()); inventoryState = value }
+    /** Até a 1.9.0, o inventário ficava aqui. Entrega o que houver a [adopt] e só depois o tira daqui. */
+    fun moveInventory(adopt: (com.example.tools.InventoryState) -> Unit) {
+        val old = values.getProperty("inventario") ?: return
+        com.example.tools.InventoryState.decode(old)?.let(adopt)
+        values.remove("inventario")
+        write()
+    }
 
     var reduceTransparency by flag("sem_transparencia")
     var style by choice("estilo", AppStyle.VIDRO) { AppStyle.valueOf(it) }
@@ -86,6 +88,10 @@ class DesktopPreferences(private val dataDir: Path) {
 
     private fun store(key: String, value: String) {
         values.setProperty(key, value)
+        write()
+    }
+
+    private fun write() {
         Files.createDirectories(dataDir)
         val staging = dataDir.resolve("preferencias.tmp")
         Files.newBufferedWriter(staging).use { values.store(it, null) }

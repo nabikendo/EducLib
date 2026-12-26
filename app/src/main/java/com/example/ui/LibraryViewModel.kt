@@ -91,20 +91,39 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     private val _inventory = MutableStateFlow<SavedInventory?>(null)
     val inventory: StateFlow<SavedInventory?> = _inventory.asStateFlow()
     private val inventoryWrites = Mutex()
+    /** Mudanças da tela que ainda não chegaram ao banco. Só na thread principal. */
+    private var inventoryPending = 0
+    /** O que a tela mostrava antes da primeira mudança que não deu para gravar: a próxima gravação leva todas. */
+    private var inventoryUnsaved: SavedInventory? = null
 
     fun loadInventory() {
-        if (_inventory.value != null) return
+        if (_inventory.value == null) readInventory()
+    }
+
+    /** Lê o que está guardado: na primeira vez e depois que uma cópia ou a sincronização mexeu nele. */
+    private fun readInventory() {
         viewModelScope.launch {
-            val saved = SavedInventory(com.example.tools.InventoryState.decode(runCatching { repository.privateSetting(INVENTORY_KEY) }.getOrNull()))
-            _inventory.compareAndSet(null, saved)
+            inventoryWrites.withLock {
+                val saved = runCatching { repository.inventory() }
+                // Com mudanças a caminho ou por gravar, quem mostra o resultado é a última gravação.
+                if (inventoryPending == 0 && inventoryUnsaved == null && (saved.isSuccess || _inventory.value == null)) _inventory.value = SavedInventory(saved.getOrNull())
+            }
         }
     }
 
-    /** Uma gravação por vez, sempre com o estado mais novo: leituras rápidas não se atropelam. */
+    /** Uma gravação por vez, na ordem em que a pessoa fez: leituras rápidas não se atropelam. */
     fun setInventory(state: com.example.tools.InventoryState?) {
+        val shown = _inventory.value ?: SavedInventory(null)
         _inventory.value = SavedInventory(state)
+        inventoryPending++
         viewModelScope.launch {
-            inventoryWrites.withLock { runCatching { repository.setPrivateSetting(INVENTORY_KEY, _inventory.value?.state?.encode().orEmpty()) } }
+            inventoryWrites.withLock {
+                val from = inventoryUnsaved ?: shown
+                val saved = runCatching { repository.setInventory(from.state, state) }
+                inventoryUnsaved = if (saved.isSuccess) null else from
+                inventoryPending--
+                if (inventoryPending == 0) saved.onSuccess { _inventory.value = SavedInventory(it) }
+            }
         }
     }
 
@@ -560,8 +579,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
      */
     fun syncWithComputer(context: Context, host: String, port: Int, prompt: com.example.sync.SyncPrompt, onPhoto: (Int, Int) -> Unit, onResult: (com.example.sync.SyncResult?, String?) -> Unit) {
         viewModelScope.launch {
-            val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(context.filesDir, host, port, prompt, onPhoto) } }
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { phoneSync.sync(context.filesDir, com.example.data.PhotoVault.of(context), host, port, prompt, onPhoto) } }
             if (result.isSuccess) LoansWidgetProvider.requestUpdate(context)
+            // Mesmo quando a conversa falha no fim, os dados podem já ter sido gravados.
+            readInventory()
             onResult(result.getOrNull(), result.exceptionOrNull()?.let { it.localizedMessage ?: "A sincronização falhou." })
         }
     }
@@ -684,7 +705,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                     }
                 }
             }
-            if (result.isSuccess) LoansWidgetProvider.requestUpdate(context)
+            if (result.isSuccess) { LoansWidgetProvider.requestUpdate(context); readInventory() }
             onResult(result.isSuccess, result.exceptionOrNull()?.localizedMessage)
         }
     }
@@ -940,4 +961,3 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 }
 
 private const val TERMS_KEY = "bimestres"
-private const val INVENTORY_KEY = "inventario"

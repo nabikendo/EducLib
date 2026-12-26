@@ -6,6 +6,10 @@ import com.example.data.Tracked
 import com.example.data.bookDeletionRefusal
 import com.example.data.borrowerDeletionRefusal
 import com.example.data.isOf
+import com.example.tools.InventoryMerge
+import com.example.tools.InventoryState
+import com.example.tools.KnownInventory
+import com.example.tools.renamed
 
 /** O tipo de um registro. A letra vai na rede e no que fica guardado: não mude as que já existem. */
 enum class SyncKind(val code: Char) {
@@ -55,8 +59,11 @@ fun BackupSnapshot.records(kind: SyncKind): List<Tracked> = when (kind) {
  * É ela que diferencia "foi apagado aqui" (está na base e não está mais nos dados) de "é novo lá" (não está na base).
  * Por isso ela é gravada junto com os dados, na mesma gravação, e some quando os dados são trocados por uma cópia:
  * um registro que falta porque uma cópia antiga voltou não foi apagado por ninguém.
+ *
+ * [inventory] é o inventário que os dois tinham; nulo enquanto não se sabe (o outro aparelho ainda não o manda, ou cada
+ * um está com o seu).
  */
-class SyncBase(val records: Map<SyncKey, Seen>) {
+class SyncBase(val records: Map<SyncKey, Seen>, val inventory: KnownInventory? = null) {
     val isEmpty get() = records.isEmpty()
 
     /** O que estava na base e não está mais aqui. */
@@ -75,22 +82,27 @@ class SyncBase(val records: Map<SyncKey, Seen>) {
             before.records(kind).forEach { old -> uids[old.id]?.takeIf { it != old.uid }?.let { now[SyncKey(kind, old.uid)] = it } }
         }
         if (now.isEmpty()) return this
+        val counted = now.filterKeys { it.kind == SyncKind.BOOK || it.kind == SyncKind.SHELF }.mapKeys { it.key.uid }
         return SyncBase(records.mapValues { (key, seen) ->
             val new = (seen.names + key.uid).mapNotNull { now[SyncKey(key.kind, it)] }.filter { it != key.uid && SyncKey.isSafe(it) }
             if (new.isEmpty()) seen else seen.copy(names = seen.names + new)
-        })
+        }, inventory?.let { KnownInventory(it.state?.renamed(counted)) })
     }
 
     /** A base nova leva da antiga o que se sabe das fotos, até as fotos serem sincronizadas de novo. */
-    fun keepingPhotos(old: SyncBase) = SyncBase(records.mapValues { (key, seen) -> old.records[key]?.photo?.let { seen.copy(photo = it) } ?: seen })
+    fun keepingPhotos(old: SyncBase) = SyncBase(records.mapValues { (key, seen) -> old.records[key]?.photo?.let { seen.copy(photo = it) } ?: seen }, inventory)
+
+    /** [shared]: o outro aparelho ficou com o mesmo inventário. Se não, o próximo encontro não pode partir dele. */
+    fun withInventoryIf(shared: Boolean) = if (shared) this else SyncBase(records)
 
     /** [photos]: a foto de cada registro aqui no fim da sincronização; null se não há. */
     fun withPhotos(photos: Map<SyncKey, String?>) =
-        SyncBase(records.mapValues { (key, seen) -> if (key in photos) seen.copy(photo = photos[key] ?: Seen.NO_PHOTO) else seen })
+        SyncBase(records.mapValues { (key, seen) -> if (key in photos) seen.copy(photo = photos[key] ?: Seen.NO_PHOTO) else seen }, inventory)
 
-    /** Uma parte por registro, separadas por ponto e vírgula: tipo e uid, data em base 36, foto e outros uids. */
+    /** Uma parte por registro, separadas por ponto e vírgula: tipo e uid, data em base 36, foto e outros uids. O inventário começa com `=`. */
     fun encode(): String = buildString(records.size * 48 + 2) {
         append(VERSION)
+        inventory?.let { append(';').append(INVENTORY).append(it.state?.encode().orEmpty()) }
         records.forEach { (key, seen) ->
             append(';').append(key.kind.code).append(key.uid).append(',').append(seen.updatedAt.toString(36))
             if (seen.photo != null || seen.names.isNotEmpty()) append(',').append(seen.photo.orEmpty())
@@ -100,18 +112,22 @@ class SyncBase(val records: Map<SyncKey, Seen>) {
 
     companion object {
         private const val VERSION = "1"
+        private const val INVENTORY = '='
         val EMPTY = SyncBase(emptyMap())
 
         /** Uma base que não dá para ler vale como nenhuma: a próxima sincronização só soma, sem apagar nada. */
         fun decode(text: String?): SyncBase = runCatching {
             val parts = text.orEmpty().split(';')
             if (parts.first() != VERSION) return EMPTY
-            SyncBase(parts.drop(1).associate { part ->
+            val (inventory, records) = parts.drop(1).partition { it.startsWith(INVENTORY) }
+            // Um inventário que não dá para ler vale como não saber, e não como nenhum.
+            val known = inventory.singleOrNull()?.drop(1)?.let { text -> if (text.isEmpty()) KnownInventory(null) else InventoryState.decode(text)?.let(::KnownInventory) }
+            SyncBase(records.associate { part ->
                 val f = part.split(',')
                 require(f.size in 2..4)
                 requireNotNull(SyncKey.decode(f[0])) to
                     Seen(f[1].toLong(36), f.getOrNull(3)?.split('+')?.toSet().orEmpty(), f.getOrNull(2)?.ifEmpty { null })
-            })
+            }, known)
         }.getOrDefault(EMPTY)
 
         /** Todos os registros de [data], como estão agora. Um `uid` estranho ou repetido fica de fora: nunca será apagado. */
@@ -119,7 +135,7 @@ class SyncBase(val records: Map<SyncKey, Seen>) {
             for (kind in SyncKind.entries) data.records(kind).groupBy { it.uid }.forEach { (uid, same) ->
                 if (same.size == 1 && SyncKey.isSafe(uid)) put(SyncKey(kind, uid), Seen(same.single().updatedAt))
             }
-        })
+        }, KnownInventory(InventoryMerge.portable(data.inventory)))
 
         /**
          * A base do lado que recebeu [theirs]: o que veio e está aqui, na versão que os dois têm. Entra também o que foi
@@ -127,7 +143,8 @@ class SyncBase(val records: Map<SyncKey, Seen>) {
          */
         fun agreed(theirs: BackupSnapshot, here: BackupSnapshot, sent: SyncBase): SyncBase {
             val mine = of(here).records
-            return SyncBase(of(theirs).records.filterKeys { it in mine || it in sent.records })
+            val there = of(theirs)
+            return SyncBase(there.records.filterKeys { it in mine || it in sent.records }, there.inventory)
         }
     }
 }
@@ -217,7 +234,8 @@ object SyncDeletions {
         return SyncRemoval(
             BackupSnapshot(
                 books, loans, data.borrowers.filter { it.id !in goneReaders }, reservations, data.shelves.filter { it.id !in goneShelves },
-                data.shelfPositions.filter { it.id !in gonePositions }, data.weeklySuggestions.filter { it.id !in goneSuggestions }
+                data.shelfPositions.filter { it.id !in gonePositions }, data.weeklySuggestions.filter { it.id !in goneSuggestions },
+                data.inventory
             ),
             removed, kept
         )
@@ -225,10 +243,11 @@ object SyncDeletions {
 }
 
 internal fun BackupPayload.toSnapshot() = BackupSnapshot(
-    books.orEmpty(), loans.orEmpty(), borrowers.orEmpty(), reservations.orEmpty(), shelves.orEmpty(), shelfPositions.orEmpty(), weeklySuggestions.orEmpty()
+    books.orEmpty(), loans.orEmpty(), borrowers.orEmpty(), reservations.orEmpty(), shelves.orEmpty(), shelfPositions.orEmpty(), weeklySuggestions.orEmpty(),
+    inventoryState()
 )
 
 internal fun BackupPayload.with(data: BackupSnapshot) = copy(
     books = data.books, loans = data.loans, borrowers = data.borrowers, reservations = data.reservations,
-    shelves = data.shelves, shelfPositions = data.shelfPositions, weeklySuggestions = data.weeklySuggestions
+    shelves = data.shelves, shelfPositions = data.shelfPositions, weeklySuggestions = data.weeklySuggestions, inventory = data.inventory?.encode()
 )

@@ -65,6 +65,44 @@ class PortableMediaBackupTest {
     }
 
     @Test
+    fun readerPhotosAreEncryptedInTheAppAndReadableInTheCopy() {
+        val workDir = File(context.cacheDir, "portable_sealed_${System.nanoTime()}").apply { mkdirs() }
+        val vault = PhotoVault { ByteArray(32) { it.toByte() } }
+        PhotoVault.use(vault)
+        val cover = File(workDir, "cover.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val face = File(workDir, "reader.jpg").also { vault.save(it, byteArrayOf(4, 5, 6)) }
+        val archive = File(workDir, "backup.zip")
+        val createdCopies = mutableListOf<File>()
+        try {
+            assertTrue(LocalCrypto.isSealed(face.readBytes()))
+            archive.outputStream().use { PortableMediaBackup.write(context, snapshot(cover.absolutePath, face.absolutePath), it) }
+            ZipFile(archive).use { zip -> assertArrayEquals(byteArrayOf(4, 5, 6), zip.getInputStream(zip.getEntry("media/borrowers/2")).readBytes()) }
+
+            // Num aparelho com outra chave, a foto volta e fica cifrada; a capa fica como sempre.
+            val other = PhotoVault { ByteArray(32) { 9 } }
+            PhotoVault.use(other)
+            val restored = PortableMediaBackup.read(context, Uri.fromFile(archive))
+            val (bookPaths, borrowerPaths) = PortableMediaBackup.copyToPermanent(context, restored)
+            restored.stagingDir.deleteRecursively()
+            createdCopies += (bookPaths.values + borrowerPaths.values).map(::File)
+            val stored = File(borrowerPaths.getValue(2))
+            assertTrue(LocalCrypto.isSealed(stored.readBytes()))
+            assertArrayEquals(byteArrayOf(4, 5, 6), other.read(stored))
+            assertArrayEquals(byteArrayOf(1, 2, 3), File(bookPaths.getValue(1)).readBytes())
+
+            // Danificada: a cópia comum avisa, e a automática sai sem ela.
+            val damaged = snapshot(cover.absolutePath, face.absolutePath)
+            val error = runCatching { PortableMediaBackup.write(context, damaged, java.io.ByteArrayOutputStream()) }.exceptionOrNull()
+            assertTrue(error?.message.orEmpty().contains("está danificada"))
+            assertEquals(1, PortableMediaBackup.write(context, damaged, java.io.ByteArrayOutputStream(), allowMissing = true).size)
+        } finally {
+            PhotoVault.use(null)
+            createdCopies.forEach { it.delete() }
+            workDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun moreThanAThousandPhotosFitInOneCopy() {
         val workDir = File(context.cacheDir, "portable_many_${System.nanoTime()}").apply { mkdirs() }
         val photo = File(workDir, "cover.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }

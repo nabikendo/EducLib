@@ -41,6 +41,37 @@ class LocalDataEncryptionTest {
     }
 
     @Test
+    fun readerPhotosAreEncrypted_oldOnesTooAndADamagedOneDoesNotStopTheCopy() {
+        val store = LibraryStore(data, keys)
+        val (ana, bia, caio) = listOf("Ana", "Bia", "Caio").map { store.saveBorrower(BorrowerEntity(name = it, type = "Aluno", identifier = it, classRoom = "7º A")) }
+        val photo = "foto da Ana".toByteArray()
+        store.readerPhotos.save(ana, photo)
+        // Como a 1.9 gravava, com o resto de uma gravação que não terminou.
+        Files.write(store.readerPhotos.file(bia), "foto da Bia".toByteArray())
+        Files.write(dir.resolve("leitores/foto123.tmp"), "foto da Bia".toByteArray())
+        assertContentEquals("foto da Bia".toByteArray(), store.readerPhotos.read(bia))
+        assertEquals(1, store.sealOldPhotos())
+        assertEquals(0, store.sealOldPhotos())
+        Files.list(dir.resolve("leitores")).use { files -> files.forEach { assertTrue(LocalCrypto.isSealed(bytes(it)), "$it ficou aberta") } }
+
+        // Depois de fechar e abrir, e com uma foto danificada, a cópia leva as outras.
+        val again = LibraryStore(data, keys)
+        assertContentEquals(photo, again.readerPhotos.read(ana))
+        assertContentEquals("foto da Bia".toByteArray(), again.readerPhotos.read(bia))
+        Files.write(again.readerPhotos.file(caio), bytes(again.readerPhotos.file(ana)).also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() })
+        assertNull(again.readerPhotos.read(caio))
+        val copy = root.resolve("copia.educlib")
+        again.saveProtected("senha-boa", copy)
+        val opened = PortableCopy.open(copy, "senha-boa")
+        assertEquals(setOf(ana, bia), opened.readerIds)
+        // Em outro computador, com outra chave, as fotos da cópia abrem e também ficam cifradas.
+        val other = LibraryStore(root.resolve("outra/biblioteca.json"), OwnerOnlyKeyFile(root.resolve("chave-da-outra")))
+        other.restore(opened)
+        assertContentEquals(photo, other.readerPhotos.read(ana))
+        assertTrue(LocalCrypto.isSealed(bytes(other.readerPhotos.file(bia))))
+    }
+
+    @Test
     fun plaintextFilesFromOlderVersionsAreSealedWithoutLosingAnything() {
         val json = legacyJson()
         Files.createDirectories(DailyCopies.folder(dir))

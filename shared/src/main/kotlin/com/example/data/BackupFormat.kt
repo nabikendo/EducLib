@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.tools.InventoryMerge
+import com.example.tools.InventoryState
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
@@ -17,7 +19,9 @@ data class BackupSnapshot(
     val reservations: List<ReservationEntity>,
     val shelves: List<ShelfEntity>,
     val shelfPositions: List<ShelfPositionEntity>,
-    val weeklySuggestions: List<WeeklySuggestionEntity>
+    val weeklySuggestions: List<WeeklySuggestionEntity>,
+    /** O inventário em andamento ou o último concluído, se houver. */
+    val inventory: InventoryState? = null
 )
 
 data class BackupPayload(
@@ -29,8 +33,13 @@ data class BackupPayload(
     val reservations: List<ReservationEntity>? = null,
     val shelves: List<ShelfEntity>? = null,
     val shelfPositions: List<ShelfPositionEntity>? = null,
-    val weeklySuggestions: List<WeeklySuggestionEntity>? = null
-)
+    val weeklySuggestions: List<WeeklySuggestionEntity>? = null,
+    /** Como em [InventoryState.encode]. Falta nas cópias feitas até a 17.4 e a 1.9, que ignoram este campo ao abrir uma nova. */
+    val inventory: String? = null
+) {
+    /** O inventário da cópia. Um texto que não dá para ler vale como nenhum: não impede de abrir o resto. */
+    fun inventoryState(): InventoryState? = InventoryState.decode(inventory)
+}
 
 data class BackupPreview(
     val formatVersion: Int,
@@ -89,7 +98,8 @@ object BackupFormat {
             reservations = portableSnapshot.reservations,
             shelves = portableSnapshot.shelves,
             shelfPositions = portableSnapshot.shelfPositions,
-            weeklySuggestions = portableSnapshot.weeklySuggestions
+            weeklySuggestions = portableSnapshot.weeklySuggestions,
+            inventory = InventoryMerge.portable(portableSnapshot.inventory)?.encode()
         )
         return adapter.serializeNulls().toJson(payload)
     }

@@ -18,6 +18,11 @@ class SealedFiles private constructor(private val key: ByteArray) {
 
     fun seal(text: String): ByteArray = LocalCrypto.seal(key, text.toByteArray(Charsets.UTF_8))
 
+    fun sealPhoto(bytes: ByteArray): ByteArray = LocalCrypto.seal(key, bytes)
+
+    /** Uma foto ainda aberta, de uma versão antiga, é devolvida como está. */
+    fun openPhoto(bytes: ByteArray): ByteArray = if (LocalCrypto.isSealed(bytes)) LocalCrypto.open(key, bytes) else bytes
+
     fun open(bytes: ByteArray): String = try {
         LocalCrypto.open(key, bytes).toString(Charsets.UTF_8)
     } catch (_: LocalKeyException) {
@@ -33,8 +38,8 @@ class SealedFiles private constructor(private val key: ByteArray) {
     /** Cifra [file] no lugar, se ainda estiver em texto. Devolve true se cifrou. */
     fun sealInPlace(file: Path): Boolean {
         if (!Files.isRegularFile(file)) return false
+        if (LocalCrypto.isSealed(Files.newInputStream(file).use { it.readNBytes(4) })) return false
         val plain = Files.readAllBytes(file)
-        if (LocalCrypto.isSealed(plain)) return false
         val sealedBytes = LocalCrypto.seal(key, plain)
         val tmp = file.resolveSibling(file.fileName.toString() + ".cifrando")
         Files.write(tmp, sealedBytes)

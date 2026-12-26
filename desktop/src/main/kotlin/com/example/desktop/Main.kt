@@ -224,6 +224,8 @@ private enum class Section(val label: String) { BOOKS("Acervo"), READERS("Leitor
 /** Mostra a apresentação na primeira abertura e, depois, o app com o que foi ligado nela. */
 @Composable
 internal fun DesktopRoot(store: LibraryStore, dataDir: Path, physical: PhysicalKeys = remember { PhysicalKeys() }, prefs: DesktopPreferences = remember { DesktopPreferences(dataDir) }) {
+    remember(store) { runCatching { prefs.moveInventory { old -> if (store.data.value.inventory == null) store.setInventory(null, old) } } }
+    LaunchedEffect(store) { withContext(Dispatchers.IO) { runCatching { store.sealOldPhotos() } } }
     if (prefs.welcomeDone) {
         DesktopKeyboardHost(prefs.keyboard, physical) { if (prefs.deskMode) DesktopDeskMode(store, dataDir, prefs) else App(store, dataDir, prefs) }
         return
@@ -356,7 +358,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences) {
                         onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }, terms = prefs.terms, onTermsChange = { t -> act(null) { prefs.terms = t } }
                     ) }
                     Section.INVENTORY -> ToolScreen("Inventário", "Use um leitor de código de barras USB ou digite o ISBN") { InventoryView(
-                        data.books, data.shelves, data.positions, prefs.inventory, { next -> act(null) { prefs.inventory = next } },
+                        data.books, data.shelves, data.positions, data.inventory, { next -> act(null) { store.setInventory(data.inventory, next) } },
                         onExport = { name, csv -> saveCsv(name, csv, ::act) }, onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }
                     ) }
                     Section.SETTINGS -> SettingsScreen(store, dataDir, ::act, prefs, onOpenDesk = { openingDesk = true })

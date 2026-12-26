@@ -1,5 +1,11 @@
 package com.example.data
 
+import com.example.tools.InventoryChange
+import com.example.tools.InventoryMerge
+import com.example.tools.JoinedInventory
+import com.example.tools.KnownInventory
+import com.example.tools.inventoryKey
+import com.example.tools.renamed
 import java.text.Normalizer
 
 /** Quantos registros de um tipo a mesclagem acrescenta, atualiza ou deixa como estão. */
@@ -12,11 +18,13 @@ data class MergeReport(
     val counts: List<MergeCount>,
     val conflicts: List<MergeConflict>,
     /** Livros com mais exemplares emprestados do que existem, depois de juntar os dois lados. */
-    val overLent: List<String>
+    val overLent: List<String>,
+    /** O que acontece com o inventário deste aparelho. */
+    val inventory: InventoryChange = InventoryChange.NONE
 ) {
     val added get() = counts.sumOf { it.added }
     val updated get() = counts.sumOf { it.updated }
-    val changesNothing get() = added == 0 && updated == 0 && conflicts.isEmpty()
+    val changesNothing get() = added == 0 && updated == 0 && conflicts.isEmpty() && inventory != InventoryChange.UPDATED
 }
 
 data class MergeResult(
@@ -42,11 +50,13 @@ data class MergeResult(
  * - Devolução registrada em um dos lados nunca é desfeita.
  * - Os `id` da cópia são traduzidos para os do aparelho, e os exemplares disponíveis, recalculados.
  * - Um registro excluído só em um dos lados volta: a cópia não guarda exclusões.
+ * - O inventário é juntado pelas regras de [InventoryMerge]. A sincronização passa o que os dois aparelhos tinham da
+ *   última vez (`agreedInventory`); numa cópia isso não existe.
  */
 object BackupMerge {
-    fun merge(local: BackupSnapshot, payload: BackupPayload, preferIncoming: Boolean, now: Long): MergeResult {
+    fun merge(local: BackupSnapshot, payload: BackupPayload, preferIncoming: Boolean, now: Long, agreedInventory: KnownInventory? = null): MergeResult {
         BackupFormat.validate(payload)?.let { throw IllegalArgumentException(it) }
-        val result = Merger(local.linked().withIdentity(), payload, preferIncoming, now).run()
+        val result = Merger(local.linked().withIdentity(), payload, preferIncoming, now, agreedInventory).run()
         val written = BackupFormat.fromJson(BackupFormat.toJson(result.snapshot))
         check(written != null && BackupFormat.validate(written) == null) { "A junção dos dados não passou na conferência. Nada foi alterado." }
         return result
@@ -66,7 +76,10 @@ private class Tally(val label: String) {
 
 private enum class Winner { LOCAL, INCOMING, UNKNOWN }
 
-private class Merger(private val local: BackupSnapshot, private val payload: BackupPayload, private val preferIncoming: Boolean, private val now: Long) {
+private class Merger(
+    private val local: BackupSnapshot, private val payload: BackupPayload, private val preferIncoming: Boolean, private val now: Long,
+    private val agreedInventory: KnownInventory?
+) {
     private val conflicts = mutableListOf<MergeConflict>()
 
     private fun winner(mine: Tracked, theirs: Tracked): Winner {
@@ -165,13 +178,26 @@ private class Merger(private val local: BackupSnapshot, private val payload: Bac
 
         val overLent = mutableListOf<String>()
         val counted = recount(books, loans, addedLoans, bookIds, fromCopy, overLent)
+        val inventory = joinInventory(counted, shelves, bookIds, shelfIds)
         return MergeResult(
-            BackupSnapshot(counted, loans, borrowers, reservations, shelves, positions, suggestions),
+            BackupSnapshot(counted, loans, borrowers, reservations, shelves, positions, suggestions, inventory.state),
             MergeReport(
                 listOf(bookTally, borrowerTally, loanTally, reservationTally, shelfTally, positionTally, suggestionTally).map { it.count() },
-                conflicts, overLent
+                conflicts, overLent, inventory.change
             ),
             bookIds, readerIds, fromCopy, readersFromCopy
+        )
+    }
+
+    /** A junção pode ter trocado o `uid` de livros e estantes, e é por ele que o inventário os conhece. */
+    private fun joinInventory(books: List<BookEntity>, shelves: List<ShelfEntity>, bookIds: Map<Int, Int>, shelfIds: Map<Int, Int>): JoinedInventory {
+        val newBooks = books.associateBy { it.id }; val newShelves = shelves.associateBy { it.id }
+        fun <T : Tracked> names(old: List<T>, new: Map<Int, T>, id: (Int) -> Int?) =
+            old.mapNotNull { item -> id(item.id)?.let(new::get)?.let { item.inventoryKey to it.inventoryKey } }.filter { it.first != it.second }
+        val here = (names(local.books, newBooks) { it } + names(local.shelves, newShelves) { it }).toMap()
+        val there = (names(payload.books.orEmpty(), newBooks) { bookIds[it] } + names(payload.shelves.orEmpty(), newShelves) { shelfIds[it] }).toMap()
+        return InventoryMerge.join(
+            local.inventory?.renamed(here), payload.inventoryState()?.renamed(there), agreedInventory?.let { KnownInventory(it.state?.renamed(here)) }
         )
     }
 

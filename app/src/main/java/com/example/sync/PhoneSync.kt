@@ -3,6 +3,7 @@ package com.example.sync
 import android.os.Build
 import com.example.data.BackupSnapshot
 import com.example.data.LibraryRepository
+import com.example.data.PhotoVault
 import java.io.File
 import kotlinx.coroutines.runBlocking
 
@@ -23,9 +24,9 @@ class PhoneSync(private val repository: LibraryRepository) {
 
     fun search(): List<FoundComputer> = SyncNetwork.search()
 
-    /** [filesDir] é a pasta privada do app, onde as fotos ficam. */
-    fun sync(filesDir: File, host: String, port: Int, prompt: SyncPrompt, onPhoto: (Int, Int) -> Unit = { _, _ -> }): SyncResult =
-        SyncNetwork.sync(host, port, SyncSession(state, deviceName(), PhoneLibrary(repository, filesDir), onPhoto = onPhoto), prompt)
+    /** [filesDir] é a pasta privada do app, onde as fotos ficam; [vault] cifra e abre as dos leitores. */
+    fun sync(filesDir: File, vault: PhotoVault, host: String, port: Int, prompt: SyncPrompt, onPhoto: (Int, Int) -> Unit = { _, _ -> }): SyncResult =
+        SyncNetwork.sync(host, port, SyncSession(state, deviceName(), PhoneLibrary(repository, filesDir, vault), onPhoto = onPhoto), prompt)
 
     fun computers(): List<SyncPeer> = state.load().peers
 
@@ -42,7 +43,7 @@ class PhoneSync(private val repository: LibraryRepository) {
 }
 
 /** Os dados e as fotos deste celular, vistos pela sincronização. */
-class PhoneLibrary(private val repository: LibraryRepository, private val filesDir: File) : SyncLibrary {
+class PhoneLibrary(private val repository: LibraryRepository, private val filesDir: File, private val vault: PhotoVault) : SyncLibrary {
     override fun read(peer: String): SyncView = runBlocking { repository.syncView(peer) }
 
     override fun <T> update(peer: String, change: (SyncView) -> SyncWrite<T>): T = runBlocking {
@@ -69,7 +70,7 @@ class PhoneLibrary(private val repository: LibraryRepository, private val filesD
         if (old?.let(::bytesAt)?.let(::photoHash) != expected) return false
         val file = bytes?.let {
             val (folder, prefix) = if (key.kind == SyncKind.BOOK) "book_photos" to "book" else "reader_photos" to "reader"
-            File(File(filesDir, folder).apply { mkdirs() }, "${prefix}_${System.nanoTime()}.jpg").apply { writeBytes(it) }
+            File(File(filesDir, folder).apply { mkdirs() }, "${prefix}_${System.nanoTime()}.jpg").apply { if (key.kind == SyncKind.READER) vault.save(this, it) else writeBytes(it) }
         }
         val replaced = runBlocking { repository.replacePhotoPath(key, old, file?.absolutePath) }
         if (!replaced) file?.delete() else discard(listOfNotNull(old))
@@ -84,7 +85,7 @@ class PhoneLibrary(private val repository: LibraryRepository, private val filesD
     private fun fileOf(path: String) = File(path.removePrefix("file://"))
 
     /** Só arquivos da pasta do app: um caminho estranho nunca é lido para mandar a outro aparelho. */
-    private fun bytesAt(path: String): ByteArray? = fileOf(path).takeIf { it.isMine() && it.isFile && it.length() > 0 }?.let { runCatching { it.readBytes() }.getOrNull() }
+    private fun bytesAt(path: String): ByteArray? = fileOf(path).takeIf { it.isMine() }?.let(vault::read)
 
     private fun File.isMine() = runCatching { canonicalPath.startsWith(filesDir.canonicalPath + File.separator) }.getOrDefault(false)
 

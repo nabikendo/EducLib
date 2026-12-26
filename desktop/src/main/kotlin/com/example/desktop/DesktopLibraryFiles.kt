@@ -22,19 +22,34 @@ import javax.imageio.ImageIO
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
-/** Fotos guardadas pelo número do cadastro: `capas/12.jpg`, `leitores/5.jpg`. O arquivo de dados não muda. */
-class PhotoFolder(private val folder: Path) {
+/**
+ * Fotos guardadas pelo número do cadastro: `capas/12.jpg`, `leitores/5.jpg`. O arquivo de dados não muda.
+ * Com [sealed], cada arquivo fica cifrado com a chave deste computador; é assim a pasta das fotos de leitores.
+ */
+class PhotoFolder(private val folder: Path, private val sealed: SealedFiles? = null) {
     fun file(id: Int): Path = folder.resolve("$id.jpg")
     fun find(id: Int): Path? = file(id).takeIf { Files.isRegularFile(it) }
+    /** A foto, já aberta. null se não existe ou não pode ser lida: vale como uma foto que se perdeu. */
+    fun read(id: Int): ByteArray? = find(id)?.let { file ->
+        runCatching { Files.readAllBytes(file).let { if (sealed == null) it else sealed.openPhoto(it) } }.getOrNull()
+    }
+    /** Cifra a foto [id] se ela ainda estiver aberta. Devolve true se cifrou agora. */
+    fun sealOld(id: Int): Boolean = sealed != null && sealed.sealInPlace(file(id))
+    /** Restos de gravações interrompidas: até a 1.9, eram fotos abertas. */
+    fun removeLeftovers() {
+        if (!Files.isDirectory(folder)) return
+        val names = Files.list(folder).use { it.toList() }.filter { it.fileName.toString().run { endsWith(".cifrando") || startsWith("foto") && endsWith(".tmp") } }
+        names.forEach { Files.deleteIfExists(it) }
+    }
     fun save(id: Int, bytes: ByteArray) {
         Files.createDirectories(folder)
         val staging = Files.createTempFile(folder, "foto", ".tmp")
-        Files.write(staging, bytes)
+        Files.write(staging, sealed?.sealPhoto(bytes) ?: bytes)
         Files.move(staging, file(id), StandardCopyOption.REPLACE_EXISTING)
     }
     fun remove(id: Int) { Files.deleteIfExists(file(id)) }
     fun ids(): List<Int> = if (!Files.isDirectory(folder)) emptyList() else Files.list(folder).use { f -> f.toList().mapNotNull { it.fileName.toString().removeSuffix(".jpg").toIntOrNull() } }
-    /** Traz a foto já gravada em [from] para o cadastro [id]. */
+    /** Traz a foto já gravada em [from] para o cadastro [id]. As duas pastas têm de ser do mesmo tipo: o arquivo vai como está. */
     fun take(id: Int, from: Path) {
         Files.createDirectories(folder)
         Files.move(from, file(id), StandardCopyOption.REPLACE_EXISTING)
@@ -71,9 +86,9 @@ object PortableCopy {
     private val media = Regex("media/(books|borrowers)/([0-9]{1,9})")
 
     fun writeZip(snapshot: BackupSnapshot, covers: PhotoFolder, readers: PhotoFolder, output: OutputStream) {
-        val books = snapshot.books.map { it.id }.filter { covers.find(it) != null }
-        val people = snapshot.borrowers.map { it.id }.filter { readers.find(it) != null }
-        if (books.size + people.size > BackupFormat.MAX_COPY_PHOTOS) throw StoreException(BackupFormat.TOO_MANY_PHOTOS)
+        val withCover = snapshot.books.map { it.id }.filter { covers.find(it) != null }
+        val withPhoto = snapshot.borrowers.map { it.id }.filter { readers.find(it) != null }
+        if (withCover.size + withPhoto.size > BackupFormat.MAX_COPY_PHOTOS) throw StoreException(BackupFormat.TOO_MANY_PHOTOS)
         val manifest = BackupFormat.toFile(snapshot)
         var total = 0L
         ZipOutputStream(output).run {
@@ -82,15 +97,18 @@ object PortableCopy {
                 if (total > BackupFormat.MAX_COPY_BYTES) throw StoreException(BackupFormat.COPY_TOO_BIG)
                 putNextEntry(ZipEntry(name)); write(bytes); closeEntry()
             }
-            fun addPhoto(name: String, file: Path) {
-                if (Files.size(file) > BackupFormat.MAX_PHOTO_BYTES) throw StoreException(BackupFormat.PHOTO_TOO_BIG)
-                add(name, Files.readAllBytes(file))
+            /** Fica de fora a que não abre: uma foto danificada não pode deixar a biblioteca sem cópia. */
+            fun addPhoto(name: String, bytes: ByteArray?): Boolean {
+                if (bytes == null) return false
+                if (bytes.size > BackupFormat.MAX_PHOTO_BYTES) throw StoreException(BackupFormat.PHOTO_TOO_BIG)
+                add(name, bytes)
+                return true
             }
             add("manifest.json", manifest)
             // JPEG já é comprimido: tentar de novo só demoraria.
             setLevel(Deflater.NO_COMPRESSION)
-            books.forEach { addPhoto("media/books/$it", covers.file(it)) }
-            people.forEach { addPhoto("media/borrowers/$it", readers.file(it)) }
+            val books = withCover.filter { addPhoto("media/books/$it", covers.read(it)) }
+            val people = withPhoto.filter { addPhoto("media/borrowers/$it", readers.read(it)) }
             setLevel(Deflater.DEFAULT_COMPRESSION)
             add("media-index.json", """{"bookPhotoIds":[${books.joinToString(",")}],"borrowerPhotoIds":[${people.joinToString(",")}]}""".toByteArray())
             finish()

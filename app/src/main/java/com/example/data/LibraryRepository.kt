@@ -6,6 +6,8 @@ import com.example.sync.SyncKey
 import com.example.sync.SyncKind
 import com.example.sync.SyncView
 import com.example.sync.SyncWrite
+import com.example.tools.InventoryMerge
+import com.example.tools.InventoryState
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
@@ -456,8 +458,22 @@ class LibraryRepository(
             reservations = reservationDao.getAllReservationsSnapshot(),
             shelves = shelfDao.getAllShelvesSnapshot(),
             shelfPositions = shelfDao.getAllPositions(),
-            weeklySuggestions = weeklySuggestionDao.getAllSuggestionsSnapshot()
+            weeklySuggestions = weeklySuggestionDao.getAllSuggestionsSnapshot(),
+            inventory = inventory()
         )
+    }
+
+    /** O inventário em andamento ou o último concluído. Fica na tabela `configs`, no banco cifrado. */
+    suspend fun inventory(): InventoryState? = InventoryState.decode(configDao.getConfig(INVENTORY_KEY)?.value)
+
+    private suspend fun saveInventory(state: InventoryState?) = configDao.insertConfig(ConfigEntity(INVENTORY_KEY, state?.encode().orEmpty()))
+
+    /**
+     * Guarda o que a pessoa fez no inventário que estava na tela ([shown]), sem perder o que uma sincronização trouxe no
+     * meio. Devolve o que ficou guardado.
+     */
+    suspend fun setInventory(shown: InventoryState?, next: InventoryState?): InventoryState? = database.withTransaction {
+        InventoryMerge.edit(shown, next, inventory()).also { saveInventory(it) }
     }
 
     /** Texto guardado no banco cifrado (identidade e aparelhos pareados da sincronização). */
@@ -516,6 +532,7 @@ class LibraryRepository(
         drop(before.borrowers, after.borrowers) { borrowerDao.deleteBorrower(it) }
         drop(before.shelfPositions, after.shelfPositions) { shelfDao.deletePosition(it) }
         drop(before.shelves, after.shelves) { shelfDao.deleteShelf(it) }
+        if (before.inventory != after.inventory) saveInventory(after.inventory)
     }
 
     // --- Sincronização ---
@@ -585,6 +602,8 @@ class LibraryRepository(
         database.withTransaction {
             // O que não está na cópia não foi apagado por ninguém: sem as bases, a próxima sincronização só soma.
             configDao.deleteConfigsStartingWith(SYNC_BASE)
+            // Uma cópia sem inventário não diz que ele acabou: o daqui continua.
+            payload.inventoryState()?.let { saveInventory(it) }
             if (version >= BackupManager.CURRENT_FORMAT_VERSION) {
                 reservationDao.deleteAllReservations()
                 loanDao.deleteAllLoans()
@@ -644,6 +663,7 @@ class LibraryRepository(
 }
 
 private const val SYNC_BASE = "sync_base:"
+private const val INVENTORY_KEY = "inventario"
 private const val SYNC_CHUNK = 400_000
 
 /** Result of a loan attempt. Only [Created] means a loan was stored. */

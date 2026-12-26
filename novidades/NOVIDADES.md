@@ -14,6 +14,25 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.7.0
+
+**Visual mais novo do Android**
+Quem usa o estilo Material 3 Expressive, em Ajustes › Tema, ganha controles mais simples. O Liquid Glass continua igual.
+
+- Em Relatórios e no Inventário, o botão gera o PDF e a seta ao lado oferece a planilha.
+- No mapa 3D, os controles ficam juntos numa barra embaixo.
+- Período, bimestre e modo claro ou escuro viram botões em grupo, com o escolhido em destaque.
+- O andamento do inventário aparece em onda.
+
+### Computador 1.12.0
+
+**Visual mais novo do Android**
+Quem usa o estilo Material 3 Expressive, em Ajustes, ganha controles mais simples. O Liquid Glass continua igual.
+
+- Em Relatórios e no Inventário, o botão gera o PDF e a seta ao lado oferece a planilha.
+- No mapa 3D, os controles ficam juntos numa barra embaixo.
+- O andamento do inventário aparece em onda.
+
 ## 17.6.0
 
 **Antes de atualizar, salve uma cópia protegida** em Ajustes › Cópia de segurança.

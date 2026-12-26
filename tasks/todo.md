@@ -2,7 +2,7 @@
 
 ## Estado em 2026-12-26
 
-- Android **17.6.0** (`versionCode` 42): dias sem aula, baixas, metas e sugestões de leitura, e consulta do acervo pelo celular do aluno. O computador **1.11.0** sai junto, na mesma release.
+- Android **17.7.0** (`versionCode` 43): peças do Material 3 Expressive no lugar dos controles antigos, só nesse estilo. O computador **1.12.0** sai junto, na mesma release.
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.

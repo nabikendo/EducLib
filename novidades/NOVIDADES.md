@@ -14,6 +14,53 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.6.0
+
+**Antes de atualizar, salve uma cópia protegida** em Ajustes › Cópia de segurança.
+
+**Dias sem aula**
+Em Ajustes › Dias sem aula, o prazo que cairia em fim de semana, feriado, Carnaval, Corpus Christi ou nas férias que você cadastrar passa para o próximo dia de aula. Vem desligado.
+
+- Ligar não muda os prazos já combinados. Um botão oferece passar para o próximo dia de aula os que caem em dia sem aula.
+
+**Consulta pelo celular do aluno**
+Em Ajustes › Consulta pelo celular, mostre o QR code. O aluno, no mesmo Wi-Fi, procura o livro e vê se ele está na biblioteca e onde fica. Nenhum nome, turma ou reserva aparece na página.
+
+- Só funciona enquanto a consulta estiver ligada e o EducLib aberto na tela.
+- Algumas redes de escola não deixam um aparelho falar com o outro. Nelas, a página não abre. Teste antes de divulgar.
+
+**Baixa de livro perdido, danificado ou doado**
+Use Dar baixa no livro, ou Perdido ou danificado no empréstimo. O exemplar sai da contagem e o motivo fica registrado em Ajustes › Baixas. Se o livro aparecer, toque em Voltou.
+
+**Metas e sugestões de leitura**
+Em Relatórios, crie a meta de livros do ano para cada turma. No histórico do leitor, veja até cinco sugestões do que está na biblioteca agora.
+
+- Quem usa o SGE Diário 2.24.0 pode trazer todas as turmas de uma vez: importe em Leitores a lista que ele gera.
+- Procurar por "matemática" não traz mais livros que só têm uma palavra curta no título, como "A Hora da Estrela".
+
+### Computador 1.11.0
+
+**Antes de atualizar, salve uma cópia protegida** em Ajustes.
+
+**Dias sem aula**
+Em Ajustes, o prazo que cairia em fim de semana, feriado, Carnaval, Corpus Christi ou nas férias que você cadastrar passa para o próximo dia de aula. Vem desligado, e ligar não muda os prazos já combinados.
+
+**Consulta pelo celular do aluno**
+No Acervo, toque em Consulta pelo celular e mostre o QR code. O aluno, no mesmo Wi-Fi, procura o livro e vê se ele está na biblioteca e onde fica. Nenhum nome, turma ou reserva aparece na página.
+
+- No Windows, permita o EducLib em redes privadas quando ele perguntar.
+- Algumas redes de escola não deixam um aparelho falar com o outro. Nelas, a página não abre. Teste antes de divulgar.
+
+**Baixa de livro perdido, danificado ou doado**
+O exemplar sai da contagem e o motivo fica registrado na tela Baixas, que também gera uma planilha. Se o livro aparecer, toque em Voltou.
+
+**Metas e sugestões de leitura**
+Em Relatórios, crie a meta de livros do ano para cada turma. No histórico do leitor, veja até cinco sugestões do que está na biblioteca agora.
+
+- Para sincronizar o calendário, as metas e as baixas, o celular precisa da 17.6.0.
+- Quem usa o SGE Diário 2.24.0 pode trazer todas as turmas de uma vez: importe em Leitores a lista que ele gera.
+- Procurar por "matemática" não traz mais livros que só têm uma palavra curta no título, como "A Hora da Estrela".
+
 ## 17.5.0
 
 **Antes de atualizar, salve uma cópia protegida** em Ajustes › Cópia de segurança. As fotos dos leitores passam a ficar cifradas, e uma versão mais antiga não consegue mais abri-las.

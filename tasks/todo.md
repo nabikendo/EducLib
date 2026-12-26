@@ -2,7 +2,7 @@
 
 ## Estado em 2026-12-26
 
-- Android **17.5.0** (`versionCode` 41): inventário na cópia e na sincronização, fotos dos leitores cifradas e renovação que respeita o prazo e a fila. O computador **1.10.0** sai junto, na mesma release.
+- Android **17.6.0** (`versionCode` 42): dias sem aula, baixas, metas e sugestões de leitura, e consulta do acervo pelo celular do aluno. O computador **1.11.0** sai junto, na mesma release.
 - O bloqueio da keystore registrado em novembro (versão 16.5.0) foi resolvido: as releases de `v16.5.0` em diante saíram pelo workflow com a mesma assinatura.
 - Banco Room na versão 15.
 - As versões do computador a partir da 1.2 são anexadas às releases do APK pelo disparo manual do workflow *Release Desktop*; só a 1.1.0 tem tag `desktop-v*` própria.
@@ -166,6 +166,6 @@
 - [x] Consulta do acervo pelo Wi-Fi (`catalog/`): página sem script e só de leitura, servida pelo próprio app. `PublicBook` não tem campo para leitor. Só atende endereços da rede local.
 - [x] Calendário, metas e baixas vão na cópia de segurança e na sincronização. Um aparelho com versão antiga ignora esses dados e não apaga os do outro.
 - [x] Busca: palavra de uma ou duas letras do título deixou de casar com quase tudo ("matemática" achava "A Hora da Estrela").
-- [ ] Escrever as novidades e subir a versão quando for publicar.
+- [x] Novidades escritas e versão 17.6.0 / 1.11.0.
 - [ ] Testar a consulta no Wi-Fi da escola, com o celular e com o computador, e a permissão do Android 17.
 - Dois aparelhos que dão baixa no mesmo título antes de sincronizar guardam as duas baixas, mas a quantidade fica a da última edição. Confira o total do livro depois.

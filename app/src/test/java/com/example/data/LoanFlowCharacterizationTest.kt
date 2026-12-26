@@ -91,12 +91,13 @@ class LoanFlowCharacterizationTest {
         repository.createLoan(bookId, "Ana", "Aluno")
         val loan = database.loanDao().getAllLoansSnapshot().single()
 
-        assertTrue(repository.renewLoan(loan.id))
+        // Devolve o motivo da recusa, ou null se renovou. O atraso e a fila estão em RenewalRepositoryTest.
+        assertNull(repository.renewLoan(loan.id))
         assertEquals(loan.dueDate + RENEWAL_DAYS * DAY_MS, database.loanDao().getLoanById(loan.id)!!.dueDate)
 
         assertTrue(repository.returnLoan(loan.id))
-        assertFalse(repository.renewLoan(loan.id))
-        assertFalse(repository.renewLoan(12345))
+        assertNotNull(repository.renewLoan(loan.id))
+        assertNotNull(repository.renewLoan(12345))
     }
 
     @Test

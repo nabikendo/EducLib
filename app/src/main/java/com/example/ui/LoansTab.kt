@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import com.example.data.borrowerIn
 import com.example.data.daysLate
+import com.example.data.renewalRefusal
 import com.example.data.renewals
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
     val isTablet = maxWidth >= 600.dp
     val gridCells = if (isTablet) GridCells.Adaptive(minSize = 340.dp) else GridCells.Fixed(1)
     val loans by viewModel.loans.collectAsStateWithLifecycle()
-    val books by viewModel.books.collectAsStateWithLifecycle()
+    // O acervo inteiro: uma busca aberta no Acervo esconderia daqui os exemplares livres.
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val allBorrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
     val overdueBlockDays by viewModel.overdueBlockDays.collectAsStateWithLifecycle()
@@ -256,12 +258,13 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         book = matchingBook,
                         borrower = matchingBorrower,
                         borrowerPhone = borrowerPhone,
+                        renewalRefusal = renewalRefusal(loan, matchingBook, matchingBorrower, reservations, System.currentTimeMillis()),
                         onRenew = {
-                            viewModel.renewLoan(context, loan.id) { success ->
-                                if (success) {
+                            viewModel.renewLoan(context, loan.id) { refusal ->
+                                if (refusal == null) {
                                     Toast.makeText(context, "Empréstimo renovado com sucesso! (+1 semana)", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, "Não foi possível renovar o empréstimo.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, refusal, Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
@@ -339,6 +342,8 @@ fun LoanCard(
     book: BookEntity? = null,
     borrower: BorrowerEntity? = null,
     borrowerPhone: String? = null,
+    /** Por que não dá para renovar agora, ou null. O motivo aparece no lugar do botão Renovar. */
+    renewalRefusal: String? = null,
     onRenew: () -> Unit,
     onReturn: () -> Unit,
     onDelete: () -> Unit,
@@ -514,18 +519,29 @@ fun LoanCard(
             }
 
             if (loan.returnDate == null) {
+                if (renewalRefusal != null) {
+                    Text(
+                        text = renewalRefusal,
+                        style = MaterialTheme.typography.bodySmall,
+                        // No atraso, o cartão já está em vermelho; com gente esperando, este é o único aviso.
+                        color = if (isOverdue) ThemeSecondaryText else StatusBorrowedAmberText,
+                        modifier = Modifier.padding(top = 8.dp, end = 8.dp)
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onRenew,
-                        shape = EducShapes.control,
-                        border = BorderStroke(1.dp, ThemeBorder),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                    ) {
-                        Text("Renovar", color = ThemePurplePrimary, maxLines = 1)
+                    if (renewalRefusal == null) {
+                        OutlinedButton(
+                            onClick = onRenew,
+                            shape = EducShapes.control,
+                            border = BorderStroke(1.dp, ThemeBorder),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        ) {
+                            Text("Renovar", color = ThemePurplePrimary, maxLines = 1)
+                        }
                     }
                     Button(
                         onClick = onReturn,

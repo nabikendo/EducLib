@@ -130,6 +130,36 @@ fun loanRefusal(
     else -> null
 }
 
+/**
+ * Motivo para não dar mais uma semana a este empréstimo, ou null se pode renovar.
+ *
+ * Livro atrasado não renova: a data nova apagaria o atraso e, com ele, o bloqueio que vem na devolução
+ * ([penaltyBlockedUntil]). Livro que alguém está esperando também não: cada exemplar livre atende um
+ * leitor da fila ([bookQueue]), e quem fica sem nenhum precisa deste. A reserva do próprio leitor não
+ * conta. Sem [book] (a tela ainda não o carregou), a fila não é conferida.
+ */
+fun renewalRefusal(
+    loan: LoanEntity,
+    book: BookEntity?,
+    borrower: BorrowerEntity?,
+    reservations: List<ReservationEntity>,
+    now: Long
+): String? {
+    if (loan.returnDate != null) return "Empréstimos devolvidos não podem ser renovados."
+    if (loan.isOverdue(now)) return "Não dá para renovar um livro atrasado. Registre a devolução."
+    if (book == null) return null
+    val waiting = bookQueue(reservations, loan.bookId)
+        .filterNot { borrower != null && it.isOf(borrower) }
+        .drop(book.availableQuantity.coerceAtLeast(0))
+    val next = waiting.firstOrNull()?.borrowerName ?: return null
+    val who = when (val others = waiting.size - 1) {
+        0 -> "$next está"
+        1 -> "$next e mais 1 leitor estão"
+        else -> "$next e mais $others leitores estão"
+    }
+    return "Não dá para renovar: $who na fila deste livro. Veja em Reservas."
+}
+
 /** Livro depois de emprestar [quantity] exemplares. */
 fun BookEntity.afterLoan(quantity: Int, loanDate: Long): BookEntity = copy(
     availableQuantity = availableQuantity - quantity,

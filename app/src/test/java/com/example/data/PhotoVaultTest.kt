@@ -3,14 +3,19 @@ package com.example.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import coil.ImageLoader
 import coil.request.ErrorResult
+import coil.request.ImageResult
 import coil.request.SuccessResult
 import com.example.ui.readerPhotoRequest
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -73,7 +79,19 @@ class PhotoVaultTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), PhotoVault { key }.read(face))
     }
 
-    @Test fun theScreenShowsASealedPhotoAndFailsQuietlyOnADamagedOne() = runBlocking {
+    /** O Coil volta à thread principal no meio do pedido: ela precisa continuar atendendo enquanto o teste espera. */
+    private fun ImageLoader.load(file: File): ImageResult {
+        val result = CoroutineScope(Dispatchers.Default).async { execute(readerPhotoRequest(context, file)) }
+        val limit = System.nanoTime() + 30_000_000_000
+        while (!result.isCompleted) {
+            check(System.nanoTime() < limit) { "O Coil não respondeu em 30 segundos." }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        return runBlocking { result.await() }
+    }
+
+    @Test fun theScreenShowsASealedPhotoAndFailsQuietlyOnADamagedOne() {
         val vault = PhotoVault { key }
         PhotoVault.use(vault)
         val jpeg = ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
@@ -81,12 +99,12 @@ class PhotoVaultTest {
         assertTrue(face.sealed())
         val loader = ImageLoader(context)
 
-        val shown = loader.execute(readerPhotoRequest(context, face))
+        val shown = loader.load(face)
         val pixel = (shown as SuccessResult).drawable.toBitmap().copy(Bitmap.Config.ARGB_8888, false).getPixel(4, 4)
         assertTrue("a cor lida foi ${Integer.toHexString(pixel)}", Color.red(pixel) > 200 && Color.blue(pixel) < 60)
 
         val damaged = File(files, "reader_2.jpg").apply { writeBytes(face.readBytes().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }) }
-        assertTrue(loader.execute(readerPhotoRequest(context, damaged)) is ErrorResult)
+        assertTrue(loader.load(damaged) is ErrorResult)
         loader.shutdown()
     }
 }

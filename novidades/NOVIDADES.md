@@ -14,6 +14,43 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.5.0
+
+**Antes de atualizar, salve uma cópia protegida** em Ajustes › Cópia de segurança. As fotos dos leitores passam a ficar cifradas, e uma versão mais antiga não consegue mais abri-las.
+
+**Inventário em mais de um aparelho**
+Duas pessoas podem conferir estantes diferentes, uma no celular e outra no computador, e juntar tudo ao sincronizar. O inventário também vai na cópia de segurança, para continuar em outro aparelho.
+
+- Os dois aparelhos precisam desta versão. No computador é a 1.10.0. Se um deles for mais antigo, o resto sincroniza e o app avisa que o inventário ficou de fora.
+- Se os dois contaram o mesmo título, vale a contagem maior.
+- Para dividir o trabalho, comece o inventário em um aparelho, sincronize e só então continue nos dois. Se cada um começar o seu, eles não se misturam: cada aparelho fica com o dele.
+
+**Fotos dos leitores cifradas**
+As fotos agora ficam protegidas como os outros dados dos alunos. As que já existem são cifradas na primeira abertura, sem você fazer nada.
+
+**Renovar respeita o prazo e a fila**
+Livro atrasado, ou que outro leitor está esperando, não pode mais ser renovado. O motivo aparece no lugar do botão Renovar.
+
+- Uma reserva com exemplar na estante não aparece mais como “Aguardando devolução” quando há uma busca aberta no Acervo.
+
+### Computador 1.10.0
+
+**Antes de atualizar, salve uma cópia protegida** em Ajustes. As fotos dos leitores passam a ficar cifradas, e uma versão mais antiga não consegue mais abri-las.
+
+**Inventário em mais de um aparelho**
+O inventário agora vai na sincronização com o celular e na cópia de segurança. Comece em um aparelho, sincronize e continue nos dois: cada pessoa confere uma estante. O celular precisa da 17.5.0.
+
+- Se os dois contaram o mesmo título, vale a contagem maior.
+- Se cada aparelho começar o seu inventário, eles não se misturam: cada um fica com o dele.
+
+**Fotos dos leitores cifradas**
+As fotos que vieram do celular agora ficam cifradas neste computador, como os outros dados dos alunos.
+
+- Uma foto danificada não impede mais de salvar a cópia: ela fica de fora, e o resto é salvo.
+
+**Renovar respeita o prazo e a fila**
+Livro atrasado, ou que outro leitor está esperando, não pode mais ser renovado. O motivo aparece no lugar do botão Renovar.
+
 ## 17.4.1
 
 **Ainda usa a 17.1 ou uma versão mais antiga?** Antes de atualizar, salve uma cópia em Ajustes › Cópia de segurança. Desde a 17.2 os dados ficam cifrados no aparelho, e não dá para voltar para a 17.1.

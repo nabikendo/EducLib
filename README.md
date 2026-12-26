@@ -76,7 +76,7 @@ A sincronização não acontece sozinha: repita quando quiser atualizar os dois.
 
 - Os dados dos alunos ficam cifrados no seu aparelho e não vão para a nuvem.
 - O app só usa a internet para buscar dados e capas de livros e para procurar versões novas. Nomes, turmas e telefones de alunos nunca vão nessas buscas.
-- As fotos dos leitores também ficam cifradas, nas versões depois da 17.4.1 (Android) e da 1.9.0 (computador).
+- As fotos dos leitores também ficam cifradas, a partir da 17.5.0 (Android) e da 1.10.0 (computador).
 - No Android, dá para bloquear o app com a digital, o rosto ou o PIN.
 
 ## Dúvidas comuns

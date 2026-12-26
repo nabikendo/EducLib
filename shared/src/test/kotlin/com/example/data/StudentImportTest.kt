@@ -91,6 +91,18 @@ class StudentImportTest {
         assertEquals(6, m.column(StudentField.PHONE))
     }
 
+    /** O arquivo que o SGE Diário gera em "Levar as turmas para o Atlas e o EducLib": várias turmas, número de chamada e sem matrícula. */
+    @Test fun readsTheClassListFromSgeDiarioWithoutTakingTheRollNumberAsEnrollment() {
+        val text = "\uFEFFNúmero;Nome;Turma\r\n1;\"Ana Clara Souza\";\"13.01\"\r\n2;\"João da Silva\";\"13.01\"\r\n;\"Sem Número Alves\";\"13.01\"\r\n1;\"Caio Rocha Dias\";\"13.02\"\r\n"
+        val sheet = SpreadsheetReader.read("SGE-lista-de-estudantes.csv", text.toByteArray(Charsets.UTF_8)).single()
+        val mapping = StudentImport.guessMapping(sheet)
+        assertEquals(mapOf(StudentField.NAME to 1, StudentField.CLASS to 2), mapping.columns)
+        val plan = StudentImport.plan(sheet, mapping, listOf(BorrowerEntity(1, "JOAO DA SILVA", "Aluno", "777", classRoom = "13.01")))
+        assertEquals(listOf(ImportStatus.NEW, ImportStatus.ALREADY_REGISTERED, ImportStatus.NEW, ImportStatus.NEW), plan.rows.map { it.status })
+        assertEquals(listOf("Ana Clara Souza" to "13.01", "Sem Número Alves" to "13.01", "Caio Rocha Dias" to "13.02"), plan.toBorrowers().map { it.name to it.classRoom })
+        assertTrue("o número da chamada não vira matrícula", plan.toBorrowers().none { StudentImport.enrollmentKey(it.identifier) != null })
+    }
+
     @Test fun withoutHeadersSuggestsNameInTheFirstColumn() {
         val m = StudentImport.guessMapping(SheetData("x", listOf(SheetRow(1, listOf("Ana", "13.01")))))
         assertNull(m.headerRow)

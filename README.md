@@ -28,7 +28,7 @@ O Android avisa quando sai uma versão nova. No computador, ligue **Procurar ver
 ## Primeiros passos
 
 1. **Cadastre os livros.** Em **Acervo**, toque em **+** (no computador ou no tablet, **Novo livro**). Leia o código de barras ou busque pelo título, e o app preenche os dados e a capa pela internet. Também dá para digitar tudo. No Android, se os livros já estão numa planilha, use **Ajustes → Importar planilha**.
-2. **Traga os alunos.** Em **Leitores**, importe uma planilha do SGE ou do Excel (.xlsx ou .csv). No Android, é o ícone de arquivo com uma seta, no alto da tela; no computador, o botão **Importar planilha**. O app mostra uma prévia antes de cadastrar.
+2. **Traga os alunos.** Em **Leitores**, importe uma planilha do SGE ou do Excel (.xlsx ou .csv). No Android, é o ícone de arquivo com uma seta, no alto da tela; no computador, o botão **Importar planilha**. O app mostra uma prévia antes de cadastrar. Se você usa o **SGE Diário**, ele gera um arquivo pronto com todas as suas turmas: no computador, em **Relatórios → Salvar lista**; no celular, no fim de **Lançar aula**. Não abra e salve esse arquivo no Excel antes, porque ele pode trocar `13.01` por uma data.
 3. **Empreste.** Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros, ou leia os códigos com a câmera (Android) ou com um leitor USB (computador).
 4. **Salve uma cópia de segurança.** Os dados ficam só no seu aparelho. Se ele quebrar, é a cópia que salva a biblioteca.
 

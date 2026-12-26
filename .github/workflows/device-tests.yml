@@ -1,7 +1,9 @@
 name: Device tests
 
 # Testes que precisam de um Android de verdade, num emulador: a migração para o banco cifrado usa o SQLCipher,
-# que é uma biblioteca nativa e não roda no Robolectric, e a contagem do inventário.
+# que é uma biblioteca nativa e não roda no Robolectric; as fotos cifradas usam o Android Keystore; e as janelas
+# com campo de texto (inventário, baixas, calendário) não param de pedir medida no Robolectric.
+# Roda tudo o que está em app/src/androidTest: um teste novo entra sozinho, sem lista para atualizar aqui.
 # Usado pelo Android CI em cada PR e pelo Release Android APK antes de publicar.
 on:
   workflow_call:
@@ -44,7 +46,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.data.EncryptedDatabaseTest,com.example.ui.InventoryCountTest --stacktrace
+          script: ./gradlew connectedDebugAndroidTest --stacktrace
 
       - name: Upload device test report
         if: ${{ !cancelled() }}

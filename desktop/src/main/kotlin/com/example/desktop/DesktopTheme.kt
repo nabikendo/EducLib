@@ -90,6 +90,6 @@ internal fun ThemeSettings(prefs: DesktopPreferences) = Column(verticalArrangeme
     }
     if (prefs.style == AppStyle.VIDRO) Row(Modifier.clickable { prefs.reduceTransparency = !prefs.reduceTransparency }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Reduzir transparência", color = LibraryInk, modifier = Modifier.weight(1f))
-        Switch(prefs.reduceTransparency, null)
+        EducSwitch(prefs.reduceTransparency, null)
     }
 }

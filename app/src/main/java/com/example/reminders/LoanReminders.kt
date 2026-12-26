@@ -51,13 +51,40 @@ fun summarizeActiveLoans(loans: List<LoanEntity>, now: Long = System.currentTime
     )
 }
 
+/** Hora do resumo diário quando ninguém escolheu outra: 9h, em minutos desde a meia-noite. */
+const val DEFAULT_REMINDER_MINUTE = 9 * 60
+
+/** "9h" ou "7h30". */
+fun reminderTimeLabel(minuteOfDay: Int): String = "${minuteOfDay / 60}h" + if (minuteOfDay % 60 == 0) "" else (minuteOfDay % 60).toString().padStart(2, '0')
+
+/** O próximo instante em que o relógio marca [minuteOfDay]: hoje, se ainda não passou, ou amanhã. */
+fun nextReminderAt(minuteOfDay: Int, now: Long): Long = Calendar.getInstance().apply {
+    timeInMillis = now
+    set(Calendar.HOUR_OF_DAY, minuteOfDay / 60)
+    set(Calendar.MINUTE, minuteOfDay % 60)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+    if (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 1)
+}.timeInMillis
+
 object LoanReminderSettings {
     private const val PREFS = "educlib_local_preferences"
     private const val KEY_ENABLED = "return_reminders_enabled"
+    private const val KEY_MINUTE = "return_reminders_minute"
     private const val UNIQUE_WORK = "educlib_daily_return_reminder"
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+    /** Hora do resumo diário, em minutos desde a meia-noite. */
+    fun minuteOfDay(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_MINUTE, DEFAULT_REMINDER_MINUTE).coerceIn(0, 24 * 60 - 1)
+
+    /** Guarda a hora escolhida e, com os lembretes ligados, já agenda o próximo para ela. */
+    fun setMinuteOfDay(context: Context, minuteOfDay: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_MINUTE, minuteOfDay.coerceIn(0, 24 * 60 - 1)).apply()
+        if (isEnabled(context)) setEnabled(context, true)
+    }
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -67,15 +94,7 @@ object LoanReminderSettings {
         val workManager = WorkManager.getInstance(context.applicationContext)
         if (enabled) {
             val now = System.currentTimeMillis()
-            val nextReminder = Calendar.getInstance().apply {
-                timeInMillis = now
-                set(Calendar.HOUR_OF_DAY, 9)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                if (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 1)
-            }
-            val delay = (nextReminder.timeInMillis - now).coerceAtLeast(0L)
+            val delay = nextReminderAt(minuteOfDay(context), now) - now
             val request = PeriodicWorkRequestBuilder<DueDateReminderWorker>(24, TimeUnit.HOURS)
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                 .addTag(UNIQUE_WORK)

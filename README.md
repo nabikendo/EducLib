@@ -28,7 +28,7 @@ O Android avisa quando sai uma versão nova. No computador, ligue **Procurar ver
 ## Primeiros passos
 
 1. **Cadastre os livros.** Em **Acervo**, toque em **+** (no computador ou no tablet, **Novo livro**). Leia o código de barras ou busque pelo título, e o app preenche os dados e a capa pela internet. Também dá para digitar tudo. No Android, se os livros já estão numa planilha, use **Ajustes → Importar planilha**.
-2. **Traga os alunos.** Em **Leitores**, importe uma planilha do SGE ou do Excel (.xlsx ou .csv). No Android, é o ícone de arquivo com uma seta, no alto da tela; no computador, o botão **Importar planilha**. O app mostra uma prévia antes de cadastrar.
+2. **Traga os alunos.** Em **Leitores**, importe uma planilha do SGE ou do Excel (.xlsx ou .csv). No Android, é o ícone de arquivo com uma seta, no alto da tela; no computador, o botão **Importar planilha**. O app mostra uma prévia antes de cadastrar. Se você usa o **SGE Diário**, ele gera um arquivo pronto com todas as suas turmas: no computador, em **Relatórios → Salvar lista**; no celular, no fim de **Lançar aula**. Não abra e salve esse arquivo no Excel antes, porque ele pode trocar `13.01` por uma data.
 3. **Empreste.** Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros, ou leia os códigos com a câmera (Android) ou com um leitor USB (computador).
 4. **Salve uma cópia de segurança.** Os dados ficam só no seu aparelho. Se ele quebrar, é a cópia que salva a biblioteca.
 
@@ -39,18 +39,24 @@ O Android avisa quando sai uma versão nova. No computador, ligue **Procurar ver
 - Ver quem está com atraso e abrir a mensagem pronta no WhatsApp. Quem envia é você.
 - Fazer fila de reserva e saber para quem separar o livro que voltou.
 - Impedir que quem está com atraso pegue outro livro. Você escolhe depois de quantos dias, ou desliga.
+- Fazer o prazo pular fins de semana, feriados e férias, em **Dias sem aula**. *
 - Deixar um aluno monitor atender no **Modo balcão**, que mostra só empréstimo e devolução.
 
 **Para organizar**
 - Imprimir carteirinhas com QR code e etiquetas para os livros.
 - Achar o livro na estante com o mapa 3D da biblioteca.
 - Fazer o inventário e ver o que está faltando.
+- Dar baixa em livro perdido, danificado ou doado, com o motivo registrado. *
+- Deixar os alunos procurarem livros no próprio celular, com um QR code. *
 - Passar as turmas de ano no fim do período.
 
 **Para mostrar resultados**
 - Relatório do bimestre em PDF, da escola toda ou de uma turma.
-- Histórico de leitura de cada aluno.
+- Histórico de leitura de cada aluno, com sugestões do que ler em seguida. *
+- Meta de leitura do ano para cada turma. *
 - Painel do professor, com o que as turmas dele estão lendo.
+
+\* A partir da 17.6.0 no Android e da 1.11.0 no computador.
 
 ## Cópia de segurança
 
@@ -72,6 +78,14 @@ Os dois podem trocar os dados pelo Wi-Fi da escola, sem internet:
 
 A sincronização não acontece sozinha: repita quando quiser atualizar os dois.
 
+## Os alunos procuram o livro no próprio celular
+
+1. No Android, abra **Ajustes → Consulta pelo celular**. No computador, toque em **Consulta pelo celular**, no Acervo.
+2. Ligue a consulta e mostre o QR code. Dá para deixar o computador ligado com ela no ar.
+3. O aluno, no mesmo Wi-Fi, aponta a câmera, procura o livro e vê se ele está na biblioteca e onde fica.
+
+A página mostra só os livros: nenhum nome, turma ou reserva aparece nela. Qualquer pessoa na mesma rede pode abrir enquanto a consulta estiver ligada.
+
 ## Privacidade
 
 - Os dados dos alunos ficam cifrados no seu aparelho e não vão para a nuvem.
@@ -86,6 +100,9 @@ Salve uma cópia protegida no aparelho antigo e abra no novo, em Ajustes, com **
 
 **O celular não encontra o computador.**
 Veja se os dois estão no mesmo Wi-Fi. Redes de visitantes costumam impedir a conexão. No Windows, permita o EducLib em redes privadas quando o firewall perguntar.
+
+**A consulta não abre no celular do aluno.**
+Veja se ele está no mesmo Wi-Fi e não nos dados móveis. Algumas redes de escola não deixam um aparelho falar com o outro; aí só quem cuida da rede pode liberar. No Windows, permita o EducLib em redes privadas.
 
 **Esqueci a senha da cópia protegida.**
 Não dá para recuperar. Se os dados ainda estão no aparelho, salve outra cópia com uma senha nova.

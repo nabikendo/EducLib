@@ -20,18 +20,36 @@ fun BorrowerEntity.loanClassLabel(): String =
 
 fun isTeacherLoanClass(borrowerClass: String) = borrowerClass.startsWith("Prof", ignoreCase = true)
 
-fun loanDueDate(borrowerClass: String, loanDate: Long, studentDays: Long, teacherDays: Long): Long =
-    loanDate + (if (isTeacherLoanClass(borrowerClass)) teacherDays else studentDays) * DAY_MS
+/** Se o último dia cai num dia sem aula de [calendar], o prazo vai até o próximo dia de aula. */
+fun loanDueDate(
+    borrowerClass: String, loanDate: Long, studentDays: Long, teacherDays: Long, calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN
+): Long = calendar.nextOpen(loanDate + (if (isTeacherLoanClass(borrowerClass)) teacherDays else studentDays) * DAY_MS)
+
+/** O prazo depois de renovar: mais [RENEWAL_DAYS] dias, também sem cair em dia sem aula. */
+fun renewedDueDate(dueDate: Long, calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN): Long = calendar.nextOpen(dueDate + RENEWAL_DAYS * DAY_MS)
 
 /**
  * Quantas vezes o empréstimo foi renovado, pelo prazo que passou do inicial. O prazo de professor é maior
- * que o de aluno, e isso não é renovação. Se a conta não fecha em semanas (o prazo mudou em Ajustes), é 0.
+ * que o de aluno, e isso não é renovação. Se a conta não fecha (o prazo ou o calendário mudou em Ajustes), é 0.
+ * Um empréstimo feito antes de o calendário ser ligado continua contado em semanas exatas.
  */
-fun LoanEntity.renewals(studentDays: Long, teacherDays: Long): Int {
-    val extra = dueDate - loanDueDate(borrowerClass, loanDate, studentDays, teacherDays)
-    val step = RENEWAL_DAYS * DAY_MS
-    return if (extra > 0 && extra % step == 0L) (extra / step).toInt() else 0
+fun LoanEntity.renewals(studentDays: Long, teacherDays: Long, calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN): Int {
+    fun count(with: SchoolCalendar): Int? {
+        var due = loanDueDate(borrowerClass, loanDate, studentDays, teacherDays, with)
+        var times = 0
+        while (due < dueDate) { due = renewedDueDate(due, with); times++ }
+        return times.takeIf { due == dueDate }
+    }
+    return (if (calendar.on) count(calendar) else null) ?: count(SchoolCalendar.ALWAYS_OPEN) ?: 0
 }
+
+/**
+ * Empréstimos em aberto, ainda no prazo, que vencem num dia sem aula, com o prazo que passariam a ter. É o caso de quem
+ * cadastra as férias depois de emprestar. Os atrasados ficam como estão: a escola estava aberta quando venceram.
+ */
+fun loansDueOnClosedDays(loans: List<LoanEntity>, calendar: SchoolCalendar, now: Long): List<Pair<LoanEntity, Long>> =
+    if (!calendar.on) emptyList()
+    else loans.filter { it.returnDate == null && it.daysLate(now) == 0L }.map { it to calendar.nextOpen(it.dueDate) }.filter { (loan, due) -> due != loan.dueDate }
 
 fun BorrowerEntity.isBlocked(now: Long): Boolean = blockedUntil != null && blockedUntil > now
 
@@ -48,16 +66,13 @@ const val MAX_OVERDUE_BLOCK_DAYS = 60
 fun sanitizeOverdueBlockDays(value: Int?): Int =
     value?.takeIf { it == OVERDUE_BLOCK_OFF || it in 0..MAX_OVERDUE_BLOCK_DAYS } ?: DEFAULT_OVERDUE_BLOCK_DAYS
 
-/** O dia do calendário em que [millis] cai, contado neste fuso. */
-private fun calendarDay(millis: Long, zone: TimeZone): Long = Math.floorDiv(millis + zone.getOffset(millis), DAY_MS)
-
 /**
  * Dias de atraso de um prazo, contados no calendário. O prazo guarda a hora do empréstimo, mas quem lê
  * "Devolver até 08/10" tem o dia 08 inteiro: o atraso começa no dia 09, e aí já é 1 dia a qualquer hora.
  * É a única conta de atraso do EducLib: telas, bloqueio, avisos e relatórios usam esta.
  */
 fun daysPastDue(dueDate: Long, at: Long, zone: TimeZone = TimeZone.getDefault()): Long =
-    (calendarDay(at, zone) - calendarDay(dueDate, zone)).coerceAtLeast(0)
+    (dayAt(at, zone) - dayAt(dueDate, zone)).coerceAtLeast(0)
 
 /** Dias de atraso de um empréstimo em aberto; 0 se está no prazo ou já voltou. */
 fun LoanEntity.daysLate(now: Long, zone: TimeZone = TimeZone.getDefault()): Long =

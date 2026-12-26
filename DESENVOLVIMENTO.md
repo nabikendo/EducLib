@@ -90,7 +90,7 @@ Os instaladores trazem o próprio Java, então não é preciso instalar mais nad
 ../gradlew test
 ```
 
-`../gradlew packageDeb` gera o `.deb` no Linux; `../gradlew packageMsi packageExe` gera os instaladores no Windows. Para publicar, atualize `version` em `desktop/build.gradle.kts`, mescle na `main` e rode o workflow *Release Desktop* pela `main`, com a tag da release do APK que vai receber os instaladores (exemplo: `v17.5.0`). Ele os gera no Windows e no Ubuntu 22.04. Também dá para enviar uma tag `desktop-vX.Y.Z` igual à versão: aí ele cria uma release própria, sem marcá-la como a mais recente, para não interferir na atualização do app Android. O código sem dependência de Android (entidades, formato de backup, regras de empréstimo, busca e mapa 3D) fica em [`shared/`](shared) e é compilado pelos dois apps.
+`../gradlew packageDeb` gera o `.deb` no Linux; `../gradlew packageMsi packageExe` gera os instaladores no Windows. Para publicar, atualize `version` em `desktop/build.gradle.kts`, mescle na `main` e rode o workflow *Release Desktop* pela `main`, com a tag da release do APK que vai receber os instaladores (exemplo: `v17.6.0`). Ele os gera no Windows e no Ubuntu 22.04. Também dá para enviar uma tag `desktop-vX.Y.Z` igual à versão: aí ele cria uma release própria, sem marcá-la como a mais recente, para não interferir na atualização do app Android. O código sem dependência de Android (entidades, formato de backup, regras de empréstimo, busca e mapa 3D) fica em [`shared/`](shared) e é compilado pelos dois apps.
 
 ### Assinatura das atualizações do computador
 

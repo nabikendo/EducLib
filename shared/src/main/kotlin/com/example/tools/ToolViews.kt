@@ -56,7 +56,8 @@ private fun Choice(options: List<String>, selected: Int, onSelect: (Int) -> Unit
 @Composable
 fun ReportsView(
     loans: List<LoanEntity>, borrowers: List<BorrowerEntity>, onExport: (String, String) -> Unit, modifier: Modifier = Modifier,
-    onExportPdf: ((String, ByteArray) -> Unit)? = null, terms: List<Term> = Terms.DEFAULT, onTermsChange: (List<Term>) -> Unit = {}
+    onExportPdf: ((String, ByteArray) -> Unit)? = null, terms: List<Term> = Terms.DEFAULT, onTermsChange: (List<Term>) -> Unit = {},
+    records: SchoolRecords = SchoolRecords.NONE, onGoal: ((String, Int, Int) -> Unit)? = null
 ) {
     var period by remember { mutableStateOf(ReportPeriod.ANO) }
     var pdfOpen by rememberSaveable { mutableStateOf(false) }
@@ -84,6 +85,7 @@ fun ReportsView(
                     }
                 }
             }
+            if (onGoal != null) GoalsSection(loans, borrowers, records, onGoal)
             if (report.books.isNotEmpty()) Section("Livros mais lidos") { report.books.forEachIndexed { i, r -> RankRow(i + 1, r) } }
             if (report.readers.isNotEmpty()) Section("Quem mais leu") { report.readers.forEachIndexed { i, r -> RankRow(i + 1, r) } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -84,6 +84,7 @@ internal fun DeskModePage(viewModel: LibraryViewModel) {
     val activity = LocalActivity.current
     val state = viewModel.desk
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    val records by viewModel.records.collectAsStateWithLifecycle()
     val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
@@ -117,7 +118,7 @@ internal fun DeskModePage(viewModel: LibraryViewModel) {
                 AppLock.confirm(a, "Sair do modo balcão", onProblem = { state.notice = DeskNotice(it, problem = true) }) { viewModel.closeDesk(context) }
             }
         },
-        modifier = Modifier.background(LibraryPaper).safeDrawingPadding(),
+        modifier = Modifier.background(LibraryPaper).safeDrawingPadding(), calendar = records.calendar,
         camera = { onCode ->
             val scan = rememberSequentialScan(onCode)
             // Mesa vazia: ler é o que vem agora, então o botão leva a cor. Depois ele cede a vez ao de confirmar.

@@ -35,6 +35,10 @@ Regras da junção (implementação de referência: `BackupMerge` em `shared/`):
 
 O campo opcional `inventory` (texto), acrescentado à v2 na 17.5.0, leva o inventário em andamento ou o último concluído, no formato de `InventoryState.encode` (`shared/`). Livros e estantes aparecem pelo `uid`. Um texto que não puder ser lido é ignorado, sem recusar o arquivo. Ausente quer dizer "a cópia não diz nada": o inventário que já está no aparelho fica como está, mesmo em *Substituir tudo*. A junção segue `InventoryMerge`.
 
+### Calendário, metas e baixas
+
+O campo opcional `records` (texto), acrescentado à v2 na 17.6.0, leva os dias sem aula, as metas de leitura e as baixas do acervo, no formato de `SchoolRecords.encode` (`shared/`). Ausente quer dizer "a cópia não diz nada": valem as anotações que já estão no aparelho.
+
 No `.edulib.zip`, `media-index.json` pode trazer `partial` (booleano) e `pendingPhotos` (lista de `kind`, `id`, `name`, `reason`) quando fotos inacessíveis ficaram de fora com a confirmação da pessoa.
 
 ### Campos do domínio

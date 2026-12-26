@@ -34,7 +34,9 @@ fun calculateLevenshteinDistance(s: String, t: String): Int {
 }
 
 fun isWordFuzzyMatch(qWord: String, tWord: String): Boolean {
-    if (tWord.contains(qWord) || qWord.contains(tWord)) return true
+    if (tWord.contains(qWord)) return true
+    // Só com palavras de verdade: o "A" de "A Hora da Estrela" está dentro de quase tudo que alguém digita.
+    if (tWord.length >= 3 && qWord.contains(tWord)) return true
     val lenDiff = Math.abs(qWord.length - tWord.length)
     val maxAllowed = when {
         qWord.length <= 3 -> 0

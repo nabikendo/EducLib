@@ -62,7 +62,7 @@ internal fun DesktopDeskMode(store: LibraryStore, dataDir: Path, prefs: DesktopP
         },
         // Sem senha guardada (arquivo de preferências mexido) não há o que conferir, e ninguém pode ficar preso.
         onExit = { if (PasswordHasher.isHashed(prefs.deskPin)) leaving = true else prefs.deskMode = false },
-        startFocused = true
+        startFocused = true, calendar = data.records.calendar
     )
     if (leaving) DeskExitDialog(
         prefs.deskPin, gate, onDismiss = { leaving = false; state.refocus() }, onMistake = { gate.wrong(); prefs.deskPinMistakes = gate.mistakes }

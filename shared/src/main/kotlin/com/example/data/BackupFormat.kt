@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.tools.InventoryMerge
 import com.example.tools.InventoryState
+import com.example.tools.SchoolRecords
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
@@ -21,7 +22,9 @@ data class BackupSnapshot(
     val shelfPositions: List<ShelfPositionEntity>,
     val weeklySuggestions: List<WeeklySuggestionEntity>,
     /** O inventário em andamento ou o último concluído, se houver. */
-    val inventory: InventoryState? = null
+    val inventory: InventoryState? = null,
+    /** Dias sem aula, metas de leitura e baixas do acervo. */
+    val records: SchoolRecords = SchoolRecords.NONE
 )
 
 data class BackupPayload(
@@ -35,10 +38,15 @@ data class BackupPayload(
     val shelfPositions: List<ShelfPositionEntity>? = null,
     val weeklySuggestions: List<WeeklySuggestionEntity>? = null,
     /** Como em [InventoryState.encode]. Falta nas cópias feitas até a 17.4 e a 1.9, que ignoram este campo ao abrir uma nova. */
-    val inventory: String? = null
+    val inventory: String? = null,
+    /** Como em [SchoolRecords.encode]. Falta nas cópias feitas até a 17.5 e a 1.10, e quando não há nada anotado. */
+    val records: String? = null
 ) {
     /** O inventário da cópia. Um texto que não dá para ler vale como nenhum: não impede de abrir o resto. */
     fun inventoryState(): InventoryState? = InventoryState.decode(inventory)
+
+    /** As anotações da escola; null se a cópia não as traz, e aí valem as do aparelho. */
+    fun schoolRecords(): SchoolRecords? = SchoolRecords.decode(records)
 }
 
 data class BackupPreview(
@@ -99,7 +107,8 @@ object BackupFormat {
             shelves = portableSnapshot.shelves,
             shelfPositions = portableSnapshot.shelfPositions,
             weeklySuggestions = portableSnapshot.weeklySuggestions,
-            inventory = InventoryMerge.portable(portableSnapshot.inventory)?.encode()
+            inventory = InventoryMerge.portable(portableSnapshot.inventory)?.encode(),
+            records = portableSnapshot.records.takeIf { !it.isEmpty }?.encode()
         )
         return adapter.serializeNulls().toJson(payload)
     }

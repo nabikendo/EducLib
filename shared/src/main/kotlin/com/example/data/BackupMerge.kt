@@ -4,6 +4,7 @@ import com.example.tools.InventoryChange
 import com.example.tools.InventoryMerge
 import com.example.tools.JoinedInventory
 import com.example.tools.KnownInventory
+import com.example.tools.SchoolRecords
 import com.example.tools.inventoryKey
 import com.example.tools.renamed
 import java.text.Normalizer
@@ -179,14 +180,24 @@ private class Merger(
         val overLent = mutableListOf<String>()
         val counted = recount(books, loans, addedLoans, bookIds, fromCopy, overLent)
         val inventory = joinInventory(counted, shelves, bookIds, shelfIds)
+        val theirRecords = payload.schoolRecords()?.renamed(newUids(payload.books.orEmpty(), counted) { bookIds[it] })
+        val ourRecords = local.records.renamed(newUids(local.books, counted) { it })
+        val records = SchoolRecords.join(ourRecords, theirRecords)
         return MergeResult(
-            BackupSnapshot(counted, loans, borrowers, reservations, shelves, positions, suggestions, inventory.state),
+            BackupSnapshot(counted, loans, borrowers, reservations, shelves, positions, suggestions, inventory.state, records),
             MergeReport(
-                listOf(bookTally, borrowerTally, loanTally, reservationTally, shelfTally, positionTally, suggestionTally).map { it.count() },
+                listOf(bookTally, borrowerTally, loanTally, reservationTally, shelfTally, positionTally, suggestionTally).map { it.count() } +
+                    SchoolRecords.compare(ourRecords, theirRecords, records),
                 conflicts, overLent, inventory.change
             ),
             bookIds, readerIds, fromCopy, readersFromCopy
         )
+    }
+
+    /** Livros que mudaram de `uid` na junção. */
+    private fun newUids(old: List<BookEntity>, new: List<BookEntity>, id: (Int) -> Int?): Map<String, String> {
+        val byId = new.associateBy { it.id }
+        return old.mapNotNull { b -> id(b.id)?.let(byId::get)?.let { b.uid to it.uid } }.filter { (was, now) -> was.isNotEmpty() && was != now }.toMap()
     }
 
     /** A junção pode ter trocado o `uid` de livros e estantes, e é por ele que o inventário os conhece. */

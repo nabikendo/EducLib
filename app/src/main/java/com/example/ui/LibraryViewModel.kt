@@ -127,6 +127,79 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    /** Dias sem aula, metas de leitura e baixas. */
+    val records: StateFlow<com.example.tools.SchoolRecords> = repository.records
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.tools.SchoolRecords.NONE)
+
+    fun editRecords(context: Context, change: (com.example.tools.SchoolRecords, Long) -> com.example.tools.SchoolRecords) {
+        viewModelScope.launch {
+            if (runCatching { repository.editRecords(change) }.isFailure) android.widget.Toast.makeText(context, "Não foi possível guardar. Nada foi alterado.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun moveDueDates(context: Context, onResult: (Int?) -> Unit) {
+        viewModelScope.launch {
+            val moved = runCatching { undoable("Prazos passados para o próximo dia de aula.", { n: Int -> n > 0 }) { repository.moveDueDates() } }.getOrNull()
+            onResult(moved)
+            if (moved != null) LoansWidgetProvider.requestUpdate(context)
+        }
+    }
+
+    /** Dá baixa em exemplares da estante ou, com [loanId], nos que estavam com o leitor. [onResult] recebe a recusa, ou null. */
+    fun writeOff(context: Context, request: com.example.tools.WriteOffRequest, loanId: Int? = null, onResult: (String?) -> Unit) = recordAction(context, "Baixa registrada.", onResult) {
+        if (loanId == null) repository.writeOff(request.bookId, request.copies, request.reason, request.note)
+        else repository.writeOffLoan(loanId, request.copies, request.reason, request.note)
+    }
+
+    fun recoverWriteOff(context: Context, item: com.example.tools.WriteOff, onResult: (String?) -> Unit) =
+        recordAction(context, "“${item.title}” voltou ao acervo.", onResult) { repository.recoverWriteOff(item.uid) }
+
+    private fun recordAction(context: Context, message: String, onResult: (String?) -> Unit, action: suspend () -> String?) {
+        viewModelScope.launch {
+            val refusal = runCatching { undoable(message, { r: String? -> r == null }) { action() } }.getOrElse { "Não foi possível gravar. Nada foi alterado." }
+            onResult(refusal)
+            if (refusal == null) LoansWidgetProvider.requestUpdate(context)
+        }
+    }
+
+    // --- Consulta do acervo pelo celular do aluno ---
+    @Volatile private var catalogData = com.example.catalog.CatalogData(emptyList(), emptyList(), emptyList(), emptyList())
+    private val catalogHost = com.example.catalog.CatalogHost({ catalogData })
+    private var catalogFeed: kotlinx.coroutines.Job? = null
+    /** Mora aqui, e não na tela: a pessoa pode voltar ao balcão com a consulta no ar. */
+    val openCatalog: StateFlow<com.example.catalog.OpenCatalog?> = catalogHost.open
+
+    /** Liga a consulta, ou procura o endereço de novo se ela já está ligada. [onResult] recebe o problema, ou null. */
+    fun startCatalog(onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val all = combine(repository.allBooks, repository.allLoans, repository.allShelves, repository.allPositionsFlow) { b, l, s, p -> com.example.catalog.CatalogData(b, l, s, p) }
+                if (catalogFeed == null) {
+                    catalogData = all.first()
+                    catalogFeed = viewModelScope.launch { all.collect { catalogData = it } }
+                }
+                kotlinx.coroutines.withContext(Dispatchers.IO) { catalogHost.start() }
+            }
+            if (result.isFailure && openCatalog.value == null) endCatalogFeed()
+            onResult(result.exceptionOrNull()?.let { "Não foi possível ligar a consulta: ${it.localizedMessage ?: "tente de novo"}" })
+        }
+    }
+
+    fun stopCatalog(onDone: () -> Unit) {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { catalogHost.close() }
+            endCatalogFeed()
+            onDone()
+        }
+    }
+
+    private fun endCatalogFeed() { catalogFeed?.cancel(); catalogFeed = null }
+
+    override fun onCleared() {
+        // Fechar a porta espera a rede, e aqui é a thread da tela.
+        if (openCatalog.value != null) kotlin.concurrent.thread { catalogHost.close() }
+    }
+
     fun setStudentLimit(limit: Int) {
         viewModelScope.launch { repository.setStudentLimit(limit); _studentLimit.value = limit }
     }

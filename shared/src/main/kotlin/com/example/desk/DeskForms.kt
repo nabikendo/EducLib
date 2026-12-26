@@ -41,7 +41,10 @@ import com.example.data.isBlocked
 import com.example.data.isOf
 import com.example.data.isOverdue
 import com.example.data.overdueBlockReason
+import com.example.data.DAY_MS
 import com.example.data.ReservationEntity
+import com.example.data.SchoolCalendar
+import com.example.data.dayAt
 import com.example.data.loanClassLabel
 import com.example.data.loanDueDate
 import com.example.ui.theme.LibraryInk
@@ -141,6 +144,7 @@ fun LendForm(
     scanButton: (@Composable () -> Unit)? = null,
     startFocused: Boolean = false,
     onRegister: ((String) -> Unit)? = null,
+    calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN,
     /** Uma janela dura segundos; o modo balcão fica aberto o dia todo e passa a hora certa. */
     now: Long = remember { System.currentTimeMillis() }
 ) {
@@ -169,7 +173,10 @@ fun LendForm(
         if (problem != null) Problem(problem)
         else if (borrower != null && state.chosen.isNotEmpty()) {
             val days = if (borrower.type == "Aluno") studentDays else teacherDays
-            Text("Devolver até ${loanDueDate(borrower.loanClassLabel(), now, studentDays, teacherDays).day()} ($days dias)", style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
+            val due = loanDueDate(borrower.loanClassLabel(), now, studentDays, teacherDays, calendar)
+            // Quando o prazo pula um dia sem aula, diz qual: senão a conta dos dias parece errada.
+            val skipped = calendar.closedReason(dayAt(now + days * DAY_MS))
+            Text("Devolver até ${due.day()} ($days dias${skipped?.let { ", pulando $it" }.orEmpty()})", style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
         }
     }
 }

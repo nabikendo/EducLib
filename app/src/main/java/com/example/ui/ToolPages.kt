@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -35,7 +36,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.SharedFiles
 import com.example.tools.InventoryView
+import com.example.catalog.CatalogView
 import com.example.tools.ReportsView
+import com.example.tools.SchoolCalendarView
+import com.example.tools.WriteOffsView
 import com.example.tools.SchoolYearView
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryInk
@@ -88,10 +92,50 @@ internal fun ReportsPage(viewModel: LibraryViewModel) {
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val borrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
     val terms by viewModel.terms.collectAsStateWithLifecycle()
+    val records by viewModel.records.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.loadTerms() }
     ReportsView(
         loans, borrowers, { name, csv -> shareCsv(context, name, csv) },
-        onExportPdf = { name, pdf -> sharePdf(context, name, pdf) }, terms = terms, onTermsChange = viewModel::setTerms
+        onExportPdf = { name, pdf -> sharePdf(context, name, pdf) }, terms = terms, onTermsChange = viewModel::setTerms,
+        records = records, onGoal = { room, year, books -> viewModel.editRecords(context) { r, now -> r.withGoal(room, year, books, now) } }
+    )
+}
+
+@Composable
+internal fun SchoolCalendarPage(viewModel: LibraryViewModel) {
+    val context = LocalContext.current
+    val records by viewModel.records.collectAsStateWithLifecycle()
+    val loans by viewModel.loans.collectAsStateWithLifecycle()
+    SchoolCalendarView(records, loans, onChange = { viewModel.editRecords(context, it) }, onMoveDue = {
+        viewModel.moveDueDates(context) { moved -> if (moved == null) Toast.makeText(context, "Não foi possível mudar os prazos.", Toast.LENGTH_LONG).show() }
+    })
+}
+
+@Composable
+internal fun WriteOffsPage(viewModel: LibraryViewModel) {
+    val context = LocalContext.current
+    val records by viewModel.records.collectAsStateWithLifecycle()
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    WriteOffsView(
+        records, books, onWriteOff = { w, done -> viewModel.writeOff(context, w, onResult = done) }, onRecover = { w, done -> viewModel.recoverWriteOff(context, w, done) },
+        onExport = { name, csv -> shareCsv(context, name, csv) }
+    )
+}
+
+/** Consulta do acervo pelo celular do aluno. A partir do Android 17, responder na rede local pede permissão. */
+@Composable
+internal fun CatalogPage(viewModel: LibraryViewModel) {
+    val open by viewModel.openCatalog.collectAsStateWithLifecycle()
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
+    // Com a tela apagada o Android corta a rede do app, e quem está procurando fica sem resposta.
+    DisposableEffect(open != null) { view.keepScreenOn = open != null; onDispose { view.keepScreenOn = false } }
+    val withNetwork = rememberLocalNetwork { problem = "Sem a permissão de dispositivos próximos, os celulares não conseguem abrir a consulta. Ela pode ser dada em Configurações > Apps > EducLib > Permissões." }
+    fun start() = withNetwork { busy = true; problem = null; viewModel.startCatalog { busy = false; problem = it } }
+    CatalogView(
+        open, busy, problem, "Deixe o EducLib aberto: se o app sair da tela por muito tempo, o Android para a consulta.",
+        onStart = ::start, onStop = { problem = null; viewModel.stopCatalog {} }, onRefresh = ::start
     )
 }
 

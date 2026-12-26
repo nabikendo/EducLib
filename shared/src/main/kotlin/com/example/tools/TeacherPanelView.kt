@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun TeacherPanelView(
     teacher: BorrowerEntity, loans: List<LoanEntity>, borrowers: List<BorrowerEntity>,
-    onExportPdf: (String, ByteArray) -> Unit, modifier: Modifier = Modifier
+    onExportPdf: (String, ByteArray) -> Unit, modifier: Modifier = Modifier, records: SchoolRecords = SchoolRecords.NONE
 ) {
     val panel = remember(teacher, loans, borrowers) { buildTeacherPanel(teacher, loans, borrowers, System.currentTimeMillis()) }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -66,6 +66,11 @@ fun TeacherPanelView(
                 Column(Modifier.padding(start = 4.dp)) {
                     Text("Turma ${c.name}", style = MaterialTheme.typography.titleMedium, color = LibraryInk, modifier = Modifier.semantics { heading() })
                     Text(c.summary(), style = MaterialTheme.typography.bodyMedium, color = LibraryMuted)
+                }
+                val goal = remember(c.name, loans, borrowers, records) { yearOf(System.currentTimeMillis()).let { it to goalProgress(c.name, it, loans, borrowers, records) } }
+                if (goal.second.goal != null) Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics(mergeDescendants = true) {}.testTag("meta_painel_${c.name}")) {
+                    Text("Meta de leitura de ${goal.first}", style = MaterialTheme.typography.titleSmall, color = LibraryInk)
+                    GoalBar(goal.second)
                 }
                 if (c.late.isNotEmpty()) PanelList("Com atraso", c.late, late = true) { lateLabel(it.daysLate) }
                 if (c.onTime.isNotEmpty()) PanelList("Lendo agora", c.onTime, late = false) { "até ${date.format(Date(it.due))}" }

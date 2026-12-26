@@ -7,6 +7,10 @@ interface ConfigDao {
     @Query("SELECT * FROM configs WHERE `key` = :key LIMIT 1")
     suspend fun getConfig(key: String): ConfigEntity?
 
+    /** Avisa a cada mudança na tabela; quem usa tira as repetições. */
+    @Query("SELECT value FROM configs WHERE `key` = :key LIMIT 1")
+    fun watch(key: String): kotlinx.coroutines.flow.Flow<String?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConfig(config: ConfigEntity)
 

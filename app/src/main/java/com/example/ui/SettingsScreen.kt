@@ -43,6 +43,9 @@ import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Storefront
@@ -108,7 +111,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { RELATORIOS, INVENTARIO, ANO, PRAZOS, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, SINCRONIZAR, IMPORTAR, ATUALIZACAO }
+private enum class SettingsPage { RELATORIOS, INVENTARIO, BAIXAS, CONSULTA, ANO, PRAZOS, CALENDARIO, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, SINCRONIZAR, IMPORTAR, ATUALIZACAO }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -334,6 +337,9 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     var openingDesk by remember { mutableStateOf(false) }
     if (openingDesk) DeskModeStartDialog(viewModel) { openingDesk = false }
 
+    val records by viewModel.records.collectAsStateWithLifecycle()
+    val catalogOpen by viewModel.openCatalog.collectAsStateWithLifecycle()
+
     val settingsList: @Composable (SettingsPage?, (SettingsPage) -> Unit) -> Unit = { current, open ->
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -344,6 +350,13 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 SettingsDivider()
                 SettingsRow(icon = Icons.Outlined.Checklist, title = "Inventário", selected = current == SettingsPage.INVENTARIO, onClick = { open(SettingsPage.INVENTARIO) })
                 SettingsDivider()
+                SettingsRow(icon = Icons.Outlined.RemoveCircleOutline, title = "Baixas", subtitle = "Perdidos, danificados e doados", selected = current == SettingsPage.BAIXAS, onClick = { open(SettingsPage.BAIXAS) })
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.QrCode2, title = "Consulta pelo celular", subtitle = "O aluno procura livros por um QR code", value = if (catalogOpen != null) "Ligada" else null,
+                    selected = current == SettingsPage.CONSULTA, onClick = { open(SettingsPage.CONSULTA) }
+                )
+                SettingsDivider()
                 SettingsRow(icon = Icons.Outlined.School, title = "Virada de ano", selected = current == SettingsPage.ANO, onClick = { open(SettingsPage.ANO) })
             }
             SettingsGroup(title = "Empréstimos") {
@@ -353,6 +366,14 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     value = "$studentDays e $teacherDays dias",
                     selected = current == SettingsPage.PRAZOS,
                     onClick = { open(SettingsPage.PRAZOS) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.EventBusy,
+                    title = "Dias sem aula",
+                    value = if (records.rule.on) "O prazo pula" else "Desligado",
+                    selected = current == SettingsPage.CALENDARIO,
+                    onClick = { open(SettingsPage.CALENDARIO) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -489,6 +510,9 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         when (current) {
             SettingsPage.RELATORIOS -> ReportsPage(viewModel)
             SettingsPage.INVENTARIO -> InventoryPage(viewModel)
+            SettingsPage.BAIXAS -> WriteOffsPage(viewModel)
+            SettingsPage.CONSULTA -> CatalogPage(viewModel)
+            SettingsPage.CALENDARIO -> SchoolCalendarPage(viewModel)
             SettingsPage.ANO -> SchoolYearPage(viewModel)
             SettingsPage.PRAZOS -> LoanTermsPage(
                 studentDays = studentDays,
@@ -640,6 +664,9 @@ fun SettingsTab(viewModel: LibraryViewModel) {
 private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.RELATORIOS -> "Relatórios"
     SettingsPage.INVENTARIO -> "Inventário"
+    SettingsPage.BAIXAS -> "Baixas"
+    SettingsPage.CONSULTA -> "Consulta pelo celular"
+    SettingsPage.CALENDARIO -> "Dias sem aula"
     SettingsPage.ANO -> "Virada de ano"
     SettingsPage.PRAZOS -> "Prazos, limite e bloqueio"
     SettingsPage.ICONE -> "Ícone do app"

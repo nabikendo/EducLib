@@ -8,7 +8,15 @@ import com.example.sync.SyncView
 import com.example.sync.SyncWrite
 import com.example.tools.InventoryMerge
 import com.example.tools.InventoryState
+import com.example.tools.SchoolRecords
+import com.example.tools.WriteOffReason
+import com.example.tools.afterRecovery
+import com.example.tools.afterWriteOff
+import com.example.tools.newWriteOff
+import com.example.tools.writeOffRefusal
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.io.File
 
 class LibraryRepository(
@@ -198,7 +206,7 @@ class LibraryRepository(
             ?.let { return@withTransaction it }
         borrower!!
         val borrowerClass = borrower.loanClassLabel()
-        val dueDate = loanDueDate(borrowerClass, now, getStudentLoanDays(), getTeacherLoanDays())
+        val dueDate = loanDueDate(borrowerClass, now, getStudentLoanDays(), getTeacherLoanDays(), records().calendar)
         items.forEach { item ->
             val book = books.first { it.id == item.bookId }
             loanDao.insertLoan(
@@ -275,7 +283,7 @@ class LibraryRepository(
         val borrower = loan.borrowerIn(borrowerDao.getAllBorrowersSnapshot())
         renewalRefusal(loan, bookDao.getBookById(loan.bookId), borrower, reservationDao.getAllReservationsSnapshot(), clock())
             ?.let { return@withTransaction it }
-        loanDao.updateLoan(loan.copy(dueDate = loan.dueDate + RENEWAL_DAYS * DAY_MS).touched())
+        loanDao.updateLoan(loan.copy(dueDate = renewedDueDate(loan.dueDate, records().calendar)).touched())
         null
     }
 
@@ -309,7 +317,67 @@ class LibraryRepository(
         step.borrowers.run { remove.forEach { borrowerDao.deleteBorrower(it) }; put.forEach { borrowerDao.insertBorrower(it) } }
         step.loans.run { remove.forEach { loanDao.deleteLoan(it) }; put.forEach { loanDao.insertLoan(it) } }
         step.reservations.run { remove.forEach { reservationDao.deleteReservation(it) }; put.forEach { reservationDao.insertReservation(it) } }
+        step.records?.let { saveRecords(it) }
         true
+    }
+
+    // --- Calendário, metas e baixas ---
+
+    /** Dias sem aula, metas de leitura e baixas. Ficam na tabela `configs`, no banco cifrado, como o inventário. */
+    val records: Flow<SchoolRecords> = configDao.watch(RECORDS_KEY).distinctUntilChanged().map { SchoolRecords.decode(it) ?: SchoolRecords.NONE }
+
+    suspend fun records(): SchoolRecords = SchoolRecords.decode(configDao.getConfig(RECORDS_KEY)?.value) ?: SchoolRecords.NONE
+
+    private suspend fun saveRecords(records: SchoolRecords) = configDao.insertConfig(ConfigEntity(RECORDS_KEY, records.encode()))
+
+    /** [change] recebe as anotações de agora: a sincronização pode ter trazido outras desde que a tela abriu. */
+    suspend fun editRecords(change: (SchoolRecords, Long) -> SchoolRecords) = database.withTransaction {
+        val before = records()
+        val after = change(before, clock())
+        if (after != before) saveRecords(after)
+    }
+
+    /** Passa para o próximo dia de aula os prazos que caem em dia sem aula. Devolve quantos mudaram. */
+    suspend fun moveDueDates(): Int = database.withTransaction {
+        loansDueOnClosedDays(loanDao.getAllLoansSnapshot(), records().calendar, clock()).onEach { (loan, due) -> loanDao.updateLoan(loan.copy(dueDate = due).touched()) }.size
+    }
+
+    /** Tira do acervo exemplares que estão na biblioteca. Devolve o motivo da recusa, ou null se deu baixa. */
+    suspend fun writeOff(bookId: Int, copies: Int, reason: WriteOffReason, note: String): String? = database.withTransaction {
+        val book = bookDao.getBookById(bookId)
+        writeOffRefusal(book, copies)?.let { return@withTransaction it }
+        saveWriteOff(book!!, copies, reason, note)
+        null
+    }
+
+    /**
+     * O livro se perdeu ou estragou com o leitor: encerra o empréstimo desses exemplares, com as regras de uma devolução,
+     * e tira do acervo, numa transação só. Devolve o motivo da recusa, ou null se deu baixa.
+     */
+    suspend fun writeOffLoan(loanId: Int, copies: Int, reason: WriteOffReason, note: String): String? = database.withTransaction {
+        val loan = loanDao.getLoanById(loanId)?.takeIf { it.returnDate == null } ?: return@withTransaction "Este empréstimo já foi encerrado."
+        if (copies !in 1..loan.quantity) return@withTransaction "Diga de 1 a ${loan.quantity}."
+        if (bookDao.getBookById(loan.bookId) == null) return@withTransaction "O livro deste empréstimo não está mais no acervo."
+        check(returnLoan(loanId, copies))
+        saveWriteOff(bookDao.getBookById(loan.bookId)!!, copies, reason, note)
+        null
+    }
+
+    private suspend fun saveWriteOff(book: BookEntity, copies: Int, reason: WriteOffReason, note: String) {
+        // O livro ganha a identidade antes: é por ela que a baixa o encontra depois.
+        val known = book.touched()
+        bookDao.updateBook(known.afterWriteOff(copies))
+        saveRecords(records().with(newWriteOff(known, copies, reason, note, clock())))
+    }
+
+    /** O exemplar apareceu ou foi consertado: volta a contar, e a baixa sai da lista. */
+    suspend fun recoverWriteOff(uid: String): String? = database.withTransaction {
+        val item = records().activeWriteOffs.firstOrNull { it.uid == uid } ?: return@withTransaction "Esta baixa já foi desfeita."
+        val book = bookDao.getAllBooksSnapshot().firstOrNull { it.uid == item.bookUid }
+            ?: return@withTransaction "“${item.title}” não está mais no acervo. Cadastre o livro de novo."
+        bookDao.updateBook(book.afterRecovery(item.copies).touched())
+        saveRecords(records().without(item, clock()))
+        null
     }
 
     /** Passa as turmas de ano e apaga quem saiu. Devolve o resultado, para as fotos deles também serem apagadas. */
@@ -459,7 +527,8 @@ class LibraryRepository(
             shelves = shelfDao.getAllShelvesSnapshot(),
             shelfPositions = shelfDao.getAllPositions(),
             weeklySuggestions = weeklySuggestionDao.getAllSuggestionsSnapshot(),
-            inventory = inventory()
+            inventory = inventory(),
+            records = records()
         )
     }
 
@@ -533,6 +602,7 @@ class LibraryRepository(
         drop(before.shelfPositions, after.shelfPositions) { shelfDao.deletePosition(it) }
         drop(before.shelves, after.shelves) { shelfDao.deleteShelf(it) }
         if (before.inventory != after.inventory) saveInventory(after.inventory)
+        if (before.records != after.records) saveRecords(after.records)
     }
 
     // --- Sincronização ---
@@ -602,8 +672,9 @@ class LibraryRepository(
         database.withTransaction {
             // O que não está na cópia não foi apagado por ninguém: sem as bases, a próxima sincronização só soma.
             configDao.deleteConfigsStartingWith(SYNC_BASE)
-            // Uma cópia sem inventário não diz que ele acabou: o daqui continua.
+            // Uma cópia sem inventário não diz que ele acabou: o daqui continua. O mesmo para o calendário, as metas e as baixas.
             payload.inventoryState()?.let { saveInventory(it) }
+            payload.schoolRecords()?.let { saveRecords(it) }
             if (version >= BackupManager.CURRENT_FORMAT_VERSION) {
                 reservationDao.deleteAllReservations()
                 loanDao.deleteAllLoans()
@@ -664,6 +735,7 @@ class LibraryRepository(
 
 private const val SYNC_BASE = "sync_base:"
 private const val INVENTORY_KEY = "inventario"
+private const val RECORDS_KEY = "calendario_metas_baixas"
 private const val SYNC_CHUNK = 400_000
 
 /** Result of a loan attempt. Only [Created] means a loan was stored. */

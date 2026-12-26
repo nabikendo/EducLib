@@ -58,6 +58,7 @@ import com.example.data.BorrowerEntity
 import com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
 import com.example.data.LoanEntity
 import com.example.data.ReservationEntity
+import com.example.data.SchoolCalendar
 import com.example.data.loanClassLabel
 import com.example.data.loanDueDate
 import com.example.notice.titlesToSetAside
@@ -122,9 +123,9 @@ class DeskModeState {
 }
 
 /** O que dizer depois do empréstimo: quem levou, quanto e até quando. */
-internal fun lentNotice(borrower: BorrowerEntity, items: List<DeskItem>, now: Long, studentDays: Long, teacherDays: Long): String {
+internal fun lentNotice(borrower: BorrowerEntity, items: List<DeskItem>, now: Long, studentDays: Long, teacherDays: Long, calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN): String {
     val copies = items.sumOf { it.quantity }
-    return "${borrower.name} levou $copies ${if (copies == 1) "livro" else "livros"}. Devolver até ${loanDueDate(borrower.loanClassLabel(), now, studentDays, teacherDays).day()}."
+    return "${borrower.name} levou $copies ${if (copies == 1) "livro" else "livros"}. Devolver até ${loanDueDate(borrower.loanClassLabel(), now, studentDays, teacherDays, calendar).day()}."
 }
 
 /**
@@ -167,6 +168,7 @@ fun DeskModeScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     startFocused: Boolean = false,
+    calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN,
     camera: (@Composable (onCode: (String) -> String?) -> Unit)? = null
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -181,7 +183,7 @@ fun DeskModeScreen(
         onLend(items, borrower.id) { refusal ->
             state.saving = false
             if (refusal != null) state.lend.note = refusal
-            else state.next(DeskNotice(lentNotice(borrower, items, System.currentTimeMillis(), studentDays, teacherDays)))
+            else state.next(DeskNotice(lentNotice(borrower, items, System.currentTimeMillis(), studentDays, teacherDays, calendar)))
         }
     }
     fun giveBack() {
@@ -220,7 +222,7 @@ fun DeskModeScreen(
                 }
                 key(state.round) {
                     if (state.returning) ReturnForm(state.giveBack, borrowers, books, loans, startFocused = startFocused, now = now)
-                    else LendForm(state.lend, borrowers, books, loans, studentDays, teacherDays, studentLimit, reservations, overdueBlockDays, startFocused = startFocused, now = now)
+                    else LendForm(state.lend, borrowers, books, loans, studentDays, teacherDays, studentLimit, reservations, overdueBlockDays, startFocused = startFocused, calendar = calendar, now = now)
                 }
             }
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

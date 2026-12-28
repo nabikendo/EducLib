@@ -41,7 +41,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
@@ -85,7 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.imageLoader
+import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.example.data.BookEntity
@@ -804,7 +804,7 @@ private fun HeroPosterCard(
                         onClick = { showActions = true },
                         modifier = Modifier.size(48.dp).clip(CircleShape).background(ShowcaseGlass)
                     ) {
-                        Icon(Icons.Outlined.MoreHoriz, contentDescription = "Mais opções para ${book.title}", tint = ShowcaseText)
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Mais opções para ${book.title}", tint = ShowcaseText)
                     }
                     DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
                         DropdownMenuItem(
@@ -899,7 +899,7 @@ private fun rememberCoverAmbient(book: BookEntity?): Color {
         val path = book?.photoPath?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         val model: Any = if (path.startsWith("http")) path else File(path).takeIf { it.exists() } ?: return@LaunchedEffect
         runCatching {
-            val result = context.imageLoader.execute(
+            val result = ImageLoader(context).execute(
                 ImageRequest.Builder(context).data(model).allowHardware(false).size(48, 72).build()
             )
             val bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching

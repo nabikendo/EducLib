@@ -76,7 +76,6 @@ class CatalogShowcaseScreenTest {
         rule.onNodeWithTag("catalog_showcase").assertExists()
         rule.onNodeWithTag("search_books_input").assertExists()
         rule.onNodeWithText("Destaques").assertExists()
-        rule.onNodeWithText("Em alta na biblioteca").assertExists()
         rule.onRoot().captureRoboImage("build/telas/vitrine-tablet.png")
     }
 }

@@ -285,6 +285,7 @@ internal fun TabletCatalogShowcase(
                                     Surface(
                                         onClick = {
                                             when (val action = seeAll) {
+                                                null -> Unit
                                                 is ShowcaseSeeAll.Genre ->
                                                     onCatalogFilterChange(catalogFilter.copy(genres = setOf(action.genre)))
                                                 ShowcaseSeeAll.Available -> onStatus("Disponíveis")

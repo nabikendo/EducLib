@@ -107,7 +107,50 @@ fun CatalogTab(
     val isTablet = maxWidth >= 600.dp
     val gridCells = if (isTablet) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1)
     val splitView = isTablet && maxWidth >= 850.dp
+    // Vitrine só ao navegar: busca ou filtro ligado mostra a grade de pôsteres com os resultados.
+    val browsing = searchQuery.isBlank() && selectedCatalogFilter == "Todos" &&
+        catalogFilter.activeCount == 0 && catalogFilter.sort == com.example.data.BookSort.TITLE
     Row(modifier = Modifier.fillMaxSize()) {
+    if (isTablet) {
+        TabletCatalogShowcase(
+            books = books,
+            orderedBooks = orderedBooks,
+            browsing = browsing,
+            searchQuery = searchQuery,
+            onQueryChange = { viewModel.searchBooks(it) },
+            onScan = { scan(ScanTarget("Aponte a câmera para o código do livro")) },
+            status = selectedCatalogFilter,
+            onStatus = { selectedCatalogFilter = it },
+            catalogFilter = catalogFilter,
+            onOpenFilters = { showCatalogFilters = true },
+            onCatalogFilterChange = { catalogFilter = it },
+            onAddBook = if (!isExpressive) onAddBookClick else null,
+            onOpenShelves = onOpenShelves,
+            onPrintLabels = if (orderedBooks.isEmpty()) null else ({ printingLabels = true }),
+            loanCounts = loanCounts,
+            overdueIds = overdueBookIds,
+            shelfTextFor = { book ->
+                if (book.posicaoEstanteId != null) {
+                    val position = positions.find { it.id == book.posicaoEstanteId }
+                    val shelf = shelves.find { it.id == position?.shelfId }
+                    if (shelf != null && position != null) "${shelf.name} • ${position.coordinate}" else null
+                } else null
+            },
+            onBookClick = { book ->
+                if (splitView) selectedDetailBookId = book.id
+                else showBookDetailsDialog = book
+            },
+            onLoan = { showDialogForLoanBook = it },
+            onEdit = onEditBookClick,
+            onDelete = { viewModel.deleteBook(context, it) },
+            onClearFilters = {
+                viewModel.searchBooks("")
+                selectedCatalogFilter = "Todos"
+                catalogFilter = com.example.data.CatalogFilter(sort = catalogFilter.sort)
+            },
+            modifier = Modifier.weight(1f)
+        )
+    } else {
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     ReportScroll("Acervo", grid)
     LazyVerticalGrid(
@@ -207,6 +250,7 @@ fun CatalogTab(
                 )
             }
         }
+    }
     }
 
     androidx.compose.animation.AnimatedVisibility(

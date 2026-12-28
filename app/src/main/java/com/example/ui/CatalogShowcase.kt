@@ -280,10 +280,11 @@ internal fun TabletCatalogShowcase(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ShowcaseSectionTitle(row.title, modifier = Modifier.weight(1f))
-                                if (row.seeAll != null) {
+                                val seeAll = row.seeAll
+                                if (seeAll != null) {
                                     Surface(
                                         onClick = {
-                                            when (val action = row.seeAll) {
+                                            when (val action = seeAll) {
                                                 is ShowcaseSeeAll.Genre ->
                                                     onCatalogFilterChange(catalogFilter.copy(genres = setOf(action.genre)))
                                                 ShowcaseSeeAll.Available -> onStatus("Disponíveis")

@@ -9,5 +9,7 @@ enum class AppStyle(val label: String, val description: String) {
 enum class AppMode(val label: String) {
     SISTEMA("Automático"),
     CLARO("Claro"),
-    ESCURO("Escuro")
+    ESCURO("Escuro"),
+    // Preto puro no fundo: em tela AMOLED os pixels do fundo apagam e gastam menos bateria.
+    AMOLED("AMOLED")
 }

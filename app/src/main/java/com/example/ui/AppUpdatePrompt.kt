@@ -88,6 +88,8 @@ internal object AppUpdateChecker {
         (findUpdateResult(context, currentVersion, force) as? UpdateCheck.Found)?.release
 
     suspend fun findUpdateResult(context: Context, currentVersion: String, force: Boolean = false): UpdateCheck = withContext(Dispatchers.IO) {
+        // Cópia da Play Store: quem atualiza é a loja, o GitHub nem é consultado.
+        if (AppPrefs.updatesViaPlay(context)) return@withContext UpdateCheck.UpToDate
         val preferences = context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val cachedUpdate = readCachedUpdate(preferences, currentVersion)
@@ -315,6 +317,7 @@ internal fun launchInstaller(context: Context, uri: Uri): String? {
 @Composable
 fun AppUpdatePrompt() {
     val context = LocalContext.current
+    if (AppPrefs.updatesViaPlay(context)) return
     val scope = rememberCoroutineScope()
     val preferences = remember(context) {
         context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)

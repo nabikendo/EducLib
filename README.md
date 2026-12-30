@@ -23,7 +23,7 @@ Nem toda versão traz arquivos para computador. Se a mais nova não tiver, use a
 - **Windows:** abra o arquivo. Não precisa de senha de administrador. Se aparecer “O Windows protegeu o computador”, clique em **Mais informações** e em **Executar assim mesmo**. O aviso aparece porque o instalador não tem a assinatura paga da Microsoft.
 - **Linux:** abra o `.deb` com o instalador de programas. No `.AppImage`, permita a execução nas propriedades do arquivo e abra.
 
-O Android avisa quando sai uma versão nova. No computador, ligue **Procurar versões novas** em Ajustes. Nada é instalado sem você confirmar. **Antes de atualizar, salve uma cópia de segurança.**
+O Android avisa quando sai uma versão nova. Quem instalou pela Play Store atualiza pela própria loja. No computador, ligue **Procurar versões novas** em Ajustes. Nada é instalado sem você confirmar. **Antes de atualizar, salve uma cópia de segurança.**
 
 ## Primeiros passos
 
@@ -87,6 +87,8 @@ A sincronização não acontece sozinha: repita quando quiser atualizar os dois.
 A página mostra só os livros: nenhum nome, turma ou reserva aparece nela. Qualquer pessoa na mesma rede pode abrir enquanto a consulta estiver ligada.
 
 ## Privacidade
+
+Texto completo em [PRIVACIDADE.md](PRIVACIDADE.md) e dentro do app, em **Ajustes → Privacidade**.
 
 - Os dados dos alunos ficam cifrados no seu aparelho e não vão para a nuvem.
 - O app só usa a internet para buscar dados e capas de livros e para procurar versões novas. Nomes, turmas e telefones de alunos nunca vão nessas buscas.

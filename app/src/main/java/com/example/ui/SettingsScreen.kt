@@ -65,6 +65,13 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -109,7 +116,7 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { RELATORIOS, INVENTARIO, BAIXAS, CONSULTA, ANO, PRAZOS, CALENDARIO, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, SINCRONIZAR, IMPORTAR, ATUALIZACAO }
+private enum class SettingsPage { RELATORIOS, INVENTARIO, BAIXAS, CONSULTA, ANO, PRAZOS, CALENDARIO, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, SINCRONIZAR, IMPORTAR, ATUALIZACAO, SOBRE, PRIVACIDADE, PERMISSOES, ACESSIBILIDADE, APARELHO, DIAGNOSTICO, IDIOMA }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -288,6 +295,40 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
+    val saveSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(SettingsBackup.encode(SettingsBackup.currentValues(context)).toByteArray())
+                } != null
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                if (ok) "Configurações salvas (sem dados da biblioteca)." else "Não foi possível salvar as configurações.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    val restoreSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val values = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.let { SettingsBackup.decode(it) }
+            if (values == null) {
+                Toast.makeText(context, "Este arquivo não é uma cópia de configurações do EducLib.", Toast.LENGTH_LONG).show()
+            } else {
+                val applied = SettingsBackup.apply(context, values)
+                Toast.makeText(context, "$applied configurações restauradas.", Toast.LENGTH_LONG).show()
+                // Letra e idioma valem ao recriar a tela.
+                activity?.recreate()
+            }
+        }
+    }
+
     val selectCsvFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -436,6 +477,22 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 )
                 SettingsDivider()
                 SettingsRow(
+                    icon = Icons.Outlined.Accessibility,
+                    title = "Acessibilidade",
+                    subtitle = "Letra, movimento e transparência",
+                    selected = current == SettingsPage.ACESSIBILIDADE,
+                    onClick = { open(SettingsPage.ACESSIBILIDADE) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Language,
+                    title = "Idioma / Language",
+                    value = AppPrefs.language.label,
+                    selected = current == SettingsPage.IDIOMA,
+                    onClick = { open(SettingsPage.IDIOMA) }
+                )
+                SettingsDivider()
+                SettingsRow(
                     icon = Icons.Outlined.ScreenRotation,
                     title = "Orientação",
                     value = orientationLabels.first { it.first == orientation }.second,
@@ -453,6 +510,14 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     value = if (com.example.security.AppLock.enabled) "Ligado" else "Desligado",
                     selected = current == SettingsPage.SEGURANCA,
                     onClick = { open(SettingsPage.SEGURANCA) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Shield,
+                    title = "Permissões",
+                    subtitle = "Para que cada uma serve, e o estado dela",
+                    selected = current == SettingsPage.PERMISSOES,
+                    onClick = { open(SettingsPage.PERMISSOES) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -490,6 +555,31 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     }
                 )
             }
+            SettingsGroup(title = "Aparelho e ajuda") {
+                SettingsRow(
+                    icon = Icons.Outlined.Search,
+                    title = "Busca global",
+                    subtitle = "Livros, leitores e ajustes num lugar só",
+                    showChevron = false,
+                    onClick = { GlobalSearch.open = true }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.BatterySaver,
+                    title = "Economia, tela e sons",
+                    subtitle = "Modo economia, 90/120 Hz, sons e vibração",
+                    selected = current == SettingsPage.APARELHO,
+                    onClick = { open(SettingsPage.APARELHO) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.BugReport,
+                    title = "Diagnóstico e relato",
+                    subtitle = "Sem dados de leitores",
+                    selected = current == SettingsPage.DIAGNOSTICO,
+                    onClick = { open(SettingsPage.DIAGNOSTICO) }
+                )
+            }
             SettingsGroup(title = "Sobre") {
                 SettingsRow(
                     icon = Icons.Outlined.SystemUpdate,
@@ -508,8 +598,24 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Info,
-                    title = "EducLib",
-                    subtitle = "Criado por @nabikendo"
+                    title = "Sobre o EducLib",
+                    subtitle = "Versão, GitHub, compartilhar e licenças",
+                    selected = current == SettingsPage.SOBRE,
+                    onClick = { open(SettingsPage.SOBRE) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Favorite,
+                    title = "Agradecimentos e licenças",
+                    selected = current == SettingsPage.SOBRE,
+                    onClick = { open(SettingsPage.SOBRE) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Lock,
+                    title = "Privacidade",
+                    selected = current == SettingsPage.PRIVACIDADE,
+                    onClick = { open(SettingsPage.PRIVACIDADE) }
                 )
             }
         }
@@ -559,6 +665,8 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 onSavePortable = { checkPhotosThen { exportPortableLauncher.launch("EducLib_com_fotos.edulib.zip") } },
                 onSaveProtected = { checkPhotosThen { askingNewPassword = true } },
                 onRestore = { selectBackupFileLauncher.launch("*/*") },
+                onSaveSettings = { saveSettingsLauncher.launch("educlib-configuracoes.txt") },
+                onRestoreSettings = { restoreSettingsLauncher.launch("text/plain") },
                 working = workingOnBackup
             )
             SettingsPage.SINCRONIZAR -> SyncPage(viewModel)
@@ -567,6 +675,16 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             SettingsPage.TECLADO -> KeyboardPage()
             SettingsPage.SEGURANCA -> SecurityPage()
             SettingsPage.ATUALIZACAO -> UpdatePage()
+            SettingsPage.SOBRE -> AboutPage(
+                onPrivacy = { pageName = SettingsPage.PRIVACIDADE.name },
+                onFeedback = { pageName = SettingsPage.DIAGNOSTICO.name }
+            )
+            SettingsPage.PRIVACIDADE -> PrivacyPage()
+            SettingsPage.PERMISSOES -> PermissionsPage()
+            SettingsPage.ACESSIBILIDADE -> AccessibilityPage()
+            SettingsPage.APARELHO -> DevicePage()
+            SettingsPage.DIAGNOSTICO -> DiagnosticsPage(viewModel)
+            SettingsPage.IDIOMA -> LanguagePage()
         }
     }
 
@@ -687,6 +805,13 @@ private fun pageTitle(page: SettingsPage): String = when (page) {
     SettingsPage.TECLADO -> "Teclado"
     SettingsPage.SEGURANCA -> "Bloqueio do app"
     SettingsPage.ATUALIZACAO -> "Atualizações"
+    SettingsPage.SOBRE -> "Sobre o EducLib"
+    SettingsPage.PRIVACIDADE -> "Privacidade"
+    SettingsPage.PERMISSOES -> "Permissões"
+    SettingsPage.ACESSIBILIDADE -> "Acessibilidade"
+    SettingsPage.APARELHO -> "Economia, tela e sons"
+    SettingsPage.DIAGNOSTICO -> "Diagnóstico e relato"
+    SettingsPage.IDIOMA -> "Idioma / Language"
 }
 
 @Composable
@@ -714,6 +839,36 @@ private fun UpdatePage() {
     var downloading by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val installed = com.example.BuildConfig.VERSION_NAME
+
+    // Na Play Store quem atualiza é a loja: sem procura no GitHub e sem instalar APK por fora.
+    if (AppPrefs.updatesViaPlay(context)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SettingsGroup(
+                footer = "Esta cópia veio da Play Store, então as versões novas chegam pela própria loja, como nos outros apps. O EducLib não baixa nem instala nada por fora aqui."
+            ) {
+                SettingsRow(icon = Icons.Outlined.Info, title = "Versão instalada", value = installed)
+                GroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.SystemUpdate, title = "Atualizar pela Play Store",
+                    subtitle = "Abre a página do EducLib na loja", showChevron = false,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
+                            )
+                        }.onFailure {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${context.packageName}"))
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        return
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SettingsGroup(
@@ -977,6 +1132,8 @@ private fun BackupPage(
     onShare: () -> Unit,
     onSavePortable: () -> Unit,
     onRestore: () -> Unit,
+    onSaveSettings: () -> Unit = {},
+    onRestoreSettings: () -> Unit = {},
     working: Boolean
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -995,6 +1152,26 @@ private fun BackupPage(
                 showChevron = false,
                 onClick = if (working) null else onRestore,
                 modifier = Modifier.testTag("restore_backup_button")
+            )
+        }
+        SettingsGroup(
+            title = "Só as configurações",
+            footer = "Tema, letra, teclado, lembretes, economia, idioma e ícone — sem nenhum dado da biblioteca. Serve para deixar outro aparelho do seu jeito."
+        ) {
+            SettingsRow(
+                icon = Icons.Outlined.SaveAlt,
+                title = "Salvar configurações",
+                showChevron = false,
+                onClick = onSaveSettings,
+                modifier = Modifier.testTag("save_settings_button")
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.FileUpload,
+                title = "Restaurar configurações",
+                showChevron = false,
+                onClick = onRestoreSettings,
+                modifier = Modifier.testTag("restore_settings_button")
             )
         }
         AutoCopyGroup()

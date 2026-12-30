@@ -63,7 +63,8 @@ internal fun UndoBar(viewModel: LibraryViewModel, glass: GlassState, modifier: M
     LaunchedEffect(step, focused) { val s = step; if (s != null && focused) { delay(UNDO_MS); viewModel.dismissUndo(s) } }
     // Guarda o último texto para ele não sumir antes de a barra terminar de sair.
     var text by remember { mutableStateOf("") }
-    LaunchedEffect(step) { step?.let { text = it.message } }
+    // Ação que deu certo confirma com som/vibração, se a pessoa deixou ligado em Ajustes.
+    LaunchedEffect(step) { step?.let { text = it.message; AppPrefs.confirmFeedback(context) } }
     AnimatedVisibility(step != null, modifier, enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
         val surface = if (isExpressive) Modifier.clip(CircleShape).background(LibrarySurfaceAlt) else Modifier.glass(glass, CircleShape)
         Row(Modifier.padding(horizontal = 16.dp).widthIn(max = 460.dp).then(surface).heightIn(min = 56.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {

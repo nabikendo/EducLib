@@ -31,7 +31,7 @@ import com.example.ui.theme.*
 import java.util.*
 
 @Composable
-fun LibraryApp(viewModel: LibraryViewModel) {
+fun LibraryApp(viewModel: LibraryViewModel, shortcut: String? = null, onShortcutDone: () -> Unit = {}) {
     MyApplicationTheme {
         AppKeyboardHost {
         // Guarda o que estava aberto: bloquear no meio de um cadastro não pode apagar o que foi digitado.
@@ -42,11 +42,29 @@ fun LibraryApp(viewModel: LibraryViewModel) {
             // Nem novidades nem aviso de versão nova: o monitor não decide sobre o app.
             DeskModePage(viewModel)
         } else saved.SaveableStateProvider("app") {
+            // Boas-vindas só na instalação nova (quem já usava não vê): 3 telas, puláveis.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var onboardingDone by rememberSaveable { mutableStateOf(AppPrefs.onboardingSeen) }
+            if (!onboardingDone) {
+                if (WhatsNew.isFreshInstall(context)) {
+                    OnboardingDialog(onDone = {
+                        AppPrefs.markOnboardingSeen(context)
+                        onboardingDone = true
+                    })
+                } else {
+                    LaunchedEffect(Unit) {
+                        AppPrefs.markOnboardingSeen(context)
+                        onboardingDone = true
+                    }
+                }
+            }
             // Primeiro as novidades da versão que acabou de ser instalada; só depois o aviso de versão nova,
             // para as duas janelas nunca abrirem uma em cima da outra.
             var newsDone by rememberSaveable { mutableStateOf(false) }
-            if (!newsDone) WhatsNewPrompt(onDone = { newsDone = true }) else AppUpdatePrompt()
-            MainLibraryAppContent(viewModel)
+            if (onboardingDone) {
+                if (!newsDone) WhatsNewPrompt(onDone = { newsDone = true }) else AppUpdatePrompt()
+            }
+            MainLibraryAppContent(viewModel, shortcut, onShortcutDone)
             if (newsDone) ReadyReservationsPrompt(viewModel)
         }
         }
@@ -54,7 +72,7 @@ fun LibraryApp(viewModel: LibraryViewModel) {
 }
 
 @Composable
-fun MainLibraryAppContent(viewModel: LibraryViewModel) {
+fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null, onShortcutDone: () -> Unit = {}) {
     val books by viewModel.books.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(0) } // 0 = Catalog/Acervo, 1 = Circulation/Empréstimos, 2 = Borrowers, 3 = Configurations
     var isAddingBookRoute by rememberSaveable { mutableStateOf(false) }
@@ -82,6 +100,36 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel) {
         isAddingBookRoute = false
         bookToEditId = null
         isShelvesRoute = false
+    }
+    // Atalho do ícone: emprestar/devolver abre o diálogo; buscar abre a busca global.
+    LaunchedEffect(shortcut) {
+        when (shortcut) {
+            SHORTCUT_LEND -> { goToTab(1); quickLend = true }
+            SHORTCUT_RETURN -> { goToTab(1); quickReturn = true }
+            SHORTCUT_SEARCH -> GlobalSearch.open = true
+            else -> return@LaunchedEffect
+        }
+        onShortcutDone()
+    }
+    if (GlobalSearch.open) {
+        GlobalSearchDialog(
+            viewModel = viewModel,
+            onBook = { book ->
+                GlobalSearch.open = false
+                goToTab(0)
+                bookToEditId = book.id
+            },
+            onBorrower = { borrower ->
+                GlobalSearch.open = false
+                viewModel.searchBorrowers(borrower.name)
+                goToTab(2)
+            },
+            onSettings = {
+                GlobalSearch.open = false
+                goToTab(3)
+            },
+            onDismiss = { GlobalSearch.open = false }
+        )
     }
     val showingForm = isAddingBookRoute || bookToEditId != null || isShelvesRoute
     val currentScreen by rememberUpdatedState<@Composable () -> Unit> {
@@ -242,13 +290,18 @@ fun RenderScreen(
         AppScreenRoute(selectedTab, isAdding, editingBookId, editingBook, isShelves)
     }
 
-    val expressiveMotion = isExpressive
+    val motionContext = androidx.compose.ui.platform.LocalContext.current
+    val expressiveMotion = isExpressive && !AppPrefs.motionReduced(motionContext)
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     AnimatedContent(
         targetState = route,
         transitionSpec = {
-            if (expressiveMotion) (fadeIn(tween(180)) + androidx.compose.animation.scaleIn(spatial, initialScale = 0.94f)) togetherWith fadeOut(tween(110))
-            else fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith fadeOut(animationSpec = tween(durationMillis = 140))
+            when {
+                AppPrefs.motionReduced(motionContext) ->
+                    fadeIn(animationSpec = tween(durationMillis = 1)) togetherWith fadeOut(animationSpec = tween(durationMillis = 1))
+                expressiveMotion -> (fadeIn(tween(180)) + androidx.compose.animation.scaleIn(spatial, initialScale = 0.94f)) togetherWith fadeOut(tween(110))
+                else -> fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith fadeOut(animationSpec = tween(durationMillis = 140))
+            }
         },
         label = "educLib_screen_transition"
     ) { targetRoute ->

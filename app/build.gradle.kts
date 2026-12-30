@@ -17,6 +17,10 @@ android {
     versionName = "17.8.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Canal de atualização: "github" (APK das releases, atualizador no app) ou "play"
+    // (Play Store atualiza; sem atualizador do GitHub e sem permissão de instalar apps).
+    buildConfigField("String", "UPDATE_CHANNEL", "\"github\"")
   }
 
   signingConfigs {
@@ -54,6 +58,13 @@ android {
     }
     debug {
       if (file("${rootDir}/debug.keystore").exists()) { signingConfig = signingConfigs.getByName("debugConfig") }
+    }
+    // Igual ao release, para a Play Store: quem atualiza é a loja. O manifesto deste tipo
+    // (src/play/AndroidManifest.xml) tira a permissão de instalar apps, e o código esconde
+    // o atualizador do GitHub. Gerar com: ./gradlew bundlePlay
+    create("play") {
+      initWith(getByName("release"))
+      buildConfigField("String", "UPDATE_CHANNEL", "\"play\"")
     }
   }
   compileOptions {

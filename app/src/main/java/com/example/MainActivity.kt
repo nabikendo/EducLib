@@ -26,9 +26,20 @@ import com.example.ui.LibraryViewModel
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : FragmentActivity() {
-  // Letra no tamanho escolhido em Ajustes > Tema, para o app inteiro (diálogos e menus inclusive).
+  // Atalho do ícone do app (emprestar, devolver, buscar): a tela consome e limpa.
+  private val shortcutState = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+  // Idioma escolhido e letra no tamanho de Ajustes > Tema, para o app inteiro (diálogos inclusive).
   override fun attachBaseContext(newBase: android.content.Context) {
-    super.attachBaseContext(com.example.ui.theme.Appearance.withTextSize(newBase))
+    super.attachBaseContext(
+      com.example.ui.theme.Appearance.withTextSize(com.example.ui.AppPrefs.withLanguage(newBase))
+    )
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    shortcutState.value = intent.getStringExtra(com.example.ui.SHORTCUT_EXTRA)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +61,10 @@ class MainActivity : FragmentActivity() {
         )
       )
       com.example.ui.theme.Appearance.load(this)
+      com.example.ui.AppPrefs.load(this)
+      com.example.ui.AppPrefs.applyRefreshRate(this)
+      com.example.ui.pushAppShortcuts(this)
+      shortcutState.value = intent?.getStringExtra(com.example.ui.SHORTCUT_EXTRA)
       com.example.ui.KeyboardSettings.load(this)
       com.example.security.AppLock.load(this)
       com.example.security.DeskMode.load(this)
@@ -59,7 +74,11 @@ class MainActivity : FragmentActivity() {
         runCatching { com.example.data.PhotoVault.of(this).sealOld(filesDir) }
       }.start()
       setContent {
-        LibraryApp(viewModel = viewModel)
+        LibraryApp(
+          viewModel = viewModel,
+          shortcut = shortcutState.value,
+          onShortcutDone = { shortcutState.value = null }
+        )
       }
     } catch (t: Throwable) {
       android.util.Log.e("MainActivity", "Fatal initialization crash!", t)

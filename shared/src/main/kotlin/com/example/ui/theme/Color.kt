@@ -82,8 +82,18 @@ object EducColors {
         )
     }
 
-    fun palette(accent: EducAccent, dark: Boolean, expressive: Boolean = false): EducPalette =
-        if (expressive) expressivePalette(accent, dark) else glassPalette(accent, dark)
+    fun palette(accent: EducAccent, dark: Boolean, expressive: Boolean = false, amoled: Boolean = false): EducPalette {
+        val base = if (expressive) expressivePalette(accent, dark) else glassPalette(accent, dark)
+        return if (dark && amoled) amoledPalette(base) else base
+    }
+
+    /** AMOLED: fundo preto puro e superfícies quase pretas, mantendo texto e destaque legíveis. */
+    fun amoledPalette(base: EducPalette): EducPalette = base.copy(
+        paper = Color(0xFF000000),
+        surface = Color(0xFF0A0A0B),
+        surfaceAlt = Color(0xFF16181B),
+        outline = Color(0xFF26292E)
+    )
 
     private fun glassPalette(accent: EducAccent, dark: Boolean): EducPalette {
         val t = tones(accent)

@@ -60,6 +60,18 @@ internal val navEntries = listOf(
     NavEntry("Ajustes", Icons.Outlined.Settings, Icons.Filled.Settings, 3)
 )
 
+/** Nome da aba no idioma escolhido (a tradução cobre menus e telas novas). */
+@Composable
+internal fun navLabel(entry: NavEntry): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return when (entry.tab) {
+        0 -> tr(context, "Acervo", "Catalog")
+        1 -> tr(context, "Empréstimos", "Loans")
+        2 -> tr(context, "Leitores", "Readers")
+        else -> tr(context, "Ajustes", "Settings")
+    }
+}
+
 private val capsuleSpring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.72f, stiffness = 420f)
 
 /** A gota que marca o item atual e escorrega até o próximo. Um só objeto se movendo, não dois piscando. */
@@ -117,7 +129,7 @@ internal fun GlassSidebar(
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            entry.label,
+                            navLabel(entry),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) LibraryForestDeep else LibraryInk
@@ -171,7 +183,7 @@ internal fun GlassTabBar(
                         tint = if (selected) LibraryForest else LibraryInk, modifier = Modifier.size(24.dp)
                     )
                     Text(
-                        entry.label,
+                        navLabel(entry),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (selected) LibraryForestDeep else LibraryInk,
@@ -197,7 +209,7 @@ internal fun ExpressiveTabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
                 selected = selected,
                 onClick = { onSelect(entry.tab) },
                 icon = { Icon(if (selected) entry.selectedIcon else entry.icon, contentDescription = null) },
-                label = { Text(entry.label, maxLines = 1, softWrap = false) }
+                label = { Text(navLabel(entry), maxLines = 1, softWrap = false) }
             )
         }
     }
@@ -235,7 +247,7 @@ internal fun ExpressiveRail(expanded: Boolean, selectedTab: Int, onSelect: (Int)
                     selected = selected,
                     onClick = { onSelect(entry.tab) },
                     icon = { Icon(if (selected) entry.selectedIcon else entry.icon, contentDescription = null) },
-                    label = { Text(entry.label, maxLines = 1, softWrap = false) }
+                    label = { Text(navLabel(entry), maxLines = 1, softWrap = false) }
                 )
             }
         }

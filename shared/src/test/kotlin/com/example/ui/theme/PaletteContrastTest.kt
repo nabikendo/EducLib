@@ -3,15 +3,16 @@ package com.example.ui.theme
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Mede o contraste de todos os temas: 2 estilos × 5 cores × claro e escuro. */
+/** Mede o contraste de todos os temas: 2 estilos × 5 cores × claro, escuro e AMOLED. */
 class PaletteContrastTest {
     @Test fun everyThemeIsReadable() {
         val problems = mutableListOf<String>()
-        for (expressive in listOf(false, true)) for (accent in EducAccent.entries) for (dark in listOf(false, true)) {
-            val p = EducColors.palette(accent, dark, expressive)
+        for (expressive in listOf(false, true)) for (accent in EducAccent.entries)
+        for ((dark, amoled) in listOf(false to false, true to false, true to true)) {
+            val p = EducColors.palette(accent, dark, expressive, amoled = amoled)
             fun check(name: String, fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color, min: Double) {
                 val ratio = contrastRatio(fg, bg)
-                if (ratio < min) problems += "$accent dark=$dark expressive=$expressive $name = %.2f (mínimo $min)".format(ratio)
+                if (ratio < min) problems += "$accent dark=$dark amoled=$amoled expressive=$expressive $name = %.2f (mínimo $min)".format(ratio)
             }
             for ((n, bg) in listOf("paper" to p.paper, "surface" to p.surface, "surfaceAlt" to p.surfaceAlt)) {
                 check("ink/$n", p.ink, bg, 7.0)

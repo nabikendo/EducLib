@@ -86,16 +86,19 @@ object Appearance {
 
     fun isDark(context: Context): Boolean = when (mode) {
         AppMode.CLARO -> false
-        AppMode.ESCURO -> true
+        AppMode.ESCURO, AppMode.AMOLED -> true
         AppMode.SISTEMA -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
     }
 
     fun apply(context: Context) {
         val dark = isDark(context)
-        val base = EducColors.palette(accent, dark, expressive = style == AppStyle.EXPRESSIVE)
+        val amoled = mode == AppMode.AMOLED
+        val base = EducColors.palette(accent, dark, expressive = style == AppStyle.EXPRESSIVE, amoled = amoled)
         EducColors.current = if (systemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            fromScheme(base, if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+            val dynamic = fromScheme(base, if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+            // Cores do sistema com fundo preto puro: o AMOLED continua valendo.
+            if (amoled) EducColors.amoledPalette(dynamic) else dynamic
         } else base
     }
 

@@ -64,7 +64,14 @@ internal fun ThemePage() {
                 }
             }
         }
-        ChoiceGroup(AppMode.entries.map { it.label }, Appearance.mode.ordinal) { Appearance.setMode(context, AppMode.entries[it]) }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChoiceGroup(AppMode.entries.map { it.label }, Appearance.mode.ordinal) { Appearance.setMode(context, AppMode.entries[it]) }
+            Text(
+                "Automático segue o Android. AMOLED é preto puro no fundo: em tela AMOLED gasta menos bateria.",
+                style = MaterialTheme.typography.bodySmall, color = LibraryMuted,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
         TextSizeGroup()
         SettingsGroup(
             title = "Cor",
@@ -96,7 +103,7 @@ internal fun ThemePage() {
  * a página aberta e o que estava digitado voltam pelo rememberSaveable.
  */
 @Composable
-private fun TextSizeGroup() {
+internal fun TextSizeGroup() {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val current = Appearance.textSize
@@ -189,7 +196,7 @@ private fun Swatch(label: String, p: EducPalette, selected: Boolean, onClick: ()
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }.semantics(mergeDescendants = true) {}.heightIn(min = 60.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -213,6 +220,11 @@ internal fun SecurityPage() {
                 problem = null
                 activity?.let { AppLock.change(it, value) { reason -> problem = reason } }
             }
+        }
+        SettingsGroup(
+            footer = "Esconde o conteúdo na lista de apps recentes e bloqueia captura de tela, mesmo sem o bloqueio do app. Começa desligado: ligue se o aparelho é compartilhado."
+        ) {
+            SwitchRow("Privacidade na tela", AppPrefs.privacyScreen) { AppPrefs.setPrivacyScreen(context, it) }
         }
         if (!available) {
             EducNotice("Este aparelho não tem PIN, padrão nem senha. Crie um nos ajustes do Android para usar o bloqueio.", icon = Icons.Outlined.Lock)

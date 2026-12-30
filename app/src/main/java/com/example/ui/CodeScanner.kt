@@ -29,14 +29,18 @@ data class ScanTarget(val prompt: String, val formats: List<String> = emptyList(
 @Composable
 fun rememberCodeScanner(onCode: (String) -> Unit): (ScanTarget) -> Unit {
     val latest by rememberUpdatedState(onCode)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.trim()?.takeIf { it.isNotEmpty() }?.let { latest(it) }
+        result.contents?.trim()?.takeIf { it.isNotEmpty() }?.let { code ->
+            AppPrefs.vibrateOnly(context)
+            latest(code)
+        }
     }
     return remember(launcher) { { target -> launcher.launch(target.toOptions()) } }
 }
 
 internal fun ScanTarget.toOptions(): ScanOptions = ScanOptions()
     .setOrientationLocked(false)
-    .setBeepEnabled(beep)
+    .setBeepEnabled(beep && AppPrefs.sounds)
     .setPrompt(prompt)
     .apply { if (formats.isNotEmpty()) setDesiredBarcodeFormats(formats) }

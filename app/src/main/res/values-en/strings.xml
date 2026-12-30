@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">EducLib</string>
+    <string name="loans_widget_description">Private summary of overdue returns, due today and in the next seven days</string>
+</resources>

@@ -79,11 +79,18 @@ object AppLock {
         }
     }
 
-    /** Com o bloqueio ligado, os nomes dos alunos também não aparecem na lista de apps recentes. */
+    /**
+     * Com o bloqueio ligado — ou com a privacidade na tela ligada por escolha (opt-in, sem
+     * precisar do bloqueio) — os nomes dos alunos não aparecem na lista de apps recentes
+     * e a captura de tela é bloqueada nos Android antigos.
+     */
     fun protectWindow(activity: Activity) {
+        val hide = enabled || com.example.ui.AppPrefs.privacyScreen
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            activity.setRecentsScreenshotEnabled(!enabled)
-        } else if (enabled) {
+            activity.setRecentsScreenshotEnabled(!hide)
+            if (hide) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else if (hide) {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

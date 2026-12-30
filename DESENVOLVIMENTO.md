@@ -169,4 +169,8 @@ O verificador de atualização procura um APK anexado à release mais recente. R
 
 ## Bibliotecas de terceiros
 
-As bibliotecas de terceiros mantêm as próprias licenças. AndroidX, Jetpack Compose, Room, ZXing Android Embedded, OkHttp, Moshi e Coil usam Apache 2.0. O SDK do ARCore e o “Google Play Services para RA” são distribuídos pelo Google sob os próprios termos.
+As bibliotecas de terceiros mantêm as próprias licenças. AndroidX, Jetpack Compose, Room, ZXing Android Embedded, OkHttp, Moshi e Coil usam Apache 2.0. O SQLCipher usa licença BSD (Zetetic). O SDK do ARCore e o “Google Play Services para RA” são distribuídos pelo Google sob os próprios termos. A lista que a pessoa vê fica em Ajustes → Sobre o EducLib.
+
+## Build da Play Store
+
+`./gradlew bundlePlay` gera o bundle da Play: igual ao release, mas com `UPDATE_CHANNEL = "play"`, sem o atualizador do GitHub e sem a permissão de instalar apps (`app/src/play/AndroidManifest.xml` a remove). O APK das releases continua sendo o build `release` (canal GitHub). Se uma cópia do canal GitHub for instalada pela Play, o app reconhece a loja como instaladora e também esconde o atualizador.

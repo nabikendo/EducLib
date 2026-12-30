@@ -70,5 +70,5 @@ internal fun rememberOpaqueGlass(): Boolean {
     val highContrast = remember(context) {
         Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) == 1
     }
-    return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || saving || highContrast || Appearance.reduceTransparency
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || saving || highContrast || Appearance.reduceTransparency || AppPrefs.economy
 }

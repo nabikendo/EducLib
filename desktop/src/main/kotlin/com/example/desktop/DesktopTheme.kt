@@ -38,10 +38,13 @@ internal fun schemeOf(p: EducPalette): ColorScheme = (if (p.isDark) darkColorSch
 
 @Composable
 internal fun DesktopTheme(prefs: DesktopPreferences?, content: @Composable () -> Unit) {
-    val dark = when (prefs?.mode ?: AppMode.SISTEMA) { AppMode.CLARO -> false; AppMode.ESCURO -> true; AppMode.SISTEMA -> isSystemInDarkTheme() }
+    val mode = prefs?.mode ?: AppMode.SISTEMA
+    val dark = when (mode) { AppMode.CLARO -> false; AppMode.ESCURO, AppMode.AMOLED -> true; AppMode.SISTEMA -> isSystemInDarkTheme() }
     val expressive = prefs?.style == AppStyle.EXPRESSIVE
     val accent = prefs?.accent ?: EducAccent.VERDE
-    val palette = remember(accent, dark, expressive) { EducColors.palette(accent, dark, expressive) }
+    val palette = remember(accent, dark, expressive, mode) {
+        EducColors.palette(accent, dark, expressive, amoled = mode == AppMode.AMOLED)
+    }
     // As telas leem as cores de EducColors; escrever aqui, antes delas, evita um quadro com a paleta antiga.
     if (EducColors.current != palette) EducColors.current = palette
     val round = if (expressive) 1.5f else 1f

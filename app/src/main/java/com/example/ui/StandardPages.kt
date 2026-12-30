@@ -234,6 +234,7 @@ internal fun AboutPage(onPrivacy: () -> Unit, onFeedback: () -> Unit) {
                 "ZXing e ZXing Android Embedded (códigos e QR)" to "Apache 2.0",
                 "SQLCipher (banco cifrado)" to "BSD (Zetetic)",
                 "Ícones Material" to "Apache 2.0",
+                "Material Glass (efeitos do vidro)" to "Apache 2.0",
                 "ARCore / Google Play Services para RA (opcional)" to "Termos do Google"
             )
             licenses.forEachIndexed { index, (name, license) ->

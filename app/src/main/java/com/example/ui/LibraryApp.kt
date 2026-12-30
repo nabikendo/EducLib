@@ -204,6 +204,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(start = sidebarWidth + 12.dp)
                 ) { screen() }
+                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
                 GlassSidebar(
                     glass = glass,
                     selectedTab = if (showingForm) 0 else selectedTab,
@@ -224,22 +225,9 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .background(ThemeBackground)
                         .windowInsetsPadding(WindowInsets.statusBars)
                 ) { screen() }
+                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
                 if (!showingForm) {
-                    if (selectedTab == 0) {
-                        // Vidro com a cor do destaque: a única peça tingida, porque é a ação principal.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .padding(end = 20.dp, bottom = 96.dp)
-                                .size(58.dp)
-                                .glass(glass, CircleShape, tint = ThemePurplePrimary)
-                                .clip(CircleShape)
-                                .clickable(onClickLabel = "Adicionar livro", role = androidx.compose.ui.semantics.Role.Button) { isAddingBookRoute = true }
-                                .testTag("fab_add_book"),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro", tint = LibraryOnAccent) }
-                    }
+                    AddBookDrop(glass, visible = selectedTab == 0) { isAddingBookRoute = true }
                     GlassTabBar(
                         glass = glass,
                         selectedTab = selectedTab,

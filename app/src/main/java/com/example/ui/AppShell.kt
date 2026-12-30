@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,37 +157,43 @@ internal fun GlassTabBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val droplet = rememberDroplet()
+    // Com o dedo segurando a barra, a cor passa para a aba debaixo da gota.
+    val lit = if (droplet.over >= 0) droplet.over else selectedTab
+    Box(modifier.fillMaxWidth().height(66.dp)) {
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(66.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .dropletBar(droplet, selectedTab, enabled = rememberLiquidMotion(), onPick = onSelect)
             .glass(glass, RoundedCornerShape(33.dp))
             .padding(5.dp)
     ) {
         val step = maxWidth / navEntries.size
         val x by androidx.compose.animation.core.animateDpAsState(step * selectedTab, capsuleSpring, label = "aba atual")
-        Capsule(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(step).fillMaxHeight(), RoundedCornerShape(28.dp))
+        Capsule(Modifier.graphicsLayer { alpha = 1f - droplet.lift }.offset { IntOffset(x.roundToPx(), 0) }.width(step).fillMaxHeight(), RoundedCornerShape(28.dp))
         Row(Modifier.fillMaxSize().selectableGroup()) {
             navEntries.forEach { entry ->
                 val selected = selectedTab == entry.tab
+                val shown = lit == entry.tab
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .dropletSlot(droplet, entry.tab)
                         .clip(RoundedCornerShape(28.dp))
                         .selectable(selected = selected, role = Role.Tab) { onSelect(entry.tab) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        if (selected) entry.selectedIcon else entry.icon, contentDescription = null,
-                        tint = if (selected) LibraryForest else LibraryInk, modifier = Modifier.size(24.dp)
+                        if (shown) entry.selectedIcon else entry.icon, contentDescription = null,
+                        tint = if (shown) LibraryForest else LibraryInk, modifier = Modifier.size(24.dp)
                     )
                     Text(
                         navLabel(entry),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) LibraryForestDeep else LibraryInk,
+                        fontWeight = if (shown) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (shown) LibraryForestDeep else LibraryInk,
                         maxLines = 1,
                         softWrap = false,
                         letterSpacing = (-0.3).sp,
@@ -195,6 +202,8 @@ internal fun GlassTabBar(
                 }
             }
         }
+    }
+    DropletLens(droplet, glass.page(), light = !com.example.ui.theme.EducColors.current.isDark)
     }
 }
 

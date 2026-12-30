@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -187,7 +188,9 @@ internal fun TabletCatalogShowcase(
     onEdit: (BookEntity) -> Unit,
     onDelete: (BookEntity) -> Unit,
     onClearFilters: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** A fila de lombadas, com as cores e a letra daqui e o que fazer ao abrir um livro. */
+    spines: (@Composable (Color, Color, TextStyle, (BookEntity) -> Unit) -> Unit)? = null
 ) {
     val featured = remember(books, loanCounts) { featuredBooks(books, loanCounts) }
     val rows = remember(books, loanCounts) { showcaseRows(books, loanCounts) }
@@ -241,6 +244,10 @@ internal fun TabletCatalogShowcase(
                 )
             }
 
+            fun spineRow() { if (spines != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
+                spines(ShowcaseText, ShowcaseMuted, MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
+            } }
+            if (!browsing) spineRow()
             if (orderedBooks.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ShowcaseEmpty(
@@ -275,6 +282,7 @@ internal fun TabletCatalogShowcase(
                         }
                     }
                 }
+                spineRow()
                 rows.forEach { row ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "row_${row.title}") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

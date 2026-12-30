@@ -67,7 +67,7 @@ internal fun ThemePage() {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ChoiceGroup(AppMode.entries.map { it.label }, Appearance.mode.ordinal) { Appearance.setMode(context, AppMode.entries[it]) }
             Text(
-                "Automático segue o Android. AMOLED é preto puro no fundo: em tela AMOLED gasta menos bateria.",
+                "Auto segue o Android. AMOLED é preto puro no fundo: em tela AMOLED gasta menos bateria.",
                 style = MaterialTheme.typography.bodySmall, color = LibraryMuted,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )

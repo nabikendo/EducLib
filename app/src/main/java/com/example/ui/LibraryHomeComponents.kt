@@ -13,7 +13,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -49,16 +48,6 @@ fun LibraryWelcomeHeader(
         subtitle = if (isExpressive && !hasSearch) null else countLabel,
         modifier = modifier,
         trailing = {
-                androidx.compose.material3.IconButton(
-                    onClick = { GlobalSearch.open = true },
-                    modifier = Modifier.size(48.dp).testTag("global_search_button")
-                ) {
-                    Icon(
-                        Icons.Outlined.Search,
-                        contentDescription = "Busca global: livros, leitores e ajustes",
-                        tint = com.example.ui.theme.LibraryMuted
-                    )
-                }
                 if (isExpressive && !hasSearch) CollectionBadge(bookCount)
                 if (onOpenShelves != null) {
                     androidx.compose.material3.IconButton(

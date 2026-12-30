@@ -42,6 +42,42 @@ class SchoolRecordsTest {
         assertEquals(SchoolRecords.NONE, SchoolRecords.decode(odd))
     }
 
+    private fun chair(uid: String, x: Double = 1.0, z: Double = -2.5, turn: Int = 90) = Furniture(uid, FurnitureKind.CHAIR, x, z, turn, 0)
+    private fun shelf(id: Int, uid: String, name: String, at: Long = 10) = com.example.data.ShelfEntity(id = id, name = name, uid = uid, updatedAt = at)
+
+    @Test fun theRoomIsKept_andWithoutItTheTextIsTheSameAsBefore() {
+        val room = full.withColor("e1", ShelfColor.BLUE, 20).with(chair("m1"), 21).with(chair("m2", x = 0.126, turn = -90), 22)
+        assertEquals(room, SchoolRecords.decode(room.encode()))
+        assertEquals(ShelfColor.BLUE, room.colorOf("e1"))
+        assertEquals(ShelfColor.WOOD, room.colorOf("outra"))
+        assertEquals(0.13, room.activeFurniture.last().x, 0.0); assertEquals(270, room.activeFurniture.last().rotationDeg)
+        assertFalse("paint" in full.encode() || "room" in full.encode().substringAfter("goals").substringAfter("]"))
+        assertEquals(1, room.without(room.furniture.first(), 30).activeFurniture.size)
+        assertEquals(full, full.withColor("", ShelfColor.RED, 5))
+        // O que não faz sentido fica de fora, sem perder o resto.
+        val odd = """{"v":1,"paint":[{"uid":"a","at":1,"color":"roxa"},{"uid":"b","at":1,"color":"azul"}],"room":[{"uid":"x","at":1,"kind":"sofá","x":1,"z":1,"turn":0},
+            {"uid":"y","at":1,"kind":"mesa","x":5000,"z":1,"turn":0},{"uid":"w","at":1,"kind":"mesa","x":-1.5,"z":2,"turn":45}]}"""
+        SchoolRecords.decode(odd)!!.let { assertEquals(listOf("b"), it.paints.map { p -> p.uid }); assertEquals(-1.5, it.furniture.single().x, 0.0) }
+        var crowded = SchoolRecords.NONE
+        repeat(SchoolRecords.MAX_FURNITURE + 5) { crowded = crowded.with(chair("m$it"), 1) }
+        assertEquals(SchoolRecords.MAX_FURNITURE, crowded.activeFurniture.size)
+    }
+
+    @Test fun theRoomJoinsInAnyOrder_andTheColorFollowsAShelfThatChangedUid() {
+        val a = SchoolRecords.NONE.withColor("e1", ShelfColor.BLUE, 5).with(chair("m1"), 5)
+        val b = SchoolRecords.NONE.withColor("e1", ShelfColor.RED, 9).with(chair("m1", x = 3.0), 3).with(chair("m2"), 4)
+        val joined = SchoolRecords.join(a, b)
+        assertEquals(joined, SchoolRecords.join(b, a))
+        assertEquals(ShelfColor.RED, joined.colorOf("e1")); assertEquals(1.0, joined.furniture.first { it.uid == "m1" }.x, 0.0); assertEquals(2, joined.activeFurniture.size)
+
+        // A mesma estante cadastrada nos dois aparelhos fica com um uid só, e a cor acompanha.
+        val here = library(records = SchoolRecords.NONE.withColor("z", ShelfColor.GREEN, 5)).copy(shelves = listOf(shelf(1, "z", "Literatura")))
+        val there = library(records = SchoolRecords.NONE.withColor("k", ShelfColor.YELLOW, 8)).copy(shelves = listOf(shelf(7, "k", "literatura")))
+        val merged = BackupMerge.merge(here, copyOf(there), preferIncoming = false, now = 50).snapshot
+        assertEquals(ShelfColor.YELLOW, merged.records.colorOf(merged.shelves.single().uid))
+        assertEquals(1, merged.records.paints.size)
+    }
+
     @Test fun joiningIsTheSameInAnyOrder_newestEditWins_andErasingStays() {
         val a = SchoolRecords(CalendarRule(true, 5)).with(closed("c1", 3)).with(closed("c2", 1)).with(off("w1"))
         val b = SchoolRecords(CalendarRule(false, 9)).with(closed("c1", 8, name = "Recesso")).with(closed("c2", 6, gone = true)).with(off("w2"))
@@ -79,7 +115,7 @@ class SchoolRecordsTest {
         val report = BackupMerge.merge(library(listOf(book(1, "b1"))), copyOf(here), preferIncoming = false, now = 50)
         assertEquals(full, report.snapshot.records)
         assertFalse(report.report.changesNothing)
-        assertTrue(report.report.summaryLines().toString(), "Calendário, metas e baixas: 3 a incluir, 1 a atualizar" in report.report.summaryLines())
+        assertTrue(report.report.summaryLines().toString(), "Calendário, metas, baixas e sala: 3 a incluir, 1 a atualizar" in report.report.summaryLines())
     }
 
     @Test fun writeOffFollowsTheBookWhenTheJoinChangesItsUid() {

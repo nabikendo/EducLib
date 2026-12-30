@@ -610,6 +610,21 @@ class LibraryStore(
         return savedId
     }
 
+    /** Guarda o lugar novo de várias estantes de uma vez, para a sala não passar por um meio-termo. */
+    fun saveShelves(shelves: List<ShelfEntity>) {
+        shelves.firstOrNull { !it.hasValidLayout() }?.let { throw StoreException("Medidas inválidas em “${it.name}”.") }
+        val byId = shelves.associateBy { it.id }
+        commit { d -> d.copy(shelves = d.shelves.map { byId[it.id] ?: it }) }
+    }
+
+    /** O número da posição desta prateleira, criada agora se ainda não existir. */
+    @Synchronized
+    fun positionFor(shelfId: Int, cell: com.example.map.ShelfCell): Int {
+        val shelf = _data.value.shelves.firstOrNull { it.id == shelfId } ?: throw StoreException("Estante não encontrada.")
+        return com.example.map.findPositionForCell(_data.value.positions, shelf, cell)?.id
+            ?: addPosition(shelfId, com.example.map.formatCellCoordinate(cell.level, cell.column, shelf.columnCount), com.example.map.accessibilityForLevel(shelf, cell.level))
+    }
+
     fun deleteShelf(shelfId: Int) = commit { d ->
         val removed = d.positions.filter { it.shelfId == shelfId }.map { it.id }.toSet()
         d.copy(

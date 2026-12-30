@@ -180,8 +180,8 @@ private class Merger(
         val overLent = mutableListOf<String>()
         val counted = recount(books, loans, addedLoans, bookIds, fromCopy, overLent)
         val inventory = joinInventory(counted, shelves, bookIds, shelfIds)
-        val theirRecords = payload.schoolRecords()?.renamed(newUids(payload.books.orEmpty(), counted) { bookIds[it] })
-        val ourRecords = local.records.renamed(newUids(local.books, counted) { it })
+        val theirRecords = payload.schoolRecords()?.renamed(newUids(payload.books.orEmpty(), counted) { bookIds[it] }, newUids(payload.shelves.orEmpty(), shelves) { shelfIds[it] })
+        val ourRecords = local.records.renamed(newUids(local.books, counted) { it }, newUids(local.shelves, shelves) { it })
         val records = SchoolRecords.join(ourRecords, theirRecords)
         return MergeResult(
             BackupSnapshot(counted, loans, borrowers, reservations, shelves, positions, suggestions, inventory.state, records),
@@ -194,8 +194,8 @@ private class Merger(
         )
     }
 
-    /** Livros que mudaram de `uid` na junção. */
-    private fun newUids(old: List<BookEntity>, new: List<BookEntity>, id: (Int) -> Int?): Map<String, String> {
+    /** Livros ou estantes que mudaram de `uid` na junção. */
+    private fun <T : Tracked> newUids(old: List<T>, new: List<T>, id: (Int) -> Int?): Map<String, String> {
         val byId = new.associateBy { it.id }
         return old.mapNotNull { b -> id(b.id)?.let(byId::get)?.let { b.uid to it.uid } }.filter { (was, now) -> was.isNotEmpty() && was != now }.toMap()
     }

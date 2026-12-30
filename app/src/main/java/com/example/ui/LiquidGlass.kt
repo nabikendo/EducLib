@@ -72,3 +72,21 @@ internal fun rememberOpaqueGlass(): Boolean {
     }
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || saving || highContrast || Appearance.reduceTransparency || AppPrefs.economy
 }
+
+/** A mesma tela por baixo do vidro, no formato dos efeitos de LiquidExtras. */
+@Composable
+internal fun GlassState.page(): GlassPage {
+    val paper = com.example.ui.theme.EducColors.current.paper
+    return remember(this, paper) { GlassPage(sourceLayer, paper) { sourceOrigin } }
+}
+
+/** true quando dá para usar os efeitos do Android 13: o vidro está ligado e o aparelho tem os sombreadores. */
+@Composable
+internal fun rememberLiquid(): Boolean = !rememberOpaqueGlass() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+/** Os efeitos que se mexem respeitam também "Reduzir movimento". */
+@Composable
+internal fun rememberLiquidMotion(): Boolean {
+    val context = LocalContext.current
+    return rememberLiquid() && !AppPrefs.motionReduced(context)
+}

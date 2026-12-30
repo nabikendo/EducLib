@@ -500,6 +500,9 @@ class LibraryRepository(
         shelfDao.updateShelf(shelf.touched())
     }
 
+    /** Várias estantes de uma vez: arrumar a sala não passa por um meio-termo. */
+    suspend fun updateShelves(shelves: List<ShelfEntity>) = database.withTransaction { shelves.forEach { updateShelf(it) } }
+
     suspend fun deleteShelf(shelf: ShelfEntity) = database.withTransaction {
         shelfDao.detachBooksFromShelf(shelf.id, clock())
         shelfDao.deleteShelf(shelf)

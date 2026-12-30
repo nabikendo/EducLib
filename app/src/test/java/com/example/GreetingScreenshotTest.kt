@@ -90,7 +90,7 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
         }
         val model = LibraryViewModel(repository)
         rule.setContent { MyApplicationTheme { MainLibraryAppContent(model) } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Dom Casmurro", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("A Hora da Estrela", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun phone() {

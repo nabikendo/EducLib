@@ -66,4 +66,16 @@ class ShelfCellsTest {
         val positions = listOf(ShelfPositionEntity(10, 1, 1, "Prateleira 1"))
         assertTrue(eyeLevelSuggestions(shelf, shelfContents(shelf, positions, listOf(book(1, 10, loans = 2)))).isEmpty())
     }
+
+    @Test
+    fun placeText_usesTheShelf_theFreeText_orSaysThereIsNone() {
+        val positions = listOf(ShelfPositionEntity(1, 1, 3, "Coluna 2, Prateleira 3"), ShelfPositionEntity(2, 1, 3, "Canto da janela"), ShelfPositionEntity(3, 99, 3, "Prateleira 1"))
+        fun text(position: Int?, location: String = "") = bookPlaceText(book(1, position).copy(location = location), listOf(shelf), positions)
+        assertEquals("Infantil · Prateleira 3 · Coluna 2", text(1))
+        assertEquals("Infantil · Prateleira 3 · Coluna 2 · Sala 2", text(1, " Sala 2 "))
+        assertEquals("Infantil · Canto da janela", text(2))
+        assertEquals("Sala 2", text(3, "Sala 2"))
+        assertEquals("Sem lugar marcado", text(null))
+        assertNull(shelfPlaceText(book(1, 3), listOf(shelf), positions))
+    }
 }

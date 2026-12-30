@@ -203,7 +203,7 @@ object PdfPrintHelper {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         canvas.drawText("Cod. Item / Local:", 50f, currentY, paint)
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        val shelfLocation = book?.location ?: "Geral"
+        val shelfLocation = book?.location?.takeIf { it.isNotBlank() } ?: "Não informado"
         canvas.drawText(shelfLocation, 150f, currentY, paint)
 
         // Loan detail deadlines

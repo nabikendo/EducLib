@@ -14,6 +14,31 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.10.0
+
+**Sala virtual da biblioteca**
+Em Estantes, a sala virtual mostra a biblioteca inteira vista de cima. Toque numa estante para chegar de frente para ela e ver as capas dos livros. A sala ainda não foi testada com um acervo grande num celular real — se ficar lenta no seu, conte em Ajustes › Diagnóstico e relato.
+
+- Toque num livro para abrir a ficha. Segure e arraste para mudar de prateleira.
+- Em **Arrumar**, arraste, gire e pinte as estantes, e coloque mesas e cadeiras.
+- As cores e os móveis entram na cópia de segurança e na sincronização.
+- O desenho de papel ganhou as capas. O Mapa 3D continua igual.
+
+**Fila de livros no Acervo**
+No alto do Acervo, os livros ficam em fila pela lombada, e o do meio gira para mostrar a capa. A fila segue os filtros e pode ser recolhida.
+
+**Lugar do livro agora é opcional**
+Com estantes cadastradas, aparece um seletor de estante e prateleira. Se não quiser marcar, escolha **Sem lugar**.
+
+**Visual**
+- Uma gota de vidro segue o dedo na barra de abas, o botão + sai da barra no Acervo e o topo desfoca aos poucos. Pede Android 13 ou mais novo, com o vidro ligado.
+- O botão Emprestar não fica mais debaixo do +.
+- A busca global sai do Acervo e continua em Ajustes e ao segurar o ícone do app.
+
+### Computador 1.15.0
+
+- A sala virtual, a fila de livros, o seletor de estante e as capas também chegam ao computador.
+
 ## 17.9.0
 
 **Acervo do tablet como vitrine de livros**

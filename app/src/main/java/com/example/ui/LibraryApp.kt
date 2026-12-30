@@ -73,12 +73,13 @@ fun LibraryApp(viewModel: LibraryViewModel, shortcut: String? = null, onShortcut
 
 @Composable
 fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null, onShortcutDone: () -> Unit = {}) {
-    val books by viewModel.books.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(0) } // 0 = Catalog/Acervo, 1 = Circulation/Empréstimos, 2 = Borrowers, 3 = Configurations
     var isAddingBookRoute by rememberSaveable { mutableStateOf(false) }
     var bookToEditId by rememberSaveable { mutableStateOf<Int?>(null) }
     var isShelvesRoute by rememberSaveable { mutableStateOf(false) }
-    val bookToEdit = books.firstOrNull { it.id == bookToEditId }
+    // Procura no acervo todo: a busca do Acervo pode estar escondendo o livro aberto por outra tela.
+    val allBooks by viewModel.allBooks.collectAsStateWithLifecycle()
+    val bookToEdit = allBooks.firstOrNull { it.id == bookToEditId }
 
     LaunchedEffect(selectedTab) {
         if (selectedTab !in 0..3) selectedTab = 0
@@ -144,9 +145,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
             onEditBookRoute = { bookToEditId = it.id },
             onOpenShelves = { isShelvesRoute = true },
             onBack = {
-                isAddingBookRoute = false
-                bookToEditId = null
-                isShelvesRoute = false
+                if (isAddingBookRoute || bookToEditId != null) { isAddingBookRoute = false; bookToEditId = null } else isShelvesRoute = false
             }
         )
     }
@@ -204,6 +203,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(start = sidebarWidth + 12.dp)
                 ) { screen() }
+                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
                 GlassSidebar(
                     glass = glass,
                     selectedTab = if (showingForm) 0 else selectedTab,
@@ -224,22 +224,9 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .background(ThemeBackground)
                         .windowInsetsPadding(WindowInsets.statusBars)
                 ) { screen() }
+                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
                 if (!showingForm) {
-                    if (selectedTab == 0) {
-                        // Vidro com a cor do destaque: a única peça tingida, porque é a ação principal.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .padding(end = 20.dp, bottom = 96.dp)
-                                .size(58.dp)
-                                .glass(glass, CircleShape, tint = ThemePurplePrimary)
-                                .clip(CircleShape)
-                                .clickable(onClickLabel = "Adicionar livro", role = androidx.compose.ui.semantics.Role.Button) { isAddingBookRoute = true }
-                                .testTag("fab_add_book"),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro", tint = LibraryOnAccent) }
-                    }
+                    AddBookDrop(glass, visible = selectedTab == 0) { isAddingBookRoute = true }
                     GlassTabBar(
                         glass = glass,
                         selectedTab = selectedTab,
@@ -307,9 +294,6 @@ fun RenderScreen(
     ) { targetRoute ->
         Box(modifier = Modifier.fillMaxSize()) {
             when {
-                targetRoute.isShelves -> {
-                    ShelvesScreen(viewModel = viewModel, onBack = onBack)
-                }
                 targetRoute.isAdding -> {
                     AddEditBookScreen(bookToEdit = null, viewModel = viewModel, onBack = onBack)
                 }
@@ -322,6 +306,10 @@ fun RenderScreen(
                             EducLoading(size = 40.dp)
                         }
                     }
+                }
+                // Depois do formulário: um livro aberto a partir das estantes volta para elas.
+                targetRoute.isShelves -> {
+                    ShelvesScreen(viewModel = viewModel, onEditBook = onEditBookRoute, onBack = onBack)
                 }
                 else -> {
                     when (targetRoute.selectedTab) {

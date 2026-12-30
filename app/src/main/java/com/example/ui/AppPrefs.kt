@@ -54,6 +54,9 @@ object AppPrefs {
         private set
     var onboardingSeen by mutableStateOf(false)
         private set
+    /** A fila de lombadas no alto do Acervo, aberta ou recolhida. */
+    var spineRow by mutableStateOf(true)
+        private set
 
     private var loaded = false
 
@@ -68,6 +71,7 @@ object AppPrefs {
         language = runCatching { AppLanguage.valueOf(prefs.getString("idioma", null)!!) }
             .getOrDefault(AppLanguage.SISTEMA)
         onboardingSeen = prefs.getBoolean("boas_vindas_vistas", false)
+        spineRow = prefs.getBoolean("fila_acervo", true)
         loaded = true
     }
 
@@ -81,6 +85,7 @@ object AppPrefs {
             .putBoolean("limitar_60hz", cap60Hz)
             .putString("idioma", language.name)
             .putBoolean("boas_vindas_vistas", onboardingSeen)
+            .putBoolean("fila_acervo", spineRow)
             .apply()
     }
 
@@ -94,6 +99,7 @@ object AppPrefs {
     }
     fun setCap60Hz(context: Context, value: Boolean) { cap60Hz = value; save(context); (context as? Activity)?.let(::applyRefreshRate) }
     fun setLanguage(context: Context, value: AppLanguage) { language = value; save(context) }
+    fun setSpineRow(context: Context, value: Boolean) { spineRow = value; save(context) }
     fun markOnboardingSeen(context: Context) { onboardingSeen = true; save(context) }
 
     /** Movimento reduzido por escolha, por economia ou porque o Android está sem animações. */

@@ -102,6 +102,17 @@ fun CatalogTab(
         )
     }
 
+    val spineArt = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
+    // Na busca, os resultados vêm primeiro.
+    val showSpines = searchQuery.isBlank() && orderedBooks.size >= com.example.room.CATALOG_SPINES_MIN
+    val spines: @Composable (Color, Color, androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { ink, muted, title, open ->
+        com.example.room.CatalogSpines(
+            books = orderedBooks, shelves = shelves, positions = positions, art = spineArt, order = selectedCatalogFilter to catalogFilter,
+            expanded = AppPrefs.spineRow, onExpand = { AppPrefs.setSpineRow(context, it) }, animate = !AppPrefs.motionReduced(context),
+            onOpen = open, ink = ink, muted = muted, titleStyle = title
+        )
+    }
+
     SharedTransitionLayout {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val isTablet = maxWidth >= 600.dp
@@ -140,6 +151,7 @@ fun CatalogTab(
                 if (splitView) selectedDetailBookId = book.id
                 else showBookDetailsDialog = book
             },
+            spines = if (showSpines) spines else null,
             onLoan = { showDialogForLoanBook = it },
             onEdit = onEditBookClick,
             onDelete = { viewModel.deleteBook(context, it) },
@@ -192,6 +204,10 @@ fun CatalogTab(
                 status = selectedCatalogFilter,
                 onStatus = { selectedCatalogFilter = it }
             )
+        }
+
+        if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
+            spines(LibraryInk, LibraryMuted, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
         }
 
         if (orderedBooks.isEmpty()) {
@@ -336,7 +352,7 @@ fun CatalogTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Place, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("${book.location} · ${book.year}", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
+                        Text("${com.example.map.bookPlaceText(book, shelves, positions)} · ${book.year}", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
                     }
                     Button(
                         onClick = { showDialogForLoanBook = book },
@@ -395,8 +411,8 @@ fun BookCard(
 ) {
     var showBookActions by remember(book.id) { mutableStateOf(false) }
     var titleLines by remember(book.title) { mutableStateOf(1) }
-    val place = shelfLocationText?.takeIf { it.isNotBlank() }
-        ?: book.location.ifBlank { "Sem localização" }
+    // Sem lugar, o cartão mostra só o ano: o aviso se repetia em cada livro. O detalhe do livro ainda diz.
+    val place = shelfLocationText?.takeIf { it.isNotBlank() } ?: book.location.trim().ifEmpty { null }
 
     Card(
         modifier = Modifier
@@ -537,7 +553,7 @@ fun BookCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$place · ${book.year}",
+                    text = listOfNotNull(place, book.year).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = ThemeSecondaryText,
                     maxLines = 1,
@@ -575,7 +591,8 @@ fun BookCard(
                             contentColor = LibraryForestDeep
                         ),
                         shape = EducShapes.control,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp)
+                        // Só a largura do texto: na largura toda, o botão + flutuante ficava por cima dele.
+                        modifier = Modifier.padding(top = 8.dp).widthIn(min = 132.dp).heightIn(min = 44.dp)
                     ) {
                         Text("Emprestar", maxLines = 1, softWrap = false)
                     }
@@ -583,22 +600,6 @@ fun BookCard(
             }
         }
     }
-}
-
-/** Tons de lombada: terrosos e fechados, para a estante parecer uma estante e não um painel de cores. */
-private val BookSpineTones = listOf(
-    Color(0xFF2F5D50), Color(0xFF8A4B2F), Color(0xFF7D5E12),
-    Color(0xFF3F566E), Color(0xFF65455E), Color(0xFF56642B),
-    Color(0xFF7A2E3A), Color(0xFF26606B), Color(0xFF4A4A78),
-    Color(0xFF96512B), Color(0xFF3D4A3A), Color(0xFF5B4636)
-)
-
-internal fun bookSpineTone(title: String, author: String = ""): Color {
-    var h = 2166136261L // FNV-1a: espalha bem até títulos parecidos
-    (title + "|" + author).lowercase().forEach { h = (h xor it.code.toLong()) * 16777619L and 0xffffffffL }
-    // Os bits baixos do FNV variam pouco: sem misturar os altos, quase todo livro cai na mesma cor.
-    val mixed = ((h xor (h ushr 15)) * 2654435761L ushr 16) and 0xffffL
-    return BookSpineTones[(mixed % BookSpineTones.size).toInt()]
 }
 
 /** Linha do Acervo com o botão Filtros, a contagem e os filtros ligados, cada um com um × para tirar. */

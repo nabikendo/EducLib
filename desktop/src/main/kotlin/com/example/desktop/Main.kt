@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material3.AlertDialog
@@ -113,9 +114,7 @@ import com.example.desktop.update.JdkUpdateHttp
 import com.example.desktop.update.SemVer
 import com.example.desktop.update.UpdateCheck
 import com.example.map.ShelfCell
-import com.example.map.accessibilityForLevel
 import com.example.map.describeShelfCell
-import com.example.map.findPositionForCell
 import com.example.map.locateBook
 import com.example.map.shelfContents
 import com.example.popup.ShelfBook
@@ -365,7 +364,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
         // O conteúdo passa por baixo da barra lateral, que é vidro; a margem deixa o texto livre dela.
         Box(Modifier.fillMaxSize().glassSource(glass).background(LibraryPaper).padding(start = 224.dp, end = 24.dp, top = 24.dp)) {
                 when (section) {
-                    Section.BOOKS -> BooksScreen(data, store, ::act, ::undoable, catalog, onShowOnMap = { mapBookId = it; showMap = true })
+                    Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
                     Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, onOpenMap = { mapBookId = null; showMap = true })
@@ -506,7 +505,7 @@ internal fun RowCard(content: @Composable () -> Unit) = Card(
 // ==================================================================== Acervo
 
 @Composable
-private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, catalog: CatalogHost, onShowOnMap: (Int) -> Unit) {
+private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, catalog: CatalogHost, onShowOnMap: (Int) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
@@ -517,6 +516,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     var writingOff by remember { mutableStateOf<BookEntity?>(null) }
     val positionsById = remember(data.positions) { data.positions.associateBy { it.id } }
     val shelvesById = remember(data.shelves) { data.shelves.associateBy { it.id } }
+    val spineArt = com.example.room.rememberCoverArt { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
     val filtered = remember(query, data.books) {
         data.books.filter { query.isBlank() || isFuzzyMatch(query, it.title) || isFuzzyMatch(query, it.author) || it.isbn.contains(query.trim()) }
             .sortedBy { it.title.lowercase() }
@@ -535,6 +535,12 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
         Spacer(Modifier.height(12.dp))
         if (filtered.isEmpty()) Text(if (data.books.isEmpty()) "Nenhum livro cadastrado. Cadastre o primeiro ou importe um backup do celular em Ajustes." else "Nada encontrado.", color = LibraryMuted)
         LazyColumn {
+            if (query.isBlank() && filtered.size >= com.example.room.CATALOG_SPINES_MIN) item(key = "catalog_spines") {
+                com.example.room.CatalogSpines(
+                    books = filtered, shelves = data.shelves, positions = data.positions, art = spineArt, order = Unit,
+                    expanded = !prefs.spinesHidden, onExpand = { prefs.spinesHidden = !it }, animate = true, onOpen = { editing = it }, modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             items(filtered, key = { it.id }) { book ->
                 val loc = locateBook(book, positionsById)
                 RowCard {
@@ -625,8 +631,11 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
     var year by remember { mutableStateOf(if (book.year > 0) book.year.toString() else "") }
     var location by remember { mutableStateOf(book.location) }
     var total by remember { mutableStateOf(book.totalQuantity.toString()) }
-    var positionId by remember { mutableStateOf(book.posicaoEstanteId) }
-    var positionMenu by remember { mutableStateOf(false) }
+    val sortedShelves = remember(data.shelves) { data.shelves.sortedBy { it.name.lowercase() } }
+    var place by remember { mutableStateOf(data.positions.firstOrNull { it.id == book.posicaoEstanteId }?.let { p -> com.example.map.BookPlace(data.shelves.firstOrNull { it.id == p.shelfId }, com.example.map.cellOf(p)) } ?: com.example.map.BookPlace()) }
+    // Sem mexer aqui, a posição que o livro já tinha fica como está, até as de texto livre.
+    var placeChanged by remember { mutableStateOf(false) }
+    var placeProblem by remember { mutableStateOf(false) }
     var pages by remember { mutableStateOf(book.pageCount) }
     var finding by remember { mutableStateOf(false) }
     var cover by remember { mutableStateOf(store.covers.find(book.id)?.takeIf { book.id != 0 }?.let { Files.readAllBytes(it) }) }
@@ -666,9 +675,6 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
             }
         }
     }
-    val shelvesById = data.shelves.associateBy { it.id }
-    fun positionLabel(id: Int?) = data.positions.firstOrNull { it.id == id }?.let { "${shelvesById[it.shelfId]?.name ?: "Estante"} — ${it.coordinate}" } ?: "Sem posição"
-
     AlertDialog(
         onDismissRequest = onClose,
         modifier = Modifier.padding(bottom = LocalKeyboardSpace.current),
@@ -699,28 +705,22 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
                     OutlinedTextField(genre, { genre = it }, label = { Text("Gênero") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(total, { total = it.filter(Char::isDigit).take(4) }, label = { Text("Exemplares") }, singleLine = true, modifier = Modifier.weight(0.5f))
                 }
-                OutlinedTextField(location, { location = it }, label = { Text("Localização (texto livre)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Box {
-                    OutlinedButton(onClick = { positionMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Posição na estante: ${positionLabel(positionId)}") }
-                    DropdownMenu(expanded = positionMenu, onDismissRequest = { positionMenu = false }) {
-                        DropdownMenuItem(text = { Text("Sem posição") }, onClick = { positionId = null; positionMenu = false })
-                        data.positions.sortedWith(compareBy({ shelvesById[it.shelfId]?.name }, { it.coordinate })).forEach { p ->
-                            DropdownMenuItem(text = { Text(positionLabel(p.id)) }, onClick = { positionId = p.id; positionMenu = false })
-                        }
-                    }
-                }
+                OutlinedTextField(location, { location = it }, label = { Text("Onde fica (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                com.example.map.ShelfPlacePicker(sortedShelves, data.positions, data.books, place, onPick = { place = it; placeChanged = true })
+                if (placeProblem && place.unfinished) Text("Falta tocar na prateleira. Se preferir, escolha “Sem lugar”.", color = StatusOverdueRedText)
             }
         },
         confirmButton = {
             Button(onClick = {
-                act(if (book.id == 0) "Livro cadastrado." else "Livro atualizado.") {
+                if (placeChanged && place.unfinished) placeProblem = true
+                else act(if (book.id == 0) "Livro cadastrado." else "Livro atualizado.") {
                     val newTotal = total.toIntOrNull() ?: throw StoreException("Informe a quantidade de exemplares.")
                     val available = if (book.id == 0) newTotal else store.availableFor(book.id, newTotal)
                     val id = store.saveBook(
                         book.copy(
                             title = title, author = author, isbn = isbn.trim(), genre = genre.trim(),
                             year = year.toIntOrNull() ?: 0, location = location.trim(),
-                            totalQuantity = newTotal, availableQuantity = available, posicaoEstanteId = positionId, pageCount = pages
+                            totalQuantity = newTotal, availableQuantity = available, posicaoEstanteId = if (!placeChanged) book.posicaoEstanteId else place.shelf?.let { store.positionFor(it.id, place.cell!!) }, pageCount = pages
                         )
                     )
                     store.setCover(id, cover)
@@ -1065,9 +1065,26 @@ private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOp
     var openShelfId by remember { mutableStateOf<Int?>(null) }
     var openCell by remember { mutableStateOf<Pair<ShelfEntity, ShelfCell>?>(null) }
     val sorted = remember(data.shelves) { data.shelves.sortedBy { it.name.lowercase() } }
+    var roomOpen by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<BookEntity?>(null) }
+    val loadCover: suspend (BookEntity, Int) -> androidx.compose.ui.graphics.ImageBitmap? = { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
+    val art = com.example.room.rememberCoverArt(loadCover)
+    if (roomOpen) com.example.room.LibraryRoomDialog(
+        shelves = sorted, positions = data.positions, books = data.books, records = data.records, loadCover = loadCover,
+        actions = com.example.room.RoomActions(
+            onSaveShelves = { list -> act(null) { store.saveShelves(list) } },
+            onRecords = { change -> act(null) { store.editRecords(change) } },
+            onMoveBook = { book, shelf, cell -> act(null) { store.placeBook(book.id, store.positionFor(shelf.id, cell)) } },
+            onOpenBook = { opened = it }, onOpenCell = { shelf, cell -> openCell = shelf to cell }
+        ),
+        onDismiss = { roomOpen = false }
+    )
+    opened?.let { book -> BookEditor(book, data, store, act) { opened = null } }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         ScreenHeader("Estantes", "${data.shelves.size} estantes · ${data.positions.size} posições") {
-            Button(onClick = onOpenMap, enabled = data.shelves.isNotEmpty()) { Icon(Icons.Outlined.ViewInAr, null); Spacer(Modifier.width(6.dp)); Text("Mapa 3D") }
+            OutlinedButton(onClick = onOpenMap, enabled = data.shelves.isNotEmpty()) { Icon(Icons.Outlined.ViewInAr, null); Spacer(Modifier.width(6.dp)); Text("Mapa 3D") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { roomOpen = true }, enabled = data.shelves.isNotEmpty()) { Icon(Icons.Outlined.MeetingRoom, null); Spacer(Modifier.width(6.dp)); Text("Sala virtual") }
         }
         if (sorted.isNotEmpty()) {
             SearchField(query, { query = it; foundId = null }, "Onde está o livro?")
@@ -1078,7 +1095,7 @@ private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOp
             }
             ShelfBook(
                 shelves = sorted, positions = data.positions, books = data.books, shelfId = openShelfId ?: sorted.first().id, foundId = foundId,
-                onShelfChange = { openShelfId = it }, onCellClick = { shelf, cell -> openShelfId = shelf.id; openCell = shelf to cell },
+                onShelfChange = { openShelfId = it }, onCellClick = { shelf, cell -> openShelfId = shelf.id; openCell = shelf to cell }, art = art,
                 modifier = Modifier.padding(vertical = 16.dp)
             )
         }
@@ -1164,9 +1181,7 @@ private fun CellDialog(shelf: ShelfEntity, cell: ShelfCell, data: LibraryData, s
                         Text(b.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = {
                             act("“${b.title}” guardado aqui.") {
-                                val position = findPositionForCell(data.positions, shelf, cell)?.id
-                                    ?: store.addPosition(shelf.id, formatCellCoordinate(cell.level, cell.column, shelf.columnCount), accessibilityForLevel(shelf, cell.level))
-                                store.placeBook(b.id, position)
+                                store.placeBook(b.id, store.positionFor(shelf.id, cell))
                             }
                             query = ""
                         }) { Text("Colocar") }

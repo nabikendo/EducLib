@@ -58,6 +58,17 @@ fun findPositionForCell(
     .filter { it.shelfId == shelf.id }
     .firstOrNull { cellOf(it) == cell }
 
+/** Onde o livro foi colocado nas estantes cadastradas: "Literatura · Prateleira 3". null se ele não tem lugar marcado. */
+fun shelfPlaceText(book: BookEntity, shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>): String? {
+    val position = book.posicaoEstanteId?.let { id -> positions.firstOrNull { it.id == id } } ?: return null
+    val shelf = shelves.firstOrNull { it.id == position.shelfId } ?: return null
+    return "${shelf.name} · ${cellOf(position)?.let { describeShelfCell(it, shelf.columnCount) } ?: position.coordinate}"
+}
+
+/** O lugar na estante e o texto livre, o que houver. "Sem lugar marcado" quando não há nenhum dos dois. */
+fun bookPlaceText(book: BookEntity, shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>): String =
+    listOfNotNull(shelfPlaceText(book, shelves, positions), book.location.trim().ifEmpty { null }).distinct().joinToString(" · ").ifEmpty { "Sem lugar marcado" }
+
 /** Livros de cada célula de uma estante, e os de posições que não viram célula. */
 data class ShelfContents(
     val byCell: Map<ShelfCell, List<BookEntity>>,

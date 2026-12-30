@@ -73,12 +73,13 @@ fun LibraryApp(viewModel: LibraryViewModel, shortcut: String? = null, onShortcut
 
 @Composable
 fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null, onShortcutDone: () -> Unit = {}) {
-    val books by viewModel.books.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(0) } // 0 = Catalog/Acervo, 1 = Circulation/Empréstimos, 2 = Borrowers, 3 = Configurations
     var isAddingBookRoute by rememberSaveable { mutableStateOf(false) }
     var bookToEditId by rememberSaveable { mutableStateOf<Int?>(null) }
     var isShelvesRoute by rememberSaveable { mutableStateOf(false) }
-    val bookToEdit = books.firstOrNull { it.id == bookToEditId }
+    // Procura no acervo todo: a busca do Acervo pode estar escondendo o livro aberto por outra tela.
+    val allBooks by viewModel.allBooks.collectAsStateWithLifecycle()
+    val bookToEdit = allBooks.firstOrNull { it.id == bookToEditId }
 
     LaunchedEffect(selectedTab) {
         if (selectedTab !in 0..3) selectedTab = 0
@@ -144,9 +145,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
             onEditBookRoute = { bookToEditId = it.id },
             onOpenShelves = { isShelvesRoute = true },
             onBack = {
-                isAddingBookRoute = false
-                bookToEditId = null
-                isShelvesRoute = false
+                if (isAddingBookRoute || bookToEditId != null) { isAddingBookRoute = false; bookToEditId = null } else isShelvesRoute = false
             }
         )
     }
@@ -295,9 +294,6 @@ fun RenderScreen(
     ) { targetRoute ->
         Box(modifier = Modifier.fillMaxSize()) {
             when {
-                targetRoute.isShelves -> {
-                    ShelvesScreen(viewModel = viewModel, onBack = onBack)
-                }
                 targetRoute.isAdding -> {
                     AddEditBookScreen(bookToEdit = null, viewModel = viewModel, onBack = onBack)
                 }
@@ -310,6 +306,10 @@ fun RenderScreen(
                             EducLoading(size = 40.dp)
                         }
                     }
+                }
+                // Depois do formulário: um livro aberto a partir das estantes volta para elas.
+                targetRoute.isShelves -> {
+                    ShelvesScreen(viewModel = viewModel, onEditBook = onEditBookRoute, onBack = onBack)
                 }
                 else -> {
                     when (targetRoute.selectedTab) {

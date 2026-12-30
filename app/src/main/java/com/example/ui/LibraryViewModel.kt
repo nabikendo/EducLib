@@ -456,7 +456,8 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         totalQuantity: Int,
         pageCount: Int? = null,
         audience: String = "Geral",
-        workType: String = "Literário"
+        workType: String = "Literário",
+        place: com.example.map.BookPlace? = null
     ) {
         viewModelScope.launch {
             val book = BookEntity(
@@ -471,7 +472,8 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 location = location,
                 photoPath = photoPath,
                 totalQuantity = totalQuantity,
-                availableQuantity = totalQuantity
+                availableQuantity = totalQuantity,
+                posicaoEstanteId = place?.let { positionOf(it) }
             )
             repository.insertBook(book)
             LoansWidgetProvider.requestUpdate(context)
@@ -491,7 +493,9 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         totalQuantity: Int,
         pageCount: Int? = null,
         audience: String = book.publicoAlvo,
-        workType: String = book.tipoObra
+        workType: String = book.tipoObra,
+        /** O lugar escolhido nas estantes. null deixa o que o livro já tinha. */
+        place: com.example.map.BookPlace? = null
     ) {
         viewModelScope.launch {
             // Adjust available quantity: we add/sub the difference in total counts
@@ -510,11 +514,17 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 availableQuantity = newAvailable,
                 pageCount = pageCount,
                 publicoAlvo = audience,
-                tipoObra = workType
+                tipoObra = workType,
+                posicaoEstanteId = if (place == null) book.posicaoEstanteId else positionOf(place)
             )
             repository.updateBook(updated)
             LoansWidgetProvider.requestUpdate(context)
         }
+    }
+
+    private suspend fun positionOf(place: com.example.map.BookPlace): Int? {
+        val cell = place.cell ?: return null
+        return place.shelf?.let { positionOn(it, cell.level, cell.column) }
     }
 
     fun deleteBook(context: Context, book: BookEntity, onDeleted: () -> Unit = {}) {
@@ -965,22 +975,23 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
      * ampliando a grade quando a célula está fora dela. O texto gravado é o mesmo que o mapa 3D lê.
      */
     fun placeBookOnCell(book: BookEntity, shelf: ShelfEntity, level: Int, column: Int) {
-        viewModelScope.launch {
-            val grown = shelf.expandedToFit(level, column)
-            if (grown != shelf && grown.hasValidLayout()) repository.updateShelf(grown)
-            val coordinate = com.example.map.formatCellCoordinate(level, column, grown.columnCount)
-            val existing = repository.getAllPositions().firstOrNull { position ->
-                position.shelfId == shelf.id && com.example.map.cellOf(position) == com.example.map.ShelfCell(level, column)
-            }
-            val positionId = existing?.id ?: repository.insertPosition(
-                ShelfPositionEntity(
-                    shelfId = shelf.id,
-                    coordinate = coordinate,
-                    accessibilityLevel = com.example.map.accessibilityForLevel(grown, level)
-                )
-            ).toInt()
-            repository.updateBook(book.copy(posicaoEstanteId = positionId))
+        viewModelScope.launch { repository.updateBook(book.copy(posicaoEstanteId = positionOn(shelf, level, column))) }
+    }
+
+    private suspend fun positionOn(shelf: ShelfEntity, level: Int, column: Int): Int {
+        val grown = shelf.expandedToFit(level, column)
+        if (grown != shelf && grown.hasValidLayout()) repository.updateShelf(grown)
+        val coordinate = com.example.map.formatCellCoordinate(level, column, grown.columnCount)
+        val existing = repository.getAllPositions().firstOrNull { position ->
+            position.shelfId == shelf.id && com.example.map.cellOf(position) == com.example.map.ShelfCell(level, column)
         }
+        return existing?.id ?: repository.insertPosition(
+            ShelfPositionEntity(
+                shelfId = shelf.id,
+                coordinate = coordinate,
+                accessibilityLevel = com.example.map.accessibilityForLevel(grown, level)
+            )
+        ).toInt()
     }
 
     /** Salva posição/medidas da estante na planta (mapa 3D). */
@@ -989,6 +1000,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         viewModelScope.launch {
             repository.updateShelf(shelf)
         }
+    }
+
+    /** Salva o lugar de várias estantes na sala virtual. */
+    fun updateShelfLayouts(shelves: List<ShelfEntity>) {
+        if (shelves.any { !it.hasValidLayout() }) return
+        viewModelScope.launch { repository.updateShelves(shelves) }
     }
 
     fun deleteShelf(shelf: ShelfEntity) {

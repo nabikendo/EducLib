@@ -173,6 +173,20 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun arrangingTheRoomSavesEveryShelfAtOnce_andAShelfSpotIsCreatedOnlyOnce() {
+        val s = store()
+        val a = s.saveShelf(ShelfEntity(name = "Norte", levelCount = 4)); val b = s.saveShelf(ShelfEntity(name = "Sul"))
+        s.saveShelves(s.data.value.shelves.map { it.copy(mapX = it.id * 2.0, mapZ = 1.0) })
+        assertEquals(listOf(a * 2.0, b * 2.0), store().data.value.shelves.map { it.mapX })
+        assertFailsWith<StoreException> { s.saveShelves(listOf(s.data.value.shelves.first().copy(widthM = Double.NaN))) }
+
+        val spot = s.positionFor(a, com.example.map.ShelfCell(3, 1))
+        assertEquals(spot, s.positionFor(a, com.example.map.ShelfCell(3, 1)))
+        assertEquals("Prateleira 3", s.data.value.positions.single().coordinate)
+        assertFailsWith<StoreException> { s.positionFor(99, com.example.map.ShelfCell(1, 1)) }
+    }
+
+    @Test
     fun importsAnAndroidBackupAndDropsOrphanPositionLinks() {
         val android = BackupSnapshot(
             books = listOf(book().copy(id = 7, posicaoEstanteId = 99), book().copy(id = 8, title = "Iracema", posicaoEstanteId = 3)),

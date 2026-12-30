@@ -336,7 +336,7 @@ fun CatalogTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Place, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("${book.location} · ${book.year}", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
+                        Text("${com.example.map.bookPlaceText(book, shelves, positions)} · ${book.year}", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
                     }
                     Button(
                         onClick = { showDialogForLoanBook = book },
@@ -396,7 +396,7 @@ fun BookCard(
     var showBookActions by remember(book.id) { mutableStateOf(false) }
     var titleLines by remember(book.title) { mutableStateOf(1) }
     val place = shelfLocationText?.takeIf { it.isNotBlank() }
-        ?: book.location.ifBlank { "Sem localização" }
+        ?: book.location.ifBlank { "Sem lugar marcado" }
 
     Card(
         modifier = Modifier
@@ -583,22 +583,6 @@ fun BookCard(
             }
         }
     }
-}
-
-/** Tons de lombada: terrosos e fechados, para a estante parecer uma estante e não um painel de cores. */
-private val BookSpineTones = listOf(
-    Color(0xFF2F5D50), Color(0xFF8A4B2F), Color(0xFF7D5E12),
-    Color(0xFF3F566E), Color(0xFF65455E), Color(0xFF56642B),
-    Color(0xFF7A2E3A), Color(0xFF26606B), Color(0xFF4A4A78),
-    Color(0xFF96512B), Color(0xFF3D4A3A), Color(0xFF5B4636)
-)
-
-internal fun bookSpineTone(title: String, author: String = ""): Color {
-    var h = 2166136261L // FNV-1a: espalha bem até títulos parecidos
-    (title + "|" + author).lowercase().forEach { h = (h xor it.code.toLong()) * 16777619L and 0xffffffffL }
-    // Os bits baixos do FNV variam pouco: sem misturar os altos, quase todo livro cai na mesma cor.
-    val mixed = ((h xor (h ushr 15)) * 2654435761L ushr 16) and 0xffffL
-    return BookSpineTones[(mixed % BookSpineTones.size).toInt()]
 }
 
 /** Linha do Acervo com o botão Filtros, a contagem e os filtros ligados, cada um com um × para tirar. */

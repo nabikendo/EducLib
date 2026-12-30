@@ -77,6 +77,18 @@ fun AddEditBookScreen(
     var scanNote by remember { mutableStateOf<String?>(null) }
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
 
+    // O lugar nas estantes cadastradas. Enquanto ninguém mexe, vale o que o livro já tinha.
+    val shelves by viewModel.shelves.collectAsStateWithLifecycle()
+    val positions by viewModel.positions.collectAsStateWithLifecycle()
+    val currentPosition = positions.firstOrNull { it.id == bookToEdit?.posicaoEstanteId }
+    var placeTouched by rememberSaveable(bookToEdit?.id) { mutableStateOf(false) }
+    var placeShelfId by rememberSaveable(bookToEdit?.id) { mutableStateOf<Int?>(null) }
+    var placeLevel by rememberSaveable(bookToEdit?.id) { mutableStateOf<Int?>(null) }
+    var placeColumn by rememberSaveable(bookToEdit?.id) { mutableStateOf<Int?>(null) }
+    val pickedPlace = if (!placeTouched) null else com.example.map.BookPlace(
+        shelves.firstOrNull { it.id == placeShelfId }, placeLevel?.let { level -> com.example.map.ShelfCell(level, placeColumn ?: 1) }
+    )
+
     var dropdownExpanded by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
 
@@ -162,14 +174,15 @@ fun AddEditBookScreen(
                     val parsedYear = year.toIntOrNull()
                     val parsedTotal = totalQuantity.toIntOrNull()
 
-                    if (title.isBlank() || author.isBlank() || location.isBlank() || parsedYear == null || parsedTotal == null) {
+                    if (title.isBlank() || author.isBlank() || parsedYear == null || parsedTotal == null) {
                         errorText = "Falta preencher: " + listOfNotNull(
                             "título".takeIf { title.isBlank() }, "autor".takeIf { author.isBlank() },
-                            "ano".takeIf { parsedYear == null }, "exemplares".takeIf { parsedTotal == null },
-                            "onde fica".takeIf { location.isBlank() }
+                            "ano".takeIf { parsedYear == null }, "exemplares".takeIf { parsedTotal == null }
                         ).joinToString(", ") + "."
                     } else if (parsedTotal <= 0 && bookToEdit?.totalQuantity != 0) { // um livro que ficou sem exemplares por baixa ainda pode ser corrigido
                         errorText = "A quantidade total deve ser maior que zero."
+                    } else if (pickedPlace?.unfinished == true) {
+                        errorText = "Falta tocar na prateleira. Se preferir, escolha “Sem lugar”."
                     } else if (!saving) {
                         saving = true
                         scope.launch {
@@ -182,12 +195,13 @@ fun AddEditBookScreen(
                                 isbn = isbnToSearch,
                                 genre = selectedGenre,
                                 year = parsedYear,
-                                location = location,
+                                location = location.trim(),
                                 photoPath = storedCover,
                                 totalQuantity = parsedTotal,
                                 pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
                                 audience = audience,
-                                workType = workType
+                                workType = workType,
+                                place = pickedPlace
                             )
                             Toast.makeText(context, "Livro cadastrado.", Toast.LENGTH_SHORT).show()
                         } else {
@@ -199,12 +213,13 @@ fun AddEditBookScreen(
                                 isbn = isbnToSearch,
                                 genre = selectedGenre,
                                 year = parsedYear,
-                                location = location,
+                                location = location.trim(),
                                 photoPath = storedCover,
                                 totalQuantity = parsedTotal,
                                 pageCount = pages.toIntOrNull()?.takeIf { it > 0 },
                                 audience = audience,
-                                workType = workType
+                                workType = workType,
+                                place = pickedPlace
                             )
                             Toast.makeText(context, "Livro atualizado.", Toast.LENGTH_SHORT).show()
                         }
@@ -402,11 +417,16 @@ fun AddEditBookScreen(
                 }
             }
             EducField(
-                label = "Onde fica",
+                label = "Onde fica (opcional)",
                 value = location,
                 onValueChange = { location = it },
                 placeholder = "Ex.: Corredor B, estante 4",
                 modifier = Modifier.testTag("book_location_input")
+            )
+            com.example.map.ShelfPlacePicker(
+                shelves, positions, books,
+                place = pickedPlace ?: com.example.map.BookPlace(currentPosition?.let { p -> shelves.firstOrNull { it.id == p.shelfId } }, currentPosition?.let { com.example.map.cellOf(it) }),
+                onPick = { place -> placeTouched = true; placeShelfId = place.shelf?.id; placeLevel = place.cell?.level; placeColumn = place.cell?.column; errorText = "" }
             )
         }
     }

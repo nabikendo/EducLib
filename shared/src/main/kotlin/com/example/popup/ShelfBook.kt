@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BookEntity
+import com.example.room.CoverArt
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
 import com.example.map.ShelfCell
@@ -89,7 +90,9 @@ fun ShelfBook(
     onShelfChange: (Int) -> Unit,
     onCellClick: (ShelfEntity, ShelfCell) -> Unit,
     modifier: Modifier = Modifier,
-    foundId: Int? = null
+    foundId: Int? = null,
+    /** As capas dos livros. Sem elas, os livros viram lombadas coloridas. */
+    art: CoverArt? = null
 ) {
     if (shelves.isEmpty()) return
     val pages = remember(shelves, positions, books) { shelves.map { ShelfPage(it, shelfContents(it, positions, books)) } }
@@ -152,7 +155,7 @@ fun ShelfBook(
                         }
                     }
                     .semantics { contentDescription = "Desenho da estante ${page.shelf.name}, página ${target + 1} de ${pages.size}. $caption." }
-            ) { drawPopUpBook(pages, turn.value, foundId, glow) }
+            ) { art?.let { it.version; it.newFrame() }; drawPopUpBook(pages, turn.value, foundId, glow, art) }
         // As setas ficam ao lado do nome, para o desenho usar a largura toda no celular.
         Row(Modifier.widthIn(max = 460.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         PageArrow(Icons.AutoMirrored.Outlined.ArrowBack, "Estante anterior", target > 0) { go(target - 1) }

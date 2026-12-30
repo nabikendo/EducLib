@@ -76,6 +76,10 @@ fun BookDetailsDialog(
     var showFichaEtiqueta by remember { mutableStateOf(false) }
     var showBookMap by remember { mutableStateOf(false) }
 
+    val allShelves by viewModel.shelves.collectAsStateWithLifecycle()
+    val allPositions by viewModel.positions.collectAsStateWithLifecycle()
+    val placeText = com.example.map.bookPlaceText(book, allShelves, allPositions)
+
     var menuOpen by remember { mutableStateOf(false) }
     val shareBook: () -> Unit = {
                             val statusLabel = if (book.availableQuantity > 0) {
@@ -92,7 +96,7 @@ fun BookDetailsDialog(
                                 📌 *Título:* ${book.title}
                                 👤 *Autor:* ${book.author}
                                 🗄️ *Gênero:* ${book.genre}
-                                📍 *Localização:* ${book.location}
+                                📍 *Localização:* $placeText
                                 📅 *Ano:* ${book.year}
                                 📊 *Status:* $statusLabel
                                 
@@ -211,7 +215,7 @@ fun BookDetailsDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Place, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(book.location, style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
+                    Text(placeText, style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
                 }
                 Text(
                     text = when {

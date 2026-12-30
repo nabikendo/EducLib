@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,7 +88,7 @@ import com.example.ui.theme.StatusOverdueRedText
  * guardada ali e deixa colocar ou tirar livros. É esta posição que o mapa 3D usa para achar o livro.
  */
 @Composable
-fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
+fun ShelvesScreen(viewModel: LibraryViewModel, onEditBook: (BookEntity) -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val shelves by viewModel.shelves.collectAsStateWithLifecycle()
     val positions by viewModel.positions.collectAsStateWithLifecycle()
@@ -98,6 +99,8 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
     var shelfPendingDelete by remember { mutableStateOf<ShelfEntity?>(null) }
     var openCell by remember { mutableStateOf<ShelfCell?>(null) }
     var showMap by rememberSaveable { mutableStateOf(false) }
+    var showRoom by rememberSaveable { mutableStateOf(false) }
+    val art = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
     var query by rememberSaveable { mutableStateOf("") }
     var foundId by rememberSaveable { mutableStateOf<Int?>(null) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -167,6 +170,8 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                 val results = remember(query, shelves, positions, books) { com.example.popup.findOnShelves(query, shelves, positions, books) }
                 val book: @Composable () -> Unit = {
                     Column(Modifier.fillMaxWidth()) {
+                        RoomCard(onClick = { showRoom = true })
+                        Spacer(Modifier.height(12.dp))
                         EducSearchField(
                             value = query, onValueChange = { query = it; foundId = null }, placeholder = "Onde está o livro?",
                             modifier = Modifier.testTag("shelf_search")
@@ -185,6 +190,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                             shelves = shelves, positions = positions, books = books, shelfId = shelf.id, foundId = foundId,
                             onShelfChange = { selectedShelfId = it },
                             onCellClick = { opened, cell -> selectedShelfId = opened.id; openCell = cell },
+                            art = art,
                             modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
                         )
                     }
@@ -206,6 +212,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                             onCellClick = { openCell = it },
                             onResize = { viewModel.updateShelfLayout(it) },
                             onDelete = { shelfPendingDelete = shelf },
+                            art = art,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
@@ -224,6 +231,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
                             onCellClick = { openCell = it },
                             onResize = { viewModel.updateShelfLayout(it) },
                             onDelete = { shelfPendingDelete = shelf },
+                            art = art,
                             scrollable = false,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -292,6 +300,8 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
         )
     }
 
+    if (showRoom && shelves.isNotEmpty()) VirtualRoom(viewModel, onEditBook = { showRoom = false; onEditBook(it) }, onDismiss = { showRoom = false })
+
     if (showMap) {
         com.example.map.LibraryMap3DDialog(
             shelves = shelves,
@@ -300,6 +310,21 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onBack: () -> Unit) {
             onSaveShelf = { viewModel.updateShelfLayout(it) },
             onDismiss = { showMap = false }
         )
+    }
+}
+
+/** A entrada da sala virtual. */
+@Composable
+private fun RoomCard(onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = EducShapes.card, color = LibrarySage, modifier = Modifier.fillMaxWidth().testTag("open_virtual_room")) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.MeetingRoom, contentDescription = null, tint = LibraryForestDeep, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Sala virtual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = LibraryForestDeep)
+                Text("Veja a biblioteca inteira, com as capas nas estantes.", style = MaterialTheme.typography.bodyMedium, color = LibraryForestDeep)
+            }
+        }
     }
 }
 
@@ -361,6 +386,7 @@ private fun ShelfDetail(
     onCellClick: (ShelfCell) -> Unit,
     onResize: (ShelfEntity) -> Unit,
     onDelete: () -> Unit,
+    art: com.example.room.CoverArt,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true
 ) {
@@ -384,6 +410,7 @@ private fun ShelfDetail(
                         CellBox(
                             cell = cell,
                             books = here,
+                            art = art,
                             highlighted = access == 3,
                             onClick = { onCellClick(cell) },
                             modifier = Modifier.weight(1f)
@@ -447,6 +474,7 @@ private fun ShelfDetail(
 private fun CellBox(
     cell: ShelfCell,
     books: List<BookEntity>,
+    art: com.example.room.CoverArt,
     highlighted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -472,6 +500,11 @@ private fun CellBox(
                 color = if (books.isEmpty()) LibraryMuted else LibraryForestDeep
             )
             if (books.isNotEmpty()) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    // As capas que cabem numa fileira; o número acima diz quantos livros são ao todo.
+                    val fit = ((maxWidth + 4.dp) / 34.dp).toInt().coerceAtLeast(1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { books.take(fit).forEach { com.example.room.CoverThumb(art, it, Modifier.width(30.dp)) } }
+                }
                 Text(
                     label,
                     style = MaterialTheme.typography.bodySmall,
@@ -549,7 +582,7 @@ private fun NewShelfDialog(onDismiss: () -> Unit, onCreate: (String, Int, Int) -
 
 /** O que está guardado numa prateleira, e de onde se coloca ou tira livro dela. */
 @Composable
-private fun CellBooksDialog(
+internal fun CellBooksDialog(
     shelf: ShelfEntity,
     cell: ShelfCell,
     positions: List<ShelfPositionEntity>,

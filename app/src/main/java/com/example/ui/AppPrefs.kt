@@ -21,7 +21,7 @@ import java.util.Locale
 
 /** Idioma escolhido dentro do app. SISTEMA segue o Android. */
 enum class AppLanguage(val label: String, val tag: String?) {
-    SISTEMA("Automático (sistema)", null),
+    SISTEMA("Automático", null),
     PORTUGUES("Português", "pt-BR"),
     ENGLISH("English", "en")
 }
@@ -205,12 +205,12 @@ object AppPrefs {
         return base.createConfigurationContext(config)
     }
 
-    /** true quando os textos traduzidos devem sair em inglês. */
-    fun english(context: Context): Boolean = when (language) {
-        AppLanguage.ENGLISH -> true
-        AppLanguage.PORTUGUES -> false
-        AppLanguage.SISTEMA -> context.resources.configuration.locales[0].language == "en"
-    }
+    /**
+     * true quando os textos traduzidos devem sair em inglês. Só com English escolhido:
+     * no Automático o app fica em português (idioma principal), mesmo num Android em
+     * inglês — senão os menus mudavam de idioma sozinhos e o resto continuava em pt.
+     */
+    fun english(context: Context): Boolean = language == AppLanguage.ENGLISH
 
     // -----------------------------------------------------------------------------------------
     // Sons e vibração de confirmação

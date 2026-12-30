@@ -466,7 +466,7 @@ internal fun LanguagePage() {
         EducNotice(
             "A tradução para o inglês cobre os menus principais e as telas novas (Sobre, permissões, diagnóstico). O restante continua em português por enquanto — nada fica escondido por causa do idioma."
         )
-        Paragraph("Datas e números seguem o idioma escolhido. Os dados da biblioteca não mudam.")
+        Paragraph("No Automático, o app fica em português e datas e números seguem o Android. Escolhendo English, os menus principais e as telas novas passam para o inglês. Os dados da biblioteca não mudam.")
     }
 }
 

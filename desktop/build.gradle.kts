@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.example"
-version = "1.13.0"
+version = "1.14.0"
 
 
 // Versão do app gerada a partir de `version`, para o atualizador comparar com as releases.

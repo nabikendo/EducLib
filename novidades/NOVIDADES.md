@@ -14,6 +14,29 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.9.0
+
+**Acervo do tablet como vitrine de livros**
+No tablet, o Acervo vira uma vitrine de pôsteres, como uma biblioteca de filmes: livro em destaque com a cor da capa no fundo, fileiras com os livros de verdade do acervo e **Ver tudo** para abrir a grade. Emprestar, editar e excluir continuam os mesmos. No celular, nada muda. A vitrine ainda não foi testada num tablet real — se algo ficar estranho no seu, conte em Ajustes › Diagnóstico e relato.
+
+**Tela mais fluida e tema AMOLED**
+Em telas de 90 ou 120 Hz, o EducLib usa a taxa maior sozinho; em Ajustes › Economia, tela e sons dá para limitar a 60 Hz, e o modo economia faz isso para gastar menos bateria. O tema ganha o modo AMOLED, com fundo preto puro.
+
+**Ajustes novos**
+- **Sobre o EducLib** completa: versão, canal de atualização, código no GitHub, compartilhar por link ou QR code, **Agradecimentos** e as licenças de verdade.
+- **Busca global**: livros, leitores e ajustes num lugar só, pelo Acervo, pelos Ajustes ou segurando o ícone do app (que ganha os atalhos Emprestar, Devolver e Busca global).
+- **Cópia das configurações**: tema, letra, lembretes, economia, idioma e ícone num arquivo, sem nenhum dado da biblioteca, para deixar outro aparelho do seu jeito.
+- **Diagnóstico e relato**: um diagnóstico exportável, sem dados de leitores, para juntar ao relatar um problema.
+- **Permissões explicadas** uma a uma, página de **Privacidade** dentro do app e privacidade na tela para esconder o conteúdo dos apps recentes.
+- Boas-vindas na primeira abertura, sons e vibração de confirmação configuráveis e acessibilidade revisada.
+- Quem instala pela Play Store atualiza pela própria loja: essa cópia não traz o atualizador do GitHub nem a permissão de instalar apps.
+- Idioma: dá para escolher English, mas por enquanto a tradução cobre os menus principais e as telas novas; o restante continua em português.
+
+### Computador 1.14.0
+
+- O tema ganha o modo AMOLED, com fundo preto puro, igual ao Android.
+- As novidades desta versão aparecem no programa depois de atualizar.
+
 ## 17.8.0
 
 **Horário do lembrete**

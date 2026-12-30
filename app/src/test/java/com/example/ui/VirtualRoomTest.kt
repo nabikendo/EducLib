@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -26,6 +26,7 @@ import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
 import com.example.map.ShelfCell
 import com.example.map.cellOf
+import com.example.map.describeShelfCell
 import com.example.map.formatCellCoordinate
 import com.example.tools.ShelfColor
 import com.example.ui.theme.AppMode
@@ -174,14 +175,14 @@ class VirtualRoomTest {
         rule.onAllNodes(hasText("Infantil") and hasClickAction()).onLast().performClick()
         waitFor { shows("prateleiras") && shows("Toque num livro") }
         dialogShot("frente")
-        // A fila começa pelo primeiro livro da prateleira de cima, já com a capa virada. Tocar nela abre a ficha.
-        val top = positions().first { it.shelfId == 2 && cellOf(it) == ShelfCell(3, 1) }.id
-        val title = books().filter { it.posicaoEstanteId == top }.minOf { it.title }
-        rule.onNodeWithTag("spine_row").assertContentDescriptionContains(title, substring = true)
+        // O livro do meio da fila já está com a capa virada. Tocar nela abre a ficha.
+        val words = rule.onNodeWithTag("spine_row").fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        val title = Regex("Livro \\d+ de 22: (.*), Prateleira").find(words)!!.groupValues[1]
+        val at = positions().first { p -> p.id == books().first { it.title == title }.posicaoEstanteId }
         rule.onNodeWithTag("spine_row").performClick()
         waitFor { rule.onAllNodes(isDialog()).fetchSemanticsNodes().size == 2 }
         rule.onNodeWithTag("book_details_dialog").assertExists()
-        rule.onNodeWithText("Infantil · Prateleira 3 · Coluna 1").assertExists()
+        rule.onNodeWithText("Infantil · ${describeShelfCell(cellOf(at)!!, 2)}").assertExists()
         rule.onNodeWithContentDescription("Mais ações do livro").performClick()
         rule.onNodeWithText("Editar livro").performClick()
         waitFor { edited != null }

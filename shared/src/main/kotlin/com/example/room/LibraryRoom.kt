@@ -534,7 +534,7 @@ private fun Panel(
                         }
                     }
                 } else SpineRow(
-                    inside.map { (cell, book) -> SpineItem(book, describeShelfCell(cell, front.shelf.columnCount)) }, art, startAt = state.foundBook, animate = animate,
+                    inside.map { (cell, book) -> SpineItem(book) { describeShelfCell(cell, front.shelf.columnCount) } }, art, startAt = state.foundBook, animate = animate,
                     onLook = { state.lookingAt = it.id }, onOpen = actions.onOpenBook
                 )
             }

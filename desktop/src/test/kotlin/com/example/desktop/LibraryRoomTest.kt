@@ -178,4 +178,26 @@ class LibraryRoomTest {
         rule.waitForIdle()
         assertEquals(listOf(FurnitureKind.ROUND_TABLE), records.activeFurniture.map { it.kind })
     }
+
+    /** A fila do Acervo passa por muito mais livros do que as capas que ficam guardadas: elas têm de continuar chegando. */
+    @Test fun aLongRowKeepsBringingCovers_andAFlickPassesSeveralBooks() {
+        val many = List(300) { book(it + 1, "Livro ${it + 1}", 0) }
+        val asked = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+        var expanded by mutableStateOf(true)
+        rule.setContent {
+            DesktopTheme(null) {
+                val art = com.example.room.rememberCoverArt { b, _ -> asked += b.id; null }
+                com.example.room.CatalogSpines(many, emptyList(), emptyList(), art, order = 0, expanded = expanded, onExpand = { expanded = it }, animate = true, onOpen = { opened += it.title })
+            }
+        }
+        fun at() = Regex("Livro (\\d+) de 300").find(rule.onNodeWithTag("spine_row").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())!!.groupValues[1].toInt()
+        rule.onNodeWithTag("spine_row").performTouchInput { down(center); repeat(5) { moveBy(Offset(-30f, 0f), delayMillis = 12) }; up() }
+        rule.waitForIdle()
+        val afterFlick = at()
+        assertTrue(afterFlick in 5..40, "parou no $afterFlick")
+        repeat(120) { rule.onNodeWithContentDescription("Próximo livro").performClick() }
+        rule.waitForIdle(); repeat(20) { Thread.sleep(20); rule.waitForIdle() }
+        assertEquals(afterFlick + 120, at())
+        assertTrue(afterFlick + 120 in asked)
+    }
 }

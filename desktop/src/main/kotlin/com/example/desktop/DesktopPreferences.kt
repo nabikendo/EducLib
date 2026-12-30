@@ -25,6 +25,8 @@ class DesktopPreferences(private val dataDir: Path) {
     var overdueNotice by flag("aviso_atrasos")
     var dailyCopy by flag("copia_diaria")
     var updateCheck by flag("procurar_atualizacao")
+    /** A fila de lombadas no alto do Acervo está recolhida. */
+    var spinesHidden by flag("fila_acervo_recolhida")
 
     /** Última versão cujas novidades a pessoa já viu (ver [DesktopNews]). */
     var lastSeenNews: String?

@@ -102,6 +102,17 @@ fun CatalogTab(
         )
     }
 
+    val spineArt = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
+    // Na busca, os resultados vêm primeiro.
+    val showSpines = searchQuery.isBlank() && orderedBooks.size >= com.example.room.CATALOG_SPINES_MIN
+    val spines: @Composable (Color, Color, androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { ink, muted, title, open ->
+        com.example.room.CatalogSpines(
+            books = orderedBooks, shelves = shelves, positions = positions, art = spineArt, order = selectedCatalogFilter to catalogFilter,
+            expanded = AppPrefs.spineRow, onExpand = { AppPrefs.setSpineRow(context, it) }, animate = !AppPrefs.motionReduced(context),
+            onOpen = open, ink = ink, muted = muted, titleStyle = title
+        )
+    }
+
     SharedTransitionLayout {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val isTablet = maxWidth >= 600.dp
@@ -140,6 +151,7 @@ fun CatalogTab(
                 if (splitView) selectedDetailBookId = book.id
                 else showBookDetailsDialog = book
             },
+            spines = if (showSpines) spines else null,
             onLoan = { showDialogForLoanBook = it },
             onEdit = onEditBookClick,
             onDelete = { viewModel.deleteBook(context, it) },
@@ -192,6 +204,10 @@ fun CatalogTab(
                 status = selectedCatalogFilter,
                 onStatus = { selectedCatalogFilter = it }
             )
+        }
+
+        if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
+            spines(LibraryInk, LibraryMuted, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
         }
 
         if (orderedBooks.isEmpty()) {

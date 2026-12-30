@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,26 +76,32 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
-/** Um livro da fileira e onde ele fica. */
-class SpineItem(val book: BookEntity, val place: String)
+/** Um livro da fileira e o que dizer dele embaixo do título, como o lugar. Só é perguntado para o livro da frente. */
+class SpineItem(val book: BookEntity, private val about: () -> String) { val place: String get() = about() }
 
 /**
  * Os livros em fila, só com as lombadas. O do meio gira e mostra a capa. Arrastar passa os livros, tocar numa lombada vai
- * até ela, e tocar na capa abre a ficha.
+ * até ela, e tocar na capa abre a ficha. [alone] quando nenhuma outra tela desenha com o mesmo [art].
  */
 @Composable
-fun SpineRow(items: List<SpineItem>, art: CoverArt, startAt: Int?, animate: Boolean, onLook: (BookEntity) -> Unit, onOpen: (BookEntity) -> Unit, modifier: Modifier = Modifier) {
+fun SpineRow(
+    items: List<SpineItem>, art: CoverArt, startAt: Int?, animate: Boolean, onOpen: (BookEntity) -> Unit, modifier: Modifier = Modifier,
+    onLook: (BookEntity) -> Unit = {}, alone: Boolean = false, ink: Color = LibraryInk, muted: Color = LibraryMuted
+) {
     if (items.isEmpty()) return
     val scope = rememberCoroutineScope()
     // Guarda o livro, e não o número: se a fila mudar, o mesmo livro continua na frente.
-    var bookId by remember(startAt) { mutableStateOf(startAt ?: items.first().book.id) }
+    var bookId by rememberSaveable(startAt) { mutableStateOf(startAt ?: items[(items.lastIndex / 2).coerceAtMost(SPINES_BEFORE)].book.id) }
     val turn = remember { Animatable(items.indexOfFirst { it.book.id == bookId }.coerceAtLeast(0).toFloat()) }
     val row by rememberUpdatedState(items)
     val look by rememberUpdatedState(onLook); val open by rememberUpdatedState(onOpen)
     val target = items.indexOfFirst { it.book.id == bookId }.let { if (it < 0) turn.value.roundToInt().coerceIn(items.indices) else it }
+    // O impulso do dedo ao soltar, em livros por segundo: a fila continua no mesmo embalo.
+    val push = remember { floatArrayOf(0f) }
     LaunchedEffect(target, items.size) {
         look(items[target].book)
-        if (animate) turn.animateTo(target.toFloat(), spring(dampingRatio = .86f, stiffness = 210f)) else turn.snapTo(target.toFloat())
+        if (animate) turn.animateTo(target.toFloat(), Settle, push[0]) else turn.snapTo(target.toFloat())
+        push[0] = 0f
     }
     fun go(index: Int) { row.getOrNull(index)?.let { bookId = it.book.id } }
     val shown by remember { derivedStateOf { turn.value.roundToInt().coerceIn(0, row.lastIndex) } }
@@ -112,20 +120,20 @@ fun SpineRow(items: List<SpineItem>, art: CoverArt, startAt: Int?, animate: Bool
                 }
                 .focusable()
                 .semantics {
-                    contentDescription = "Livro ${target + 1} de ${items.size}: ${current.book.title}, ${current.place}"
+                    contentDescription = listOf("Livro ${target + 1} de ${items.size}: ${current.book.title}", current.place).filter { it.isNotBlank() }.joinToString(", ")
                     onClick("Abrir a ficha") { open(current.book); true }
                     customActions = listOf(CustomAccessibilityAction("Próximo livro") { go(target + 1); true }, CustomAccessibilityAction("Livro anterior") { go(target - 1); true })
                 }
                 .pointerInput(Unit) {
                     val speed = VelocityTracker()
-                    fun land(projected: Float) {
-                        val index = projected.roundToInt().coerceIn(0, row.lastIndex)
-                        if (row[index].book.id == bookId) scope.launch { turn.animateTo(index.toFloat(), spring(dampingRatio = .86f, stiffness = 210f)) } else go(index)
+                    fun land(booksPerSecond: Float) {
+                        val index = (turn.value + booksPerSecond * GLIDE_SECONDS).roundToInt().coerceIn(0, row.lastIndex)
+                        if (row[index].book.id == bookId) scope.launch { turn.animateTo(index.toFloat(), Settle, booksPerSecond) } else { push[0] = booksPerSecond; go(index) }
                     }
                     detectHorizontalDragGestures(
                         onDragStart = { speed.resetTracking() },
-                        onDragEnd = { land(turn.value - speed.calculateVelocity().x / size.height * .12f) },
-                        onDragCancel = { land(turn.value) }
+                        onDragEnd = { land(-speed.calculateVelocity().x / (size.height * SPINE_STEP)) },
+                        onDragCancel = { land(0f) }
                     ) { change, dx ->
                         change.consume(); speed.addPosition(change.uptimeMillis, change.position)
                         scope.launch { turn.snapTo((turn.value - dx / (size.height * SPINE_STEP)).coerceIn(-.3f, row.lastIndex + .3f)) }
@@ -138,13 +146,14 @@ fun SpineRow(items: List<SpineItem>, art: CoverArt, startAt: Int?, animate: Bool
                     }
                 }
         ) {
-            art.version
+            art.version; if (alone) art.newFrame()
             val layout = SpineLayout(items.size, turn.value, size.width, size.height)
             // O do meio por último: ao girar, ele passa na frente dos vizinhos.
             layout.visible.sortedBy { layout.openness(it) }.forEach { i -> spine(items[i].book, art, layout, i) }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { go(target - 1) }, Modifier.size(48.dp), enabled = target > 0) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Livro anterior") }
+        // Em tela larga, as setas ficam perto do livro.
+        Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 460.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { go(target - 1) }, Modifier.size(48.dp), enabled = target > 0) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Livro anterior", tint = ink.copy(alpha = if (target > 0) 1f else .3f)) }
             AnimatedContent(
                 items[shown], Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, contentKey = { it.book.id }, contentAlignment = Alignment.Center, label = "título do livro",
                 transitionSpec = {
@@ -153,17 +162,22 @@ fun SpineRow(items: List<SpineItem>, art: CoverArt, startAt: Int?, animate: Bool
                 }
             ) { item ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(item.book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = LibraryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOf(item.book.author, item.place).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LibraryMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOf(item.book.author, item.place).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            IconButton(onClick = { go(target + 1) }, Modifier.size(48.dp), enabled = target < items.lastIndex) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Próximo livro") }
+            IconButton(onClick = { go(target + 1) }, Modifier.size(48.dp), enabled = target < items.lastIndex) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Próximo livro", tint = ink.copy(alpha = if (target < items.lastIndex) 1f else .3f)) }
         }
     }
 }
 
+/** A fila abre com até tantos livros à esquerda do que está virado, para não começar com metade da tela vazia. */
+private const val SPINES_BEFORE = 12
 /** Quanto o dedo anda, em alturas da fileira, para passar um livro. */
 private const val SPINE_STEP = .32f
+/** Por quanto tempo a fila ainda desliza depois que o dedo solta. */
+private const val GLIDE_SECONDS = .22f
+private val Settle = spring<Float>(dampingRatio = .86f, stiffness = 210f)
 
 /** Onde cada livro da fila fica, com o do meio aberto. Livro inteiro na altura [height]. */
 internal class SpineLayout(private val count: Int, private val turn: Float, private val width: Float, height: Float) {

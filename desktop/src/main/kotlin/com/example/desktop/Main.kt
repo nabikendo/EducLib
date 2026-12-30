@@ -364,7 +364,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
         // O conteúdo passa por baixo da barra lateral, que é vidro; a margem deixa o texto livre dela.
         Box(Modifier.fillMaxSize().glassSource(glass).background(LibraryPaper).padding(start = 224.dp, end = 24.dp, top = 24.dp)) {
                 when (section) {
-                    Section.BOOKS -> BooksScreen(data, store, ::act, ::undoable, catalog, onShowOnMap = { mapBookId = it; showMap = true })
+                    Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
                     Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, onOpenMap = { mapBookId = null; showMap = true })
@@ -505,7 +505,7 @@ internal fun RowCard(content: @Composable () -> Unit) = Card(
 // ==================================================================== Acervo
 
 @Composable
-private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, catalog: CatalogHost, onShowOnMap: (Int) -> Unit) {
+private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, catalog: CatalogHost, onShowOnMap: (Int) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
@@ -516,6 +516,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
     var writingOff by remember { mutableStateOf<BookEntity?>(null) }
     val positionsById = remember(data.positions) { data.positions.associateBy { it.id } }
     val shelvesById = remember(data.shelves) { data.shelves.associateBy { it.id } }
+    val spineArt = com.example.room.rememberCoverArt { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
     val filtered = remember(query, data.books) {
         data.books.filter { query.isBlank() || isFuzzyMatch(query, it.title) || isFuzzyMatch(query, it.author) || it.isbn.contains(query.trim()) }
             .sortedBy { it.title.lowercase() }
@@ -534,6 +535,12 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
         Spacer(Modifier.height(12.dp))
         if (filtered.isEmpty()) Text(if (data.books.isEmpty()) "Nenhum livro cadastrado. Cadastre o primeiro ou importe um backup do celular em Ajustes." else "Nada encontrado.", color = LibraryMuted)
         LazyColumn {
+            if (query.isBlank() && filtered.size >= com.example.room.CATALOG_SPINES_MIN) item(key = "catalog_spines") {
+                com.example.room.CatalogSpines(
+                    books = filtered, shelves = data.shelves, positions = data.positions, art = spineArt, order = Unit,
+                    expanded = !prefs.spinesHidden, onExpand = { prefs.spinesHidden = !it }, animate = true, onOpen = { editing = it }, modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             items(filtered, key = { it.id }) { book ->
                 val loc = locateBook(book, positionsById)
                 RowCard {

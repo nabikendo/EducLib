@@ -411,8 +411,8 @@ fun BookCard(
 ) {
     var showBookActions by remember(book.id) { mutableStateOf(false) }
     var titleLines by remember(book.title) { mutableStateOf(1) }
-    val place = shelfLocationText?.takeIf { it.isNotBlank() }
-        ?: book.location.ifBlank { "Sem lugar marcado" }
+    // Sem lugar, o cartão mostra só o ano: o aviso se repetia em cada livro. O detalhe do livro ainda diz.
+    val place = shelfLocationText?.takeIf { it.isNotBlank() } ?: book.location.trim().ifEmpty { null }
 
     Card(
         modifier = Modifier
@@ -553,7 +553,7 @@ fun BookCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$place · ${book.year}",
+                    text = listOfNotNull(place, book.year).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = ThemeSecondaryText,
                     maxLines = 1,
@@ -591,7 +591,8 @@ fun BookCard(
                             contentColor = LibraryForestDeep
                         ),
                         shape = EducShapes.control,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp)
+                        // Só a largura do texto: na largura toda, o botão + flutuante ficava por cima dele.
+                        modifier = Modifier.padding(top = 8.dp).widthIn(min = 132.dp).heightIn(min = 44.dp)
                     ) {
                         Text("Emprestar", maxLines = 1, softWrap = false)
                     }

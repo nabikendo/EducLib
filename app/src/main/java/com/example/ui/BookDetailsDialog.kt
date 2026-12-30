@@ -85,9 +85,9 @@ fun BookDetailsDialog(
                             val statusLabel = if (book.availableQuantity > 0) {
                                 "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
                             } else if (book.totalQuantity == 0) {
-                                "SEM EXEMPLARES"
+                                "Sem exemplares"
                             } else {
-                                "TODOS EMPRESTADOS (Esgotado)"
+                                "Todos emprestados"
                             }
                             
                             val text = """

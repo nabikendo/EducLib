@@ -74,13 +74,13 @@ O S24 FE não tem sensor LiDAR/ToF. A profundidade vem do movimento da câmera, 
 
 A pasta [`desktop/`](desktop) contém o EducLib para computador, com acervo, leitores, empréstimos e devoluções (com as mesmas regras de prazo, devolução parcial e bloqueio por atraso do Android), estantes e o mesmo mapa 3D. A medição com realidade aumentada continua só no Android; no computador, as medidas das estantes são digitadas em *Mapa 3D → Medidas*.
 
-**Instalação:** os passos estão no [README](README.md#baixar-e-instalar). Os instaladores saem na mesma release do APK, pelo workflow *Release Desktop*; nem toda versão do Android traz uma nova do computador. A instalação no Windows é só para o usuário atual.
+**Instalação:** os passos estão no [guia](GUIA.md#baixar-e-instalar). Os instaladores saem na mesma release do APK, pelo workflow *Release Desktop*; nem toda versão do Android traz uma nova do computador. A instalação no Windows é só para o usuário atual.
 
 Os instaladores trazem o próprio Java, então não é preciso instalar mais nada.
 
 **Dados:** cada computador guarda a biblioteca em `%APPDATA%\EducLib` (Windows) ou `~/.local/share/educlib` (Linux), no arquivo `biblioteca.json`. Esse arquivo é um backup EducLib v2 válido cifrado com a chave daquele computador, e a versão anterior fica em `biblioteca.json.bak`. Se o arquivo estragar (uma queda de energia, por exemplo), o programa oferece voltar ao `.bak` ou à cópia diária mais nova que abrir, e guarda o danificado ao lado. Copiar a pasta para outro computador não leva os dados junto: a chave fica com o usuário e o computador onde foi criada. Nada é sincronizado sozinho: para levar os dados de um aparelho ao outro, use a [sincronização pelo Wi-Fi](#sincronização-pelo-wi-fi), que você inicia, ou salve uma cópia protegida em *Ajustes* e use *Importar cópia* no destino, com a mesma senha. A importação junta os dados sem apagar nada, a menos que você escolha *Substituir tudo*. Um cadastro excluído em só um dos aparelhos volta na junção de cópias (na sincronização, não). As fotos vão na cópia protegida; o JSON leva só os dados. O inventário fica em `inventario.dat`, e as fotos dos leitores em `leitores/`, também cifrados.
 
-**Senha do modo balcão:** fica guardada só como hash (PBKDF2) em `preferencias.properties`, na pasta de dados. Como dá para sair do balcão editando esse arquivo (os passos estão no [README](README.md#dúvidas-comuns)), ela segura a curiosidade de quem está no balcão, mas não alguém com tempo e acesso às pastas do computador.
+**Senha do modo balcão:** fica guardada só como hash (PBKDF2) em `preferencias.properties`, na pasta de dados. Como dá para sair do balcão editando esse arquivo (os passos estão no [guia](GUIA.md#dúvidas-comuns)), ela segura a curiosidade de quem está no balcão, mas não alguém com tempo e acesso às pastas do computador.
 
 **Desenvolvimento:** com JDK 17+, dentro de `desktop/` (o Gradle Wrapper da raiz baixa o Gradle certo na primeira vez; no Windows use `..\gradlew.bat`):
 

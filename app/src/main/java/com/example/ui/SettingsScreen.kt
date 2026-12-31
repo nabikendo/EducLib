@@ -1216,14 +1216,14 @@ private fun BackupPage(
 
 /** O aviso das capas que faltam. Em Ajustes ([always]) aparece mesmo com poucos livros ou depois de fechado. */
 @Composable
-internal fun PhoneCoversCard(viewModel: LibraryViewModel, modifier: Modifier = Modifier, always: Boolean = false, colors: com.example.tools.CoversColors = com.example.tools.CoversColors()) {
+internal fun PhoneCoversCard(viewModel: LibraryViewModel, modifier: Modifier = Modifier, always: Boolean = false) {
     val context = LocalContext.current
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
     val run by viewModel.covers.collectAsStateWithLifecycle()
     val missing = remember(books) { books.count { it.photoPath.isNullOrBlank() } }
     if (run == null && missing == 0 || !always && !com.example.tools.offersCovers(missing, run, AppPrefs.coversDismissed)) return
     com.example.tools.MissingCoversCard(
-        missing, run, onStart = { viewModel.fillCovers(context) }, onStop = { viewModel.stopCovers() }, onDismiss = { viewModel.dismissCovers(context) }.takeUnless { always && run == null }, modifier = modifier, colors = colors,
+        missing, run, onStart = { viewModel.fillCovers(context) }, onStop = { viewModel.stopCovers() }, onDismiss = { viewModel.dismissCovers(context) }.takeUnless { always && run == null }, modifier = modifier,
         note = if (com.example.network.CoverStore.freeOfCharge(context)) null else "Nos dados móveis, cada capa gasta cerca de 0,1\u00A0MB."
     )
 }

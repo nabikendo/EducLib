@@ -96,6 +96,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
     if (quickLend) LendDialog(viewModel) { quickLend = false }
     if (quickReturn) ReturnDialog(viewModel) { quickReturn = false }
     val glass = rememberGlassState()
+    val pageTint = remember { PageTint() }
     val goToTab: (Int) -> Unit = { tab ->
         selectedTab = tab
         isAddingBookRoute = false
@@ -155,7 +156,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
 
     // A mesma tela muda de lugar entre os layouts (vidro, Expressive, celular, tablet) sem perder o que
     // estava aberto, a rolagem ou o que foi digitado.
-    val screen = remember { movableContentOf { CompositionLocalProvider(LocalScrollTitle provides scrollTitle) { currentScreen() } } }
+    val screen = remember { movableContentOf { sideMenu: Boolean -> CompositionLocalProvider(LocalScrollTitle provides scrollTitle, LocalPageTint provides pageTint, LocalSideMenu provides sideMenu) { currentScreen() } } }
 
     val expressive = com.example.ui.theme.Appearance.style == com.example.ui.theme.AppStyle.EXPRESSIVE
 
@@ -166,14 +167,14 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
         if (expressive) {
             // Material 3 Expressive: trilho lateral no tablet, barra inferior no celular, superfícies opacas.
             if (isTablet) {
-                Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Row(modifier = Modifier.fillMaxSize().pageTint(pageTint).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     ExpressiveRail(
                         expanded = isWideTablet,
                         selectedTab = if (showingForm) 0 else selectedTab,
                         onSelect = goToTab,
                         onAddBook = { goToTab(0); isAddingBookRoute = true }
                     )
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) { screen() }
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) { screen(true) }
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -183,7 +184,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.statusBars)
                     ) {
-                        screen()
+                        screen(false)
                         if (!showingForm && selectedTab == 0) {
                             DeskFabMenu({ goToTab(0); isAddingBookRoute = true }, { quickLend = true }, { quickReturn = true }, Modifier.align(Alignment.BottomEnd))
                         }
@@ -203,10 +204,11 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .fillMaxSize()
                         .glassSource(glass)
                         .background(ThemeBackground)
+                        .pageTint(pageTint)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(start = sidebarWidth + 12.dp)
-                ) { screen() }
-                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
+                ) { screen(true) }
+                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter).padding(end = scrollTitle.sidePanel), pageTint.color)
                 GlassSidebar(
                     glass = glass,
                     selectedTab = if (showingForm) 0 else selectedTab,
@@ -226,7 +228,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .glassSource(glass)
                         .background(ThemeBackground)
                         .windowInsetsPadding(WindowInsets.statusBars)
-                ) { screen() }
+                ) { screen(false) }
                 if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
                 if (!showingForm) {
                     AddBookDrop(glass, visible = selectedTab == 0) { isAddingBookRoute = true }
@@ -244,7 +246,7 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
         }
         ScrollTitleBar(
             scrollTitle, glass,
-            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = if (isWideTablet) 228.dp else if (isTablet) 200.dp else 0.dp, top = 8.dp)
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = if (isWideTablet) 228.dp else if (isTablet) 200.dp else 0.dp, top = 8.dp, end = scrollTitle.sidePanel)
         )
         UndoBar(
             viewModel, glass,

@@ -1,7 +1,12 @@
 package com.example.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import com.example.data.BookEntity
+import com.example.ui.theme.EducAccent
+import com.example.ui.theme.EducColors
+import com.example.ui.theme.contrastRatio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,11 +66,17 @@ class CatalogShowcaseTest {
         assertTrue(showcaseRows(emptyList(), emptyMap()).isEmpty())
     }
 
-    @Test fun ambientStaysDarkEnoughForWhiteText() {
-        listOf(Color.White, Color.Yellow, Color(0xFFF5E6C8), Color(0xFF2F5D50), Color.Red).forEach { color ->
-            val ambient = ambientFrom(color)
-            val luminance = 0.2126f * ambient.red + 0.7152f * ambient.green + 0.0722f * ambient.blue
-            assertTrue("fundo claro demais para $color: $luminance", luminance <= 0.17f)
+    /** O tom da capa muda o fundo, mas nunca a ponto de apagar o texto: vale para qualquer capa e qualquer tema. */
+    @Test fun coverTintKeepsTheTextReadable() {
+        val covers = listOf(Color.White, Color.Black, Color.Yellow, Color.Red, Color.Blue, Color(0xFFF5E6C8), Color(0xFF2F5D50), Color(0xFF7F7F7F))
+        for (accent in EducAccent.entries) for (dark in listOf(false, true)) for (expressive in listOf(false, true)) for (amoled in listOf(false, true)) {
+            val palette = EducColors.palette(accent, dark, expressive, amoled)
+            for (cover in covers) {
+                val page = coverTint(cover, palette).compositeOver(palette.paper)
+                assertTrue("$cover em $palette", contrastRatio(palette.muted, page) >= 4.5 && contrastRatio(palette.ink, page) >= 6.0)
+                assertEquals("o fundo continua do tema", dark, page.luminance() < 0.3f)
+            }
         }
+        assertTrue("uma capa colorida aparece", coverTint(Color(0xFFC85A3C), EducColors.palette(EducAccent.VERDE, dark = false)).alpha >= 0.1f)
     }
 }

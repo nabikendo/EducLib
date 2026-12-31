@@ -34,7 +34,6 @@ import com.example.network.BulkRun
 import com.example.tools.BulkCard
 import com.example.tools.BulkMainButton
 import com.example.tools.BulkTextButton
-import com.example.tools.CoversColors
 import com.example.tools.bulkProgress
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
@@ -66,7 +65,7 @@ internal fun checksDetail(waiting: Int, authorless: Int, run: BulkRun?): String 
 
 /** Os livros que vieram só com o ISBN: o andamento da busca e o que ainda falta. Em Ajustes ([always]) aparece mesmo depois de fechado. */
 @Composable
-internal fun PhoneBooksCard(viewModel: LibraryViewModel, modifier: Modifier = Modifier, always: Boolean = false, colors: CoversColors = CoversColors()) {
+internal fun PhoneBooksCard(viewModel: LibraryViewModel, modifier: Modifier = Modifier, always: Boolean = false) {
     val context = LocalContext.current
     val waiting by viewModel.booksToFind.collectAsStateWithLifecycle()
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
@@ -74,13 +73,13 @@ internal fun PhoneBooksCard(viewModel: LibraryViewModel, modifier: Modifier = Mo
     val authorless = remember(books) { books.count { it.lacksAuthor } }
     val left = waiting.size + authorless
     if (run == null && (left == 0 || !always && left <= AppPrefs.checksDismissed)) return
-    BulkCard(checksTitle(waiting.size, authorless, run), checksDetail(waiting.size, authorless, run), run, "checks", { viewModel.stopFinding() }, modifier, colors = colors) {
-        if (!always || run != null) BulkTextButton(if (run == null) "Agora não" else "Fechar", "checks_close", colors) { viewModel.dismissFinding(context) }
+    BulkCard(checksTitle(waiting.size, authorless, run), checksDetail(waiting.size, authorless, run), run, "checks", { viewModel.stopFinding() }, modifier) {
+        if (!always || run != null) BulkTextButton(if (run == null) "Agora não" else "Fechar", "checks_close") { viewModel.dismissFinding(context) }
         val goOn = waiting.isNotEmpty() && run?.end != BulkEnd.DONE
         if (goOn) {
-            BulkTextButton("Ver lista", "checks_list", colors) { viewModel.checkingBooks = true }
-            BulkMainButton(if (run == null) "Buscar" else "Continuar", "checks_start", colors) { viewModel.findMissingBooks(context) }
-        } else if (left > 0) BulkMainButton("Ver lista", "checks_list", colors) { viewModel.checkingBooks = true }
+            BulkTextButton("Ver lista", "checks_list") { viewModel.checkingBooks = true }
+            BulkMainButton(if (run == null) "Buscar" else "Continuar", "checks_start") { viewModel.findMissingBooks(context) }
+        } else if (left > 0) BulkMainButton("Ver lista", "checks_list") { viewModel.checkingBooks = true }
     }
 }
 

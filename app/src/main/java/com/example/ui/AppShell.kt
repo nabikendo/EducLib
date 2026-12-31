@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryForestDeep
 import com.example.ui.theme.LibraryInk
-import com.example.ui.theme.LibraryPaper
 
 
 /** As quatro áreas do app. Os mesmos nomes no tablet e no celular. O ícone cheio marca a atual. */
@@ -234,7 +233,7 @@ internal fun ExpressiveRail(expanded: Boolean, selectedTab: Int, onSelect: (Int)
         )
         androidx.compose.material3.WideNavigationRail(
             state = state,
-            colors = androidx.compose.material3.WideNavigationRailDefaults.colors(containerColor = LibraryPaper),
+            colors = androidx.compose.material3.WideNavigationRailDefaults.colors(containerColor = Color.Transparent),
             header = {
                 Column(Modifier.padding(start = if (expanded) 20.dp else 0.dp)) {
                     if (expanded) Text("EducLib", style = MaterialTheme.typography.headlineMedium, color = LibraryInk, modifier = Modifier.padding(start = 4.dp, bottom = 20.dp))

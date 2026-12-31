@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** A vitrine do Acervo no tablet: destaques, fileiras e busca sobre o fundo escuro. */
+/** A vitrine do Acervo no tablet: destaques, fileiras e busca, com as peças e as cores do tema. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi", sdk = [35])

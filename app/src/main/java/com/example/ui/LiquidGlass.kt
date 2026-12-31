@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,8 +76,8 @@ internal fun rememberOpaqueGlass(): Boolean {
 
 /** A mesma tela por baixo do vidro, no formato dos efeitos de LiquidExtras. */
 @Composable
-internal fun GlassState.page(): GlassPage {
-    val paper = com.example.ui.theme.EducColors.current.paper
+internal fun GlassState.page(tint: Color = Color.Transparent): GlassPage {
+    val paper = tint.compositeOver(com.example.ui.theme.EducColors.current.paper)
     return remember(this, paper) { GlassPage(sourceLayer, paper) { sourceOrigin } }
 }
 

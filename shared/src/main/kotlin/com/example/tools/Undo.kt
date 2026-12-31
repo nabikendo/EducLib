@@ -1,18 +1,37 @@
 package com.example.tools
 
 import com.example.data.BackupSnapshot
-
-/** O que gravar de volta e o que apagar numa tabela para ela voltar a ser como era. */
-class TableUndo<T>(val put: List<T>, val remove: List<T>)
+import com.example.data.Tracked
+import com.example.sync.SyncBase
+import com.example.sync.SyncKey
+import com.example.sync.SyncKind
+import com.example.sync.records
 
 /** Uma ação que pode ser desfeita: a biblioteca antes e depois dela. */
 class UndoStep(val message: String, val before: BackupSnapshot, val after: BackupSnapshot) {
-    val books get() = diff(before.books, after.books) { it.id }
-    val loans get() = diff(before.loans, after.loans) { it.id }
-    val borrowers get() = diff(before.borrowers, after.borrowers) { it.id }
-    val reservations get() = diff(before.reservations, after.reservations) { it.id }
     /** As anotações a gravar de volta; null se a ação não mexeu nelas. */
     val records get() = before.records.takeIf { it != after.records }
+
+    /**
+     * [current] com o que a ação mudou de volta ao que era. O inventário e as anotações feitas depois ficam.
+     * Os registros voltam exatamente iguais, sem contar como edição. Mas se outro aparelho já recebeu a mudança ([seen] são
+     * as bases com cada um), voltam como edição de agora: com a data antiga, a versão desfeita venceria na próxima vez.
+     */
+    fun undone(current: BackupSnapshot, seen: Collection<SyncBase>, now: Long): BackupSnapshot {
+        fun <T : Tracked> back(kind: SyncKind, old: List<T>, mark: (T) -> T): List<T> {
+            val here = current.records(kind).associateBy { it.id }
+            return old.map { item ->
+                val undoing = here[item.id]?.takeIf { it != item } ?: return@map item
+                if (seen.any { it.records[SyncKey(kind, undoing.uid)]?.updatedAt == undoing.updatedAt }) mark(item) else item
+            }
+        }
+        return current.copy(
+            books = back(SyncKind.BOOK, before.books) { it.copy(updatedAt = now) }, loans = back(SyncKind.LOAN, before.loans) { it.copy(updatedAt = now) },
+            borrowers = back(SyncKind.READER, before.borrowers) { it.copy(updatedAt = now) }, reservations = back(SyncKind.RESERVATION, before.reservations) { it.copy(updatedAt = now) },
+            shelves = back(SyncKind.SHELF, before.shelves) { it.copy(updatedAt = now) }, shelfPositions = back(SyncKind.POSITION, before.shelfPositions) { it.copy(updatedAt = now) },
+            records = records ?: current.records
+        )
+    }
 
     /** Só se nada mudou depois: desfazer por cima de outra mudança poderia apagá-la. */
     fun stillApplies(current: BackupSnapshot) = current.sorted() == after.sorted()
@@ -26,10 +45,4 @@ class UndoStep(val message: String, val before: BackupSnapshot, val after: Backu
         // Nem uma meta ou um feriado anotado depois; já uma baixa só é desfeita se as anotações ainda forem as dela.
         records = if (this@UndoStep.records == null) SchoolRecords.NONE else records
     )
-}
-
-private fun <T> diff(before: List<T>, after: List<T>, id: (T) -> Int): TableUndo<T> {
-    val old = before.associateBy(id)
-    val new = after.associateBy(id)
-    return TableUndo(put = before.filter { new[id(it)] != it }, remove = after.filter { id(it) !in old })
 }

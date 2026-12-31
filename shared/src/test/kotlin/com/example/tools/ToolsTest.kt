@@ -64,7 +64,7 @@ class ToolsTest {
         val before = BackupSnapshot(listOf(a, b), listOf(loan(1, a, ana, 1)), listOf(ana, rui), emptyList(), emptyList(), emptyList(), emptyList())
         val after = before.copy(books = listOf(b, a.copy(availableQuantity = 2)), loans = listOf(before.loans[0].copy(returnDate = now), before.loans[0].copy(id = 9)), borrowers = listOf(rui))
         val u = UndoStep("x", before, after)
-        assertEquals(listOf(a), u.books.put); assertEquals(listOf(9), u.loans.remove.map { it.id }); assertEquals(before.loans, u.loans.put); assertEquals(listOf(ana), u.borrowers.put)
+        assertEquals(before, u.undone(after, emptyList(), 9))
         assertTrue(u.stillApplies(after.copy(books = after.books.reversed())))
         assertFalse(u.stillApplies(after.copy(books = listOf(b))))
     }

@@ -11,10 +11,15 @@ import com.example.data.ReservationEntity
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
 import com.example.data.stampedSince
+import com.example.map.PlanOptions
+import com.example.map.PlanScope
+import com.example.map.planShelves
+import com.example.map.suggestGroups
 import com.example.tools.BookCount
 import com.example.tools.ClassMove
 import com.example.tools.FORMER_READER
 import com.example.tools.InventoryState
+import com.example.tools.UndoStep
 import com.example.tools.turnYear
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -208,6 +213,31 @@ class FullSyncTest {
         sync(phone, pc)
         assertTrue(pc.data.loans.isEmpty())
         assertEquals(3, pc.book("Iracema").availableQuantity)
+    }
+
+    @Test fun shelvesBuiltByGenreAndUndoneAfterASyncAreUndoneOnTheOtherSideToo() {
+        for (synced in listOf(true, false)) {
+            val (phone, pc) = pair()
+            time++
+            val before = phone.data
+            val options = PlanOptions(PlanScope.WRITTEN, clearWritten = true)
+            val changes = mapOf(before.books.first { it.title == "Iracema" }.id to "Poesia")
+            val groups = suggestGroups(before.books, changes, before.shelves, before.shelfPositions, options)
+            phone.data = planShelves(before.books, changes, before.shelves, before.shelfPositions, before.records, groups, options).applyTo(before, time).stampedSince(before, time)
+            val step = UndoStep("Estantes montadas.", before, phone.data)
+            assertTrue(phone.data.shelves.isNotEmpty() && phone.data.books.all { it.posicaoEstanteId != null })
+            if (synced) { sync(phone, pc); assertTrue(pc.data.shelves.isNotEmpty() && pc.data.books.all { it.posicaoEstanteId != null }) }
+            assertTrue(step.stillApplies(phone.data))
+            phone.data = step.undone(phone.data, phone.library.bases.values, ++time)
+            // Se ninguém mais viu a montagem, desfazer não deixa rastro.
+            if (!synced) assertEquals(before, phone.data)
+            repeat(2) { sync(phone, pc) }
+            for (d in listOf(phone, pc)) {
+                assertEquals(d.name, 0, d.data.shelves.size + d.data.shelfPositions.size)
+                assertEquals(d.name, before.books.map { Triple(it.title, it.genre, it.location) }.toSet(), d.data.books.map { Triple(it.title, it.genre, it.location) }.toSet())
+                assertTrue(d.name, d.data.books.all { it.posicaoEstanteId == null })
+            }
+        }
     }
 
     @Test fun aLoanDeletedOnOneSideAndReturnedOnTheOtherIsKept() {

@@ -238,8 +238,7 @@ class LibraryStore(
     @Synchronized
     fun undo(step: UndoStep): Boolean {
         if (!step.stillApplies(_data.value.toSnapshot())) return false
-        // Sem marcar como edição nova: os registros voltam a ser exatamente os de antes.
-        replaceWith { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations, records = step.records ?: it.records) }
+        replaceWith { LibraryData.from(step.undone(it.toSnapshot(), syncMemory.bases.values, clock())) }
         return true
     }
 
@@ -615,6 +614,14 @@ class LibraryStore(
         shelves.firstOrNull { !it.hasValidLayout() }?.let { throw StoreException("Medidas inválidas em “${it.name}”.") }
         val byId = shelves.associateBy { it.id }
         commit { d -> d.copy(shelves = d.shelves.map { byId[it.id] ?: it }) }
+    }
+
+    /** Cria as estantes do plano e põe os livros nelas de uma vez só. Devolve quantos ganharam lugar. */
+    @Synchronized
+    fun buildShelves(plan: com.example.map.ShelfPlan): Int {
+        val was = _data.value.books.associate { it.id to it.posicaoEstanteId }
+        commit { LibraryData.from(plan.applyTo(it.toSnapshot(), clock())) }
+        return _data.value.books.count { it.posicaoEstanteId != was[it.id] }
     }
 
     /** O número da posição desta prateleira, criada agora se ainda não existir. */

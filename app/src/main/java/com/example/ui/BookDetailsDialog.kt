@@ -95,7 +95,7 @@ fun BookDetailsDialog(
                                 
                                 📌 *Título:* ${book.title}
                                 👤 *Autor:* ${book.author}
-                                🗄️ *Gênero:* ${book.genre}
+                                🗄️ *Gênero:* ${book.genre.ifBlank { "Não informado" }}
                                 📍 *Localização:* $placeText
                                 📅 *Ano:* ${book.year}
                                 📊 *Status:* $statusLabel
@@ -211,7 +211,7 @@ fun BookDetailsDialog(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                Text("${book.genre} · ${book.year}", style = MaterialTheme.typography.bodyLarge, color = ThemeOnBackground)
+                Text(listOf(book.genre, "${book.year}").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = ThemeOnBackground)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Place, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))

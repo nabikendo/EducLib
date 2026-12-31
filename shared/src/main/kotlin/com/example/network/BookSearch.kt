@@ -309,14 +309,20 @@ fun genreFromSubjects(subjects: String): String? {
         s = s.replace(word, " ") // "ficção científica" não pode contar também como "ficção"
         n
     }
+    // Estes têm nome de ciência e não são o gênero Ciências.
+    votes("ciencias sociais", "ciencia politica", "social science", "political science", "educacao fisica", "physical education", "metafisica", "metaphysics")
     val ranked = listOf(
         "Ficção Científica" to votes("ficcao cientifica", "science fiction", "sci-fi"),
+        "Quadrinhos" to votes("historias em quadrinhos", "historia em quadrinhos", "quadrinhos", "comics", "graphic novel"),
         "Poesia" to votes("poesia", "poema", "poetry"),
         "Didáticos" to votes("didatic", "textbook", "livro escolar"),
+        "Infantil" to votes("infantojuvenil", "infanto-juvenil", "infantil", "children", "contos de fadas", "fairy tales"),
         "Mistério" to votes("misterio", "policial", "mystery", "detective", "thriller", "suspense"),
+        "Biografia" to votes("autobiografia", "autobiography", "biografia", "biography"),
         "Literatura Clássica" to votes("classico", "classics"),
         "Romance" to votes("romance", "novela", "ficcao", "fiction", "novel"),
-        "História" to votes("historia", "history")
+        "História" to votes("historia", "history"),
+        "Ciências" to votes("ciencia", "science", "biologia", "biology", "fisica", "physics", "quimica", "chemistry", "matematica", "mathematics", "astronomia", "astronomy")
     )
     val best = ranked.maxOf { it.second }
     return if (best == 0) null else ranked.first { it.second == best }.first

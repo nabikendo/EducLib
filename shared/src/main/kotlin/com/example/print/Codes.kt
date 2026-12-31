@@ -62,6 +62,9 @@ fun suggestedCdd(genre: String): String = when (genre.lowercase().trim()) {
     "história" -> "900"
     "didáticos", "didático" -> "370"
     "infantil", "infanto-juvenil" -> "028.5"
+    "ciências", "ciência" -> "500"
+    "quadrinhos" -> "741.5"
+    "biografia" -> "920"
     "romance", "literatura clássica", "ficção científica", "mistério", "ficção", "literatura" -> "869.3"
     else -> "800"
 }

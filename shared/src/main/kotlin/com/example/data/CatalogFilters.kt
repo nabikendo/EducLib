@@ -60,6 +60,16 @@ object BookAudiences {
     }
 }
 
+/** Gêneros oferecidos no cadastro. O computador aceita outros, e eles valem do mesmo jeito. */
+object BookGenres {
+    val all = listOf(
+        "Ficção Científica", "Literatura Clássica", "História", "Poesia", "Didáticos", "Romance", "Mistério",
+        "Infantil", "Quadrinhos", "Biografia", "Ciências", "Outros"
+    )
+    /** Até a 17.10, todo livro novo do celular nascia com este gênero: pode não ter sido escolha de ninguém. */
+    const val OLD_DEFAULT = "Literatura Clássica"
+}
+
 /** Valores de tipo de obra gravados no livro. */
 object BookWorkTypes {
     val all = listOf("Literário", "Didático", "Referência", "Técnico")

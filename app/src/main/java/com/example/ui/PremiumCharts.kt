@@ -246,7 +246,7 @@ fun MostReadGenresBarChart(
         val countsMap = mutableMapOf<String, Int>()
         loans.forEach { loan ->
             val book = books.find { it.title == loan.bookTitle }
-            val genre = book?.genre ?: "Geral"
+            val genre = book?.genre?.ifBlank { null } ?: "Geral"
             val shortGenre = if (genre.length > 9) genre.take(9) + "." else genre
             countsMap[shortGenre] = (countsMap[shortGenre] ?: 0) + loan.quantity
         }

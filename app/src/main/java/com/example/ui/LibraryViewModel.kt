@@ -970,6 +970,15 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
+    /** Grava as estantes montadas por categoria, com "Desfazer". [onDone] recebe quantos livros ganharam lugar, ou null se nada foi gravado. */
+    fun buildShelves(context: Context, plan: com.example.map.ShelfPlan, onDone: (Int?) -> Unit) {
+        viewModelScope.launch {
+            val placed = runCatching { undoable(if (plan.newShelves > 0) "Estantes montadas." else "Livros colocados nas estantes.", { n: Int -> n > 0 }) { repository.buildShelves(plan) } }.getOrNull()
+            onDone(placed)
+            if (placed != null) LoansWidgetProvider.requestUpdate(context)
+        }
+    }
+
     /**
      * Marca que o livro fica nesta célula da estante, criando a posição se ela ainda não existir e
      * ampliando a grade quando a célula está fora dela. O texto gravado é o mesmo que o mapa 3D lê.

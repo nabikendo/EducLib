@@ -312,12 +312,9 @@ class LibraryRepository(
 
     /** Volta a biblioteca ao estado anterior à ação. false se algo mudou depois; nesse caso não mexe em nada. */
     suspend fun undo(step: com.example.tools.UndoStep): Boolean = database.withTransaction {
-        if (!step.stillApplies(createBackupSnapshot())) return@withTransaction false
-        step.books.run { remove.forEach { bookDao.deleteBook(it) }; put.forEach { bookDao.insertBook(it) } }
-        step.borrowers.run { remove.forEach { borrowerDao.deleteBorrower(it) }; put.forEach { borrowerDao.insertBorrower(it) } }
-        step.loans.run { remove.forEach { loanDao.deleteLoan(it) }; put.forEach { loanDao.insertLoan(it) } }
-        step.reservations.run { remove.forEach { reservationDao.deleteReservation(it) }; put.forEach { reservationDao.insertReservation(it) } }
-        step.records?.let { saveRecords(it) }
+        val now = createBackupSnapshot()
+        if (!step.stillApplies(now)) return@withTransaction false
+        store(now, step.undone(now, syncPeers().map { syncBase(it) }, clock()))
         true
     }
 
@@ -506,6 +503,15 @@ class LibraryRepository(
     suspend fun deleteShelf(shelf: ShelfEntity) = database.withTransaction {
         shelfDao.detachBooksFromShelf(shelf.id, clock())
         shelfDao.deleteShelf(shelf)
+    }
+
+    /** Cria as estantes do plano e põe os livros nelas de uma vez só. Devolve quantos ganharam lugar. */
+    suspend fun buildShelves(plan: com.example.map.ShelfPlan): Int = database.withTransaction {
+        val before = createBackupSnapshot()
+        val after = plan.applyTo(before, clock()).stampedSince(before, clock())
+        store(before, after)
+        val was = before.books.associate { it.id to it.posicaoEstanteId }
+        after.books.count { it.posicaoEstanteId != was[it.id] }
     }
 
     suspend fun insertPosition(position: ShelfPositionEntity): Long {

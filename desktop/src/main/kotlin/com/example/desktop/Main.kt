@@ -314,11 +314,8 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
         if (message != null) scope.launch { snackbar.showSnackbar(message) }
     }
 
-    /** Executa uma ação que pode ser desfeita e mostra o botão "Desfazer" no aviso. */
-    fun undoable(message: String, block: () -> Unit) {
-        var step: com.example.tools.UndoStep? = null
-        act(null) { step = store.undoable(message, block) }
-        val done = step ?: return
+    /** Mostra o botão "Desfazer" para algo que acabou de ser feito. */
+    fun offerUndo(done: com.example.tools.UndoStep) {
         scope.launch {
             // Com o aviso de reserva aberto por cima, o tempo do "Desfazer" só começa quando ele fecha.
             store.reached.first { it.isEmpty() }
@@ -326,6 +323,13 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
             if (snackbar.showSnackbar(done.message, actionLabel = "Desfazer", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
                 act(null) { if (!store.undo(done)) throw StoreException("Não deu para desfazer: a biblioteca mudou depois disso.") }
         }
+    }
+
+    /** Executa uma ação que pode ser desfeita. */
+    fun undoable(message: String, block: () -> Unit) {
+        var step: com.example.tools.UndoStep? = null
+        act(null) { step = store.undoable(message, block) }
+        step?.let(::offerUndo)
     }
 
     val withUndo: Undoable = ::undoable
@@ -367,7 +371,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
                     Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
                     Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
-                    Section.SHELVES -> ShelvesScreen(data, store, ::act, onOpenMap = { mapBookId = null; showMap = true })
+                    Section.SHELVES -> ShelvesScreen(data, store, ::act, ::offerUndo, onOpenMap = { mapBookId = null; showMap = true })
                     Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(
                         data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) },
                         onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }, terms = prefs.terms, onTermsChange = { t -> act(null) { prefs.terms = t } },
@@ -637,6 +641,10 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
     var placeChanged by remember { mutableStateOf(false) }
     var placeProblem by remember { mutableStateOf(false) }
     var pages by remember { mutableStateOf(book.pageCount) }
+    // Pela categoria. Num livro novo já vem escolhido; num que já existe, só se oferece quando ele está sem lugar.
+    val hints = remember(data) { com.example.map.PlaceHints(sortedShelves, data.positions, data.books, exclude = book.id) }
+    val hint = remember(hints, genre, author, title, pages, total) { if (book.posicaoEstanteId != null) null else hints.of(genre, author, title, pages, total.toIntOrNull() ?: 1) }
+    val chosen = if (placeChanged || book.id != 0) place else (hint as? com.example.map.PlaceHint.At)?.place ?: place
     var finding by remember { mutableStateOf(false) }
     var cover by remember { mutableStateOf(store.covers.find(book.id)?.takeIf { book.id != 0 }?.let { Files.readAllBytes(it) }) }
     val fill: (com.example.network.BookMatch, ByteArray?) -> Unit = { m, image ->
@@ -706,21 +714,21 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
                     OutlinedTextField(total, { total = it.filter(Char::isDigit).take(4) }, label = { Text("Exemplares") }, singleLine = true, modifier = Modifier.weight(0.5f))
                 }
                 OutlinedTextField(location, { location = it }, label = { Text("Onde fica (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                com.example.map.ShelfPlacePicker(sortedShelves, data.positions, data.books, place, onPick = { place = it; placeChanged = true })
+                com.example.map.ShelfPlacePicker(sortedShelves, data.positions, data.books, chosen, onPick = { place = it; placeChanged = true }, hint = hint)
                 if (placeProblem && place.unfinished) Text("Falta tocar na prateleira. Se preferir, escolha “Sem lugar”.", color = StatusOverdueRedText)
             }
         },
         confirmButton = {
             Button(onClick = {
                 if (placeChanged && place.unfinished) placeProblem = true
-                else act(if (book.id == 0) "Livro cadastrado." else "Livro atualizado.") {
+                else act(if (book.id != 0) "Livro atualizado." else com.example.map.describePlace(chosen)?.let { "Livro cadastrado. Guarde em $it." } ?: "Livro cadastrado.") {
                     val newTotal = total.toIntOrNull() ?: throw StoreException("Informe a quantidade de exemplares.")
                     val available = if (book.id == 0) newTotal else store.availableFor(book.id, newTotal)
                     val id = store.saveBook(
                         book.copy(
                             title = title, author = author, isbn = isbn.trim(), genre = genre.trim(),
                             year = year.toIntOrNull() ?: 0, location = location.trim(),
-                            totalQuantity = newTotal, availableQuantity = available, posicaoEstanteId = if (!placeChanged) book.posicaoEstanteId else place.shelf?.let { store.positionFor(it.id, place.cell!!) }, pageCount = pages
+                            totalQuantity = newTotal, availableQuantity = available, posicaoEstanteId = if (!placeChanged && chosen == place) book.posicaoEstanteId else chosen.shelf?.let { store.positionFor(it.id, chosen.cell!!) }, pageCount = pages
                         )
                     )
                     store.setCover(id, cover)
@@ -1057,7 +1065,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
 // ==================================================================== Estantes
 
 @Composable
-private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOpenMap: () -> Unit) {
+internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?, () -> Unit) -> Unit, offerUndo: (com.example.tools.UndoStep) -> Unit, onOpenMap: () -> Unit) {
     var newShelf by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<ShelfEntity?>(null) }
     var query by remember { mutableStateOf("") }
@@ -1080,11 +1088,36 @@ private fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: Act, onOp
         onDismiss = { roomOpen = false }
     )
     opened?.let { book -> BookEditor(book, data, store, act) { opened = null } }
+    var autoOpen by remember { mutableStateOf(false) }
+    // O "Desfazer" fica no aviso de baixo, que uma janela aberta esconderia: ele espera a montagem e a sala fecharem.
+    var built by remember { mutableStateOf<com.example.tools.UndoStep?>(null) }
+    LaunchedEffect(built, autoOpen, roomOpen) { if (!autoOpen && !roomOpen) built?.let { built = null; offerUndo(it) } }
+    if (autoOpen) com.example.map.AutoShelvesDialog(
+        sorted, data.positions, data.books, data.records,
+        com.example.map.AutoShelvesActions(
+            onBuild = { plan, done ->
+                var placed: Int? = null
+                act(null) { built = store.undoable(if (plan.newShelves > 0) "Estantes montadas." else "Livros colocados nas estantes.") { placed = store.buildShelves(plan) } }
+                done(placed)
+            },
+            onPdf = { name, pdf -> savePdf(name, pdf, act) }, onOpenRoom = { autoOpen = false; roomOpen = true }
+        ),
+        onDismiss = { autoOpen = false }
+    )
     Column(Modifier.verticalScroll(rememberScrollState())) {
         ScreenHeader("Estantes", "${data.shelves.size} estantes · ${data.positions.size} posições") {
             OutlinedButton(onClick = onOpenMap, enabled = data.shelves.isNotEmpty()) { Icon(Icons.Outlined.ViewInAr, null); Spacer(Modifier.width(6.dp)); Text("Mapa 3D") }
             Spacer(Modifier.width(8.dp))
             Button(onClick = { roomOpen = true }, enabled = data.shelves.isNotEmpty()) { Icon(Icons.Outlined.MeetingRoom, null); Spacer(Modifier.width(6.dp)); Text("Sala virtual") }
+        }
+        if (data.books.isNotEmpty()) RowCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Estantes por categoria", fontWeight = FontWeight.Bold, color = LibraryInk)
+                    Text(remember(data) { com.example.map.autoShelvesInvite(sorted, data.positions, data.books) }, fontSize = 13.sp, color = LibraryMuted)
+                }
+                Button(onClick = { autoOpen = true }) { Text(if (sorted.isEmpty()) "Montar" else "Abrir") }
+            }
         }
         if (sorted.isNotEmpty()) {
             SearchField(query, { query = it; foundId = null }, "Onde está o livro?")

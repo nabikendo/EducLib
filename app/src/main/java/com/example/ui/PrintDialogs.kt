@@ -293,7 +293,7 @@ private fun CatalogCard(book: BookEntity, label: LabelInfo) {
                 Text(author, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
                 Text("${book.title} / ${book.author}. — ${book.year}.", style = MaterialTheme.typography.bodyMedium, color = ink)
                 if (book.isbn.isNotBlank()) Text("ISBN ${book.isbn.trim()}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.SansSerif, color = ink)
-                Text("1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
+                Text(if (book.genre.isBlank()) "I. Título." else "1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
             }
         }
         HorizontalDivider(color = ink, thickness = 1.dp)

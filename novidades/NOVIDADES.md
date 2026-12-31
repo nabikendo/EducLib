@@ -14,6 +14,44 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.11.0
+
+**Estantes montadas por categoria**
+Em Estantes, toque em **Estantes por categoria**. O app conta os livros de cada gênero, propõe as estantes e só grava depois que você confere. Dá para desfazer tudo.
+
+- Um PDF mostra o que guardar em cada prateleira.
+- Livro que já tem lugar não se mexe, a não ser que você peça para refazer tudo.
+- No cadastro, nenhum gênero vem escolhido, e o lugar é sugerido pela categoria.
+
+**Lista só com ISBN**
+Em Ajustes › Segurança e dados › Importar planilha, uma lista só com o ISBN já serve: o app busca o título e o autor na internet. ISBN repetido conta como mais um exemplar.
+
+- O que não for achado fica em **Livros para conferir**, sem se perder.
+- As bases quase nunca informam o autor dos livros didáticos. Eles entram como “Autor não informado” e já podem ser emprestados.
+- Gênero, lugar e ano que a planilha não traz ficam em branco.
+
+**Capas de uma vez**
+O app procura todas as capas que faltam, sem precisar abrir livro por livro. Depois de importar uma planilha, no Wi-Fi, a busca começa sozinha.
+
+**Empréstimos**
+- Ao emprestar, sai uma etiqueta com o título, o leitor, a data de devolução e o código do livro, para imprimir ou salvar em PDF.
+- A foto do leitor aparece nos empréstimos e nas reservas.
+
+**Ajustes por assunto**
+A tela mostra só os assuntos: Biblioteca, Empréstimos, Aparência, Segurança e dados, Aparelho e ajuda e Sobre. Toque em um para ver o que há dentro.
+
+**Correções**
+- O aviso depois de excluir sai em 4 segundos, ou na hora, se você arrastar para o lado.
+- Uma capa que chegava durante a edição de um livro não apaga mais o que já estava escrito.
+- O que foi desfeito não volta mais na sincronização seguinte.
+
+Esta versão ainda não foi testada num celular real nem com impressora. Se algo ficar estranho, conte em Ajustes › Aparelho e ajuda › Diagnóstico e relato.
+
+### Computador 1.16.0
+
+- As estantes por categoria, a busca das capas que faltam e a etiqueta do empréstimo também chegam ao computador.
+- O aviso depois de excluir sai em 4 segundos.
+
 ## 17.10.0
 
 **Sala virtual da biblioteca**

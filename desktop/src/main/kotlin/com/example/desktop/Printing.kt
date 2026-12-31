@@ -121,7 +121,8 @@ private fun PrintDialog(title: String, job: JobState, onDismiss: () -> Unit, onS
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = {
-        Column(Modifier.widthIn(min = 380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Numa janela baixa o conteúdo rola, em vez de sumir atrás dos botões.
+        Column(Modifier.widthIn(min = 380.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             content()
             job.message?.let { Text(it, color = LibraryMuted, modifier = Modifier.padding(top = 12.dp)) }
         }
@@ -137,15 +138,28 @@ private fun PrintDialog(title: String, job: JobState, onDismiss: () -> Unit, onS
 
 private const val SENT = "Enviado para a impressora."
 
+/** Bilhete ou cartão. A escolha fica guardada para a próxima vez. */
 @Composable
-internal fun TicketDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
+private fun CardFormatPicker(prefs: DesktopPreferences, modifier: Modifier = Modifier) = Column(modifier) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CardFormat.entries.forEach { f -> FilterChip(selected = prefs.cardFormat == f, onClick = { prefs.cardFormat = f }, label = { Text(f.label) }) }
+    }
+    Text(prefs.cardFormat.hint, style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+}
+
+@Composable
+internal fun TicketDialog(borrower: BorrowerEntity, prefs: DesktopPreferences, onDismiss: () -> Unit) {
     val (printing, job) = rememberTools()
+    val format = prefs.cardFormat
     val info = remember(borrower) { ticketOf(borrower) }
     PrintDialog(
         "Carteirinha", job, onDismiss,
-        onSave = { job.run { printing.save(fileName("carteirinha", borrower.name)) { renderTicketImage(info, it) }?.let { "Imagem salva em ${it.path}." } } },
-        onPrint = { job.run { if (printing.print("Carteirinha do EducLib", SheetKind.TICKETS, 1) { _, m -> drawTicket(info, m) }) SENT else null } }
-    ) { AnimatedTicket(info, 210.dp, Modifier.padding(vertical = 8.dp)) }
+        onSave = { job.run { printing.save(fileName("carteirinha", borrower.name)) { renderTicketImage(info, it, format) }?.let { "Imagem salva em ${it.path}." } } },
+        onPrint = { job.run { if (printing.print("Carteirinha do EducLib", format.sheet, 1) { _, m -> drawPrintedTicket(info, m, format) }) SENT else null } }
+    ) {
+        AnimatedTicket(info, 210.dp, Modifier.padding(vertical = 8.dp), format)
+        CardFormatPicker(prefs, Modifier.fillMaxWidth().padding(top = 6.dp))
+    }
 }
 
 @Composable
@@ -207,9 +221,10 @@ internal fun LoanLabelsDialog(loans: List<LoanEntity>, books: List<BookEntity>, 
 /** [everyone] é o cadastro inteiro, para avisar de matrícula repetida mesmo com a lista filtrada. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, books: List<BookEntity>, everyone: List<BorrowerEntity> = borrowers, onDismiss: () -> Unit) {
+internal fun PrintAllDialog(cards: Boolean, borrowers: List<BorrowerEntity>, books: List<BookEntity>, prefs: DesktopPreferences, everyone: List<BorrowerEntity> = borrowers, onDismiss: () -> Unit) {
     val (printing, job) = rememberTools()
-    val cards = kind == SheetKind.TICKETS
+    val format = prefs.cardFormat
+    val kind = if (cards) format.sheet else SheetKind.LABELS
     val groups = remember(borrowers) { ticketGroups(borrowers) }
     var group by remember { mutableStateOf<String?>(null) }
     val people = remember(borrowers, group) { ticketsOf(borrowers, group) }
@@ -222,7 +237,7 @@ internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, bo
             job.run {
                 val sent = if (cards) {
                     val infos = withContext(Dispatchers.Default) { people.map { ticketOf(it) } }
-                    printing.print("Carteirinhas do EducLib", kind, count) { i, m -> drawTicket(infos[i], m) }
+                    printing.print("Carteirinhas do EducLib", kind, count) { i, m -> drawPrintedTicket(infos[i], m, format) }
                 } else {
                     val infos = withContext(Dispatchers.Default) { books.map(::labelOf) }
                     printing.print("Etiquetas do EducLib", kind, count) { i, m -> drawLabel(infos[i], m) }
@@ -232,15 +247,16 @@ internal fun PrintAllDialog(kind: SheetKind, borrowers: List<BorrowerEntity>, bo
         }
     ) {
         if (cards && groups.size > 1) FlowRow(
-            Modifier.width(460.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(selected = group == null, onClick = { group = null }, label = { Text("Todos") })
             groups.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g) }) }
         }
+        if (cards) CardFormatPicker(prefs, Modifier.fillMaxWidth().padding(bottom = 12.dp))
         Text(
             "$count ${if (cards) "carteirinha(s)" else "etiqueta(s)"} em $pages folha(s) A4. " +
-                (if (cards) "Entram os leitores que aparecem na lista."
+                (if (cards) "Entram os leitores que aparecem na lista. Imprima em tamanho real."
                 else "Entram os livros que aparecem na lista. A medida é a das folhas de 24 etiquetas (63,5 × 33,9 mm); imprima em tamanho real."),
             color = LibraryMuted
         )

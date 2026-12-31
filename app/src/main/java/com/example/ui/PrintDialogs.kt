@@ -55,13 +55,14 @@ import kotlinx.coroutines.withContext
 
 /** Transforma os desenhos compartilhados em imagem para enviar e em PDF para imprimir. */
 internal class Printing(private val context: Context, private val measurer: TextMeasurer) {
-    suspend fun share(name: String, chooser: String, draw: (TextMeasurer) -> ImageBitmap) {
+    /** [message] vai junto da imagem: vira a legenda no WhatsApp e o texto do e-mail, e dá para mudar antes de enviar. */
+    suspend fun share(name: String, chooser: String, message: String? = null, draw: (TextMeasurer) -> ImageBitmap) {
         val file = withContext(Dispatchers.IO) {
             SharedFiles.file(context, name).also { f ->
                 f.outputStream().use { draw(measurer).asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
-        send(file, "image/png", chooser)
+        send(file, "image/png", chooser, message)
     }
 
     /** As mesmas folhas da impressora, num PDF para mandar à gráfica ou a quem vai imprimir. */
@@ -76,11 +77,12 @@ internal class Printing(private val context: Context, private val measurer: Text
 
     suspend fun printPdf(job: String, pdf: () -> ByteArray) = print(job, withContext(Dispatchers.IO) { SharedFiles.file(context, "impressao.pdf").also { it.writeBytes(pdf()) } })
 
-    private fun send(file: File, mime: String, chooser: String) {
+    private fun send(file: File, mime: String, chooser: String, message: String? = null) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
+            if (message != null) putExtra(Intent.EXTRA_TEXT, message)
             clipData = ClipData.newRawUri(chooser, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }, chooser))
@@ -161,8 +163,23 @@ private fun rememberJob(): Pair<Boolean, (suspend () -> Unit) -> Unit> {
     }
 }
 
+/** Bilhete ou cartão. A escolha fica guardada: quem imprime uma turma por mês não precisa lembrar dela. */
+@Composable
+private fun CardFormatPicker(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val format = AppPrefs.cardFormat
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        EducFilterRow(
+            options = CardFormat.entries.map { it.label }, selected = format.label, tagPrefix = "card_format_",
+            onSelect = { chosen -> AppPrefs.setCardFormat(context, CardFormat.entries.first { it.label == chosen }) }
+        )
+        Text(format.hint, style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+    }
+}
+
 @Composable
 fun CarteirinhaDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
+    val format = AppPrefs.cardFormat
     val context = LocalContext.current
     val printing = rememberPrinting()
     val (busy, run) = rememberJob()
@@ -176,20 +193,26 @@ fun CarteirinhaDialog(borrower: BorrowerEntity, onDismiss: () -> Unit) {
         actions = {
             PrintActions(
                 onDismiss, busy || info == null,
-                onPrint = { info?.let { t -> run { printing.print("Carteirinha do EducLib", SheetKind.TICKETS, 1) { _, m -> drawTicket(t, m) } } } },
-                onShare = { info?.let { t -> run { printing.share("carteirinha.png", "Enviar carteirinha") { m -> renderTicketImage(t, m) } } } }
+                onPrint = { info?.let { t -> run { printing.print("Carteirinha do EducLib", format.sheet, 1) { _, m -> drawPrintedTicket(t, m, format) } } } },
+                onShare = { info?.let { t -> run { printing.share("carteirinha.png", "Enviar carteirinha", cardMessage(t)) { m -> renderTicketImage(t, m, format) } } } }
             )
         }
     ) {
         if (borrower.isBlocked(System.currentTimeMillis())) EducNotice(text = "Leitor bloqueado por atraso.", danger = true, icon = Icons.Outlined.Block)
         Box(Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-            info?.let { AnimatedTicket(it, width = 230.dp) }
+            info?.let { AnimatedTicket(it, width = 230.dp, format = format) }
         }
+        // Embaixo, perto de Imprimir e Enviar: em cima, empurraria o QR para fora da tela num celular baixo.
+        CardFormatPicker()
+        Text(
+            "Ao enviar, vai junto um passo a passo para guardar na carteira do celular.",
+            style = MaterialTheme.typography.bodySmall, color = LibraryMuted
+        )
     }
 }
 
 /**
- * Várias de uma vez, 6 por folha A4: uma turma ou todos os leitores que aparecem na lista. [everyone] é o
+ * Várias de uma vez, 6 bilhetes ou 9 cartões por folha A4: uma turma ou todos os leitores que aparecem na lista. [everyone] é o
  * cadastro inteiro, para avisar de matrícula repetida mesmo com a lista filtrada.
  */
 @Composable
@@ -199,21 +222,23 @@ fun PrintTicketsDialog(borrowers: List<BorrowerEntity>, everyone: List<BorrowerE
     var group by remember { mutableStateOf(all) }
     val chosen = remember(borrowers, group) { ticketsOf(borrowers, group.takeIf { it != all }) }
     val warning = remember(chosen, everyone) { repeatedCodeWarning(chosen, everyone) }
+    val format = AppPrefs.cardFormat
     BatchDialog(
-        title = "Imprimir carteirinhas", count = chosen.size, one = "carteirinha", many = "carteirinhas", kind = SheetKind.TICKETS,
-        note = "Entram os leitores que aparecem na lista agora. As fotos não saem nesta impressão.",
+        title = "Imprimir carteirinhas", count = chosen.size, one = "carteirinha", many = "carteirinhas", kind = format.sheet,
+        note = "Entram os leitores que aparecem na lista agora. As fotos não saem nesta impressão. Imprima em tamanho real, sem ajustar à página.",
         onDismiss = onDismiss,
         onShare = { printing ->
             val infos = withContext(Dispatchers.Default) { chosen.map { ticketOf(it) } }
-            printing.sharePdf("carteirinhas.pdf", "Enviar carteirinhas em PDF", SheetKind.TICKETS, infos.size) { i, m -> drawTicket(infos[i], m) }
+            printing.sharePdf("carteirinhas.pdf", "Enviar carteirinhas em PDF", format.sheet, infos.size) { i, m -> drawPrintedTicket(infos[i], m, format) }
         },
         header = {
             if (groups.size > 1) EducFilterRow(options = listOf(all) + groups, selected = group, onSelect = { group = it }, tagPrefix = "ticket_group_")
+            CardFormatPicker()
             warning?.let { EducNotice(text = it, danger = true, icon = Icons.Outlined.Block) }
         }
     ) { printing ->
         val infos = withContext(Dispatchers.Default) { chosen.map { ticketOf(it) } }
-        printing.print("Carteirinhas do EducLib", SheetKind.TICKETS, infos.size) { i, m -> drawTicket(infos[i], m) }
+        printing.print("Carteirinhas do EducLib", format.sheet, infos.size) { i, m -> drawPrintedTicket(infos[i], m, format) }
     }
 }
 

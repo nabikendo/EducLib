@@ -14,6 +14,24 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.12.0
+
+**Carteirinha que cabe na carteira**
+Abaixo da carteirinha, escolha **Bilhete**, o tamanho de sempre, ou **Cartão**, de 5,4 × 8,6 cm, como um cartão de banco. O app lembra a última escolha.
+
+- Na folha A4 cabem 9 cartões ou 6 bilhetes.
+- Imprima em tamanho real, sem ajustar à página. Antes de fazer a turma toda, imprima uma e teste a leitura no balcão.
+
+**Passo a passo ao enviar**
+O botão **Enviar** manda, junto da imagem, um texto que ensina a guardá-la na Carteira do Google ou na Samsung Wallet. É opcional: a imagem sozinha já funciona no balcão.
+
+O tamanho novo ainda não foi testado numa impressora, nem o passo a passo num celular real. Se algo ficar estranho, conte em Ajustes › Aparelho e ajuda › Diagnóstico e relato.
+
+### Computador 1.17.0
+
+- A carteirinha também sai no tamanho de um cartão de banco, uma por vez ou para a turma toda.
+- Em telas baixas, a janela da carteirinha rola, e os botões continuam à vista.
+
 ## 17.11.1
 
 **Correções no tablet**

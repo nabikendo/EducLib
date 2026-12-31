@@ -384,7 +384,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
         Box(Modifier.fillMaxSize().glassSource(glass).background(LibraryPaper).padding(start = 224.dp, end = 24.dp, top = 24.dp)) {
                 when (section) {
                     Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, covers, onShowOnMap = { mapBookId = it; showMap = true })
-                    Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
+                    Section.READERS -> ReadersScreen(data, store, prefs, ::act, ::undoable)
                     Section.LOANS -> LoansScreen(data, store, prefs, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, ::offerUndo, onOpenMap = { mapBookId = null; showMap = true })
                     Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(
@@ -619,7 +619,7 @@ internal fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopP
 
     editing?.let { book -> BookEditor(book, data, store, act) { editing = null } }
     labeling?.let { LabelDialog(it) { labeling = null } }
-    if (printingAll) PrintAllDialog(com.example.print.SheetKind.LABELS, emptyList(), filtered) { printingAll = false }
+    if (printingAll) PrintAllDialog(cards = false, emptyList(), filtered, prefs) { printingAll = false }
     lending?.let { book -> LendDialog(book, data, store, prefs, act) { lending = null } }
     reserving?.let { book -> ReserveDialog(book, data, store, act) { reserving = null } }
     writingOff?.let { book ->
@@ -842,7 +842,7 @@ private fun ReturnDialog(data: LibraryData, store: LibraryStore, undoable: Undoa
 // ==================================================================== Leitores
 
 @Composable
-private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable) {
+private fun ReadersScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BorrowerEntity?>(null) }
     var card by remember { mutableStateOf<BorrowerEntity?>(null) }
@@ -887,7 +887,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
             }
         }
     }
-    card?.let { TicketDialog(it) { card = null } }
+    card?.let { TicketDialog(it, prefs) { card = null } }
     history?.let { b ->
         AlertDialog(
             onDismissRequest = { history = null },
@@ -912,7 +912,7 @@ private fun ReadersScreen(data: LibraryData, store: LibraryStore, act: Act, undo
             confirmButton = { TextButton(onClick = { panel = null }) { Text("Fechar") } }
         )
     }
-    if (printingAll) PrintAllDialog(com.example.print.SheetKind.TICKETS, filtered, emptyList(), data.borrowers) { printingAll = false }
+    if (printingAll) PrintAllDialog(cards = true, filtered, emptyList(), prefs, data.borrowers) { printingAll = false }
     editing?.let { b -> ReaderEditor(b, store, act) { editing = null } }
     importing?.let { sheets -> StudentImportDialog(sheets, data.borrowers, store, undoable) { importing = null } }
 }

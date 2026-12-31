@@ -17,6 +17,9 @@ celular/tablet). Nada é enviado para servidor do desenvolvedor — não existe 
 - **O que você mesmo compartilhar**: cópias de segurança, relatórios em PDF/CSV,
   diagnóstico, relato de problema e mensagens (por exemplo, o aviso de atraso no
   WhatsApp, que quem envia é você).
+- **A carteirinha que você enviar**: a imagem leva nome, foto, turma e matrícula, nunca o
+  telefone. O EducLib não fala com a Carteira do Google nem com a Samsung Wallet. Se a
+  pessoa guardar a imagem numa delas, no próprio celular, vale a política daquela empresa.
 
 ## Alunos e leitores
 

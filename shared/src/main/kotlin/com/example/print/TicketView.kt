@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 
 /** A carteirinha na tela: chega inclinada, os pontos se juntam no QR e ela avisa que está pronta. Um toque pula a animação. */
 @Composable
-fun AnimatedTicket(info: TicketInfo, width: Dp, modifier: Modifier = Modifier) {
+fun AnimatedTicket(info: TicketInfo, width: Dp, modifier: Modifier = Modifier, format: CardFormat = CardFormat.TICKET) {
     val measurer = rememberTextMeasurer(64)
     val progress = remember(info) { Animatable(0f) }
     val tilt = remember(info) { Animatable(1f) }
@@ -55,15 +55,15 @@ fun AnimatedTicket(info: TicketInfo, width: Dp, modifier: Modifier = Modifier) {
         Canvas(
             Modifier
                 .width(width)
-                .aspectRatio(1f / TICKET_RATIO)
+                .aspectRatio(1f / format.ratio)
                 .graphicsLayer {
                     rotationZ = 5f * tilt.value
                     scaleX = 1f - 0.08f * tilt.value; scaleY = scaleX
                 }
-                .shadow(8.dp, TicketShape, clip = false)
+                .shadow(8.dp, remember(format) { CardShape(format) }, clip = false)
                 .clickable(remember { MutableInteractionSource() }, indication = null, enabled = !ready) { scope.launch { progress.snapTo(1f) } }
                 .semantics { contentDescription = spoken }
-        ) { drawTicket(info, measurer, progress.value) }
+        ) { drawTicket(info, measurer, progress.value, format) }
         Row(Modifier.padding(top = 18.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             if (ready) {
                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = StatusAvailableGreenText, modifier = Modifier.size(18.dp))

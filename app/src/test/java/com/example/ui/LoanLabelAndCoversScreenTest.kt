@@ -57,7 +57,9 @@ class LoanLabelAndCoversScreenTest {
     private fun snapshot() = runBlocking { repository.createBackupSnapshot() }
 
     private fun open(seed: suspend () -> Unit): LibraryViewModel {
-        repository = LibraryRepository(androidx.room.Room.inMemoryDatabaseBuilder(rule.activity, AppDatabase::class.java).build())
+        // O relógio anda a cada empréstimo: dois no mesmo milésimo empatam na lista, e ela deixa de começar pelo mais novo.
+        val clock = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+        repository = LibraryRepository(androidx.room.Room.inMemoryDatabaseBuilder(rule.activity, AppDatabase::class.java).build(), clock = { clock.addAndGet(1_000) })
         runBlocking { seed() }
         return LibraryViewModel(repository)
     }

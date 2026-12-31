@@ -142,13 +142,15 @@ class RoomActions(
 @Composable
 fun LibraryRoomDialog(
     shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>, books: List<BookEntity>, records: SchoolRecords,
-    loadCover: suspend (BookEntity, Int) -> ImageBitmap?, actions: RoomActions, onDismiss: () -> Unit, animate: Boolean = true
+    loadCover: suspend (BookEntity, Int) -> ImageBitmap?, actions: RoomActions, onDismiss: () -> Unit, animate: Boolean = true,
+    /** Ver [rememberCoverArt]. */
+    coverChanged: (BookEntity) -> Any? = { null }
 ) {
     val state = remember { RoomState() }
     // Voltar anda um passo por vez: da estante para a sala, e só então fecha.
     Dialog(onDismissRequest = { if (!state.back()) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = LibraryPaper) {
-            LibraryRoom(shelves, positions, books, records, loadCover, actions, onDismiss, Modifier.fillMaxSize().safeDrawingPadding(), animate, state)
+            LibraryRoom(shelves, positions, books, records, loadCover, actions, onDismiss, Modifier.fillMaxSize().safeDrawingPadding(), animate, state, coverChanged)
         }
     }
 }
@@ -182,10 +184,10 @@ private data class Held(val book: BookEntity, val at: Offset, val over: ShelfCel
 fun LibraryRoom(
     shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>, books: List<BookEntity>, records: SchoolRecords,
     loadCover: suspend (BookEntity, Int) -> ImageBitmap?, actions: RoomActions, onClose: () -> Unit, modifier: Modifier = Modifier,
-    animate: Boolean = true, state: RoomState = remember { RoomState() }
+    animate: Boolean = true, state: RoomState = remember { RoomState() }, coverChanged: (BookEntity) -> Any? = { null }
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val art = rememberCoverArt(loadCover)
+    val art = rememberCoverArt(coverChanged, loadCover)
     // O que a pessoa acabou de arrastar vale na hora, sem esperar a gravação voltar.
     val moved = remember { mutableStateMapOf<String, Footprint>() }
     LaunchedEffect(shelves, records) { moved.clear() }

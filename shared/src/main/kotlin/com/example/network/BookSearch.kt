@@ -252,10 +252,14 @@ object BookSearch {
 
     private fun mainTitle(title: String) = key(title.substringBefore(" (").substringBefore(':').substringBefore(" - "))
 
+    /** "O Auto da Compadecida" e "Auto da Compadecida" são a mesma obra. */
+    private fun withoutArticle(title: String) = mainTitle(title).let { t -> t.substringAfter(' ', t).takeIf { t.substringBefore(' ') in ARTICLES } ?: t }
+    private val ARTICLES = setOf("o", "a", "os", "as", "um", "uma", "the")
+
     private fun surname(author: String) = key(author.substringBefore(',')).substringAfterLast(' ')
 
-    private fun sameWork(match: BookMatch, title: String, author: String): Boolean =
-        mainTitle(match.title) == mainTitle(title) &&
+    internal fun sameWork(match: BookMatch, title: String, author: String): Boolean =
+        withoutArticle(match.title) == withoutArticle(title) &&
             (author.isBlank() || match.authors.isBlank() || surname(author) in key(match.authors).split(' '))
 
     /**

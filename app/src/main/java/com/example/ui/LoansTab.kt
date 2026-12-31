@@ -29,6 +29,7 @@ import com.example.data.renewals
 import com.example.data.renewedDueDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.foundation.gestures.*
@@ -85,6 +86,8 @@ fun LoansTab(viewModel: LibraryViewModel) {
     val studentDays by viewModel.studentLoanDays.collectAsStateWithLifecycle()
     val teacherDays by viewModel.teacherLoanDays.collectAsStateWithLifecycle()
     var lending by remember { mutableStateOf(false) }
+    var lent by remember { mutableStateOf<List<LoanEntity>>(emptyList()) }
+    if (lent.isNotEmpty()) LoanLabelsDialog(lent, books) { lent = emptyList() }
     var receiving by remember { mutableStateOf(false) }
     var openingDesk by remember { mutableStateOf(false) }
     var showPartialReturnDialog by remember { mutableStateOf<LoanEntity?>(null) }
@@ -205,10 +208,11 @@ fun LoansTab(viewModel: LibraryViewModel) {
                         // Há exemplar para esta reserva só se sobra um depois de atender quem está na frente.
                         bookAvailable = position != null && (book?.availableQuantity ?: 0) >= position,
                         position = position,
+                        reader = reader,
                         onNotify = ready.firstOrNull { it.id == reservation.id && it.blockReason == null }?.let { r -> { noticeReady = r } },
                         blockReason = reader?.let { com.example.data.readerBlockReason(it, loans, System.currentTimeMillis(), overdueBlockDays) },
                         onPromote = {
-                            viewModel.promoteReservationToLoan(context, reservation) { refusal ->
+                            viewModel.promoteReservationToLoan(context, reservation, onLent = { if (AppPrefs.loanLabel) lent = it }) { refusal ->
                                 Toast.makeText(context, refusal ?: "Empréstimo registrado.", Toast.LENGTH_LONG).show()
                             }
                         },
@@ -345,6 +349,15 @@ internal fun loanClassLabel(borrowerClass: String): String = when {
     else -> "Turma $borrowerClass"
 }
 
+/** A foto do leitor no cartão; sem foto, as iniciais. */
+@Composable
+internal fun ReaderBadge(borrower: BorrowerEntity?, name: String, background: Color, ink: Color) {
+    if (!borrower?.photoUri.isNullOrBlank()) BorrowerAvatar(photoUri = borrower?.photoUri, name = name, size = 40.dp, borderWidth = 1.dp)
+    else Box(Modifier.size(40.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
+        Text(name.take(2).uppercase(), style = MaterialTheme.typography.labelLarge, color = ink)
+    }
+}
+
 @Composable
 fun LoanCard(
     loan: LoanEntity,
@@ -366,6 +379,8 @@ fun LoanCard(
     val isOverdue = loan.calculatedIsOverdue()
     val shareContext = LocalContext.current
     var menuOpen by remember(loan.id) { mutableStateOf(false) }
+    var labeling by remember(loan.id) { mutableStateOf(false) }
+    if (labeling) LoanLabelsDialog(listOf(loan), listOfNotNull(book)) { labeling = false }
     val daysLate = remember(loan.dueDate) {
         loan.daysLate(System.currentTimeMillis())
     }
@@ -380,19 +395,7 @@ fun LoanCard(
         Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
             // Leitor + menu de ações
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(if (isOverdue) StatusOverdueRedBg else LibrarySage),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = loan.borrowerName.take(2).uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isOverdue) StatusOverdueRedText else LibraryForestDeep
-                    )
-                }
+                ReaderBadge(borrower, loan.borrowerName, if (isOverdue) StatusOverdueRedBg else LibrarySage, if (isOverdue) StatusOverdueRedText else LibraryForestDeep)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -420,8 +423,14 @@ fun LoanCard(
                         Icon(Icons.Outlined.MoreVert, contentDescription = "Mais ações deste empréstimo", tint = ThemeSecondaryText)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (loan.returnDate == null) DropdownMenuItem(
+                            text = { Text("Etiqueta para o livro") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null) },
+                            modifier = Modifier.testTag("loan_label_btn_${loan.id}"),
+                            onClick = { menuOpen = false; labeling = true }
+                        )
                         DropdownMenuItem(
-                            text = { Text("Imprimir ou salvar PDF") },
+                            text = { Text("Imprimir comprovante (PDF)") },
                             leadingIcon = { Icon(Icons.Outlined.Print, contentDescription = null) },
                             modifier = Modifier.testTag("print_loan_pdf_btn_${loan.id}"),
                             onClick = {

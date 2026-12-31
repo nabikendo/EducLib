@@ -152,6 +152,7 @@ fun CatalogTab(
                 else showBookDetailsDialog = book
             },
             spines = if (showSpines) spines else null,
+            covers = if (searchQuery.isBlank()) ({ colors -> PhoneCoversCard(viewModel, colors = colors) }) else null,
             onLoan = { showDialogForLoanBook = it },
             onEdit = onEditBookClick,
             onDelete = { viewModel.deleteBook(context, it) },
@@ -205,6 +206,9 @@ fun CatalogTab(
                 onStatus = { selectedCatalogFilter = it }
             )
         }
+
+        // Na busca, os resultados vêm primeiro.
+        if (searchQuery.isBlank()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_covers") { PhoneCoversCard(viewModel) }
 
         if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
             spines(LibraryInk, LibraryMuted, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }

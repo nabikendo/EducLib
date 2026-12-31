@@ -39,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -91,6 +92,10 @@ import com.example.notice.OverdueGroup
 import com.example.notice.overdueGroupFor
 import com.example.notice.overdueGroups
 import com.example.desk.LendForm
+import com.example.network.CoverFiller
+import com.example.network.CoverResult
+import com.example.network.findCover
+import com.example.print.justLent
 import com.example.desk.LendState
 import com.example.desk.ReturnForm
 import com.example.desk.ReturnState
@@ -363,14 +368,24 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
 
     ReadyReservationsPrompt(data, store, ::act)
 
+    // Aqui, e não na tela do acervo: trocar de tela não pode parar a busca.
+    val covers = remember {
+        CoverFiller(scope) { book ->
+            withContext(Dispatchers.IO) {
+                val answer = findCover(book) { DesktopCovers.download(it) }
+                if (answer.cover?.let { store.fillCover(book.id, it) } == true) CoverResult.Saved else CoverResult.NotFound(answer.bases)
+            }
+        }
+    }
+
     val glass = rememberGlassState()
     Box(Modifier.fillMaxSize().background(LibraryPaper)) {
         // O conteúdo passa por baixo da barra lateral, que é vidro; a margem deixa o texto livre dela.
         Box(Modifier.fillMaxSize().glassSource(glass).background(LibraryPaper).padding(start = 224.dp, end = 24.dp, top = 24.dp)) {
                 when (section) {
-                    Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, onShowOnMap = { mapBookId = it; showMap = true })
+                    Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, covers, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, ::act, ::undoable)
-                    Section.LOANS -> LoansScreen(data, store, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
+                    Section.LOANS -> LoansScreen(data, store, prefs, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
                     Section.SHELVES -> ShelvesScreen(data, store, ::act, ::offerUndo, onOpenMap = { mapBookId = null; showMap = true })
                     Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(
                         data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) },
@@ -410,6 +425,13 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
             onDismiss = { showMap = false }
         )
     }
+}
+
+/** Grava a etiqueta onde a pessoa escolher; false se ela desistiu. */
+private fun saveLabel(name: String, content: ByteArray, act: Act): Boolean {
+    var saved = false
+    savePdf(name, content, act, "Etiqueta salva em") { saved = true }
+    return saved
 }
 
 @Composable
@@ -471,10 +493,10 @@ private fun saveCsv(name: String, content: String, act: Act) {
 }
 
 /** A pessoa escolhe a pasta e o nome; o PDF não é gravado em nenhum outro lugar. */
-private fun savePdf(name: String, content: ByteArray, act: Act, onSaved: () -> Unit = {}) {
+private fun savePdf(name: String, content: ByteArray, act: Act, done: String = "Relatório salvo em", onSaved: () -> Unit = {}) {
     val chosen = chooseFile(save = true, suggested = name) ?: return
     val file = if (chosen.name.endsWith(".pdf", ignoreCase = true)) chosen else File(chosen.parentFile, chosen.name + ".pdf")
-    act("Relatório salvo em ${file.name}.") { Files.write(file.toPath(), content); onSaved() }
+    act("$done ${file.name}.") { Files.write(file.toPath(), content); onSaved() }
 }
 
 @Composable
@@ -509,7 +531,7 @@ internal fun RowCard(content: @Composable () -> Unit) = Card(
 // ==================================================================== Acervo
 
 @Composable
-private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, catalog: CatalogHost, onShowOnMap: (Int) -> Unit) {
+internal fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, catalog: CatalogHost, coverFiller: CoverFiller, onShowOnMap: (Int) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
@@ -520,7 +542,13 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPr
     var writingOff by remember { mutableStateOf<BookEntity?>(null) }
     val positionsById = remember(data.positions) { data.positions.associateBy { it.id } }
     val shelvesById = remember(data.shelves) { data.shelves.associateBy { it.id } }
-    val spineArt = com.example.room.rememberCoverArt { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
+    val coverChanges by store.coverChanges.collectAsState()
+    val coverRun by coverFiller.run.collectAsState()
+    val coverless by produceState(emptyList<BookEntity>(), data.books, coverChanges) {
+        value = withContext(Dispatchers.IO) { store.covers.ids().toSet().let { have -> data.books.filter { it.id !in have } } }
+    }
+    var coversDismissed by remember { mutableStateOf(prefs.coversDismissed) }
+    val spineArt = com.example.room.rememberCoverArt({ coverChanges[it.id] }) { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
     val filtered = remember(query, data.books) {
         data.books.filter { query.isBlank() || isFuzzyMatch(query, it.title) || isFuzzyMatch(query, it.author) || it.isbn.contains(query.trim()) }
             .sortedBy { it.title.lowercase() }
@@ -539,6 +567,12 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPr
         Spacer(Modifier.height(12.dp))
         if (filtered.isEmpty()) Text(if (data.books.isEmpty()) "Nenhum livro cadastrado. Cadastre o primeiro ou importe um backup do celular em Ajustes." else "Nada encontrado.", color = LibraryMuted)
         LazyColumn {
+            if (query.isBlank() && com.example.tools.offersCovers(coverless.size, coverRun, coversDismissed)) item(key = "catalog_covers") {
+                com.example.tools.MissingCoversCard(
+                    coverless.size, coverRun, onStart = { coverFiller.start(coverless) }, onStop = coverFiller::stop,
+                    onDismiss = { coverFiller.dismiss(); prefs.coversDismissed = coverless.size; coversDismissed = coverless.size }, modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
             if (query.isBlank() && filtered.size >= com.example.room.CATALOG_SPINES_MIN) item(key = "catalog_spines") {
                 com.example.room.CatalogSpines(
                     books = filtered, shelves = data.shelves, positions = data.positions, art = spineArt, order = Unit,
@@ -549,7 +583,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPr
                 val loc = locateBook(book, positionsById)
                 RowCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, book) { value = withContext(Dispatchers.IO) { store.covers.find(book.id)?.let { Files.readAllBytes(it).toBitmap() } } }
+                        val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, book, coverChanges[book.id]) { value = withContext(Dispatchers.IO) { store.covers.find(book.id)?.let { Files.readAllBytes(it).toBitmap() } } }
                         if (image != null) Cover(image, Modifier.padding(end = 12.dp).size(38.dp, 56.dp))
                         Column(Modifier.weight(1f)) {
                             Text(book.title, fontWeight = FontWeight.SemiBold, color = LibraryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -586,7 +620,7 @@ private fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPr
     editing?.let { book -> BookEditor(book, data, store, act) { editing = null } }
     labeling?.let { LabelDialog(it) { labeling = null } }
     if (printingAll) PrintAllDialog(com.example.print.SheetKind.LABELS, emptyList(), filtered) { printingAll = false }
-    lending?.let { book -> LendDialog(book, data, store, act) { lending = null } }
+    lending?.let { book -> LendDialog(book, data, store, prefs, act) { lending = null } }
     reserving?.let { book -> ReserveDialog(book, data, store, act) { reserving = null } }
     writingOff?.let { book ->
         WriteOffDialog(data.books, book, onDismiss = { writingOff = null }) { w, done ->
@@ -646,7 +680,8 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
     val hint = remember(hints, genre, author, title, pages, total) { if (book.posicaoEstanteId != null) null else hints.of(genre, author, title, pages, total.toIntOrNull() ?: 1) }
     val chosen = if (placeChanged || book.id != 0) place else (hint as? com.example.map.PlaceHint.At)?.place ?: place
     var finding by remember { mutableStateOf(false) }
-    var cover by remember { mutableStateOf(store.covers.find(book.id)?.takeIf { book.id != 0 }?.let { Files.readAllBytes(it) }) }
+    val firstCover = remember { store.covers.find(book.id)?.takeIf { book.id != 0 }?.let { Files.readAllBytes(it) } }
+    var cover by remember { mutableStateOf(firstCover) }
     val fill: (com.example.network.BookMatch, ByteArray?) -> Unit = { m, image ->
         // Ao editar, a busca só completa o que está vazio.
         val new = book.id == 0
@@ -731,7 +766,8 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
                             totalQuantity = newTotal, availableQuantity = available, posicaoEstanteId = if (!placeChanged && chosen == place) book.posicaoEstanteId else chosen.shelf?.let { store.positionFor(it.id, chosen.cell!!) }, pageCount = pages
                         )
                     )
-                    store.setCover(id, cover)
+                    // Com a ficha aberta, a busca das capas que faltam pode ter dado uma a este livro.
+                    if (cover !== firstCover) store.setCover(id, cover)
                     onClose()
                 }
             }) { Text("Salvar") }
@@ -741,7 +777,10 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
 }
 
 @Composable
-private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore, act: Act, onClose: () -> Unit) {
+internal fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, onClose: () -> Unit) {
+    // Depois de emprestar, a janela dá lugar à etiqueta.
+    var lent by remember { mutableStateOf<List<LoanEntity>>(emptyList()) }
+    if (lent.isNotEmpty()) { LoanLabelsDialog(lent, data.books, prefs, onSavePdf = { name, pdf -> saveLabel(name, pdf, act) }, onDismiss = onClose); return }
     val state = remember { LendState(book) }
     var problem by remember { mutableStateOf<String?>(null) }
     val borrower = state.borrower(data.borrowers)
@@ -752,6 +791,13 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
         text = {
             Column(Modifier.width(500.dp).verticalScroll(rememberScrollState())) {
                 LendForm(state, data.borrowers, data.books, data.loans, store.studentLoanDays, store.teacherLoanDays, store.studentLimit, data.reservations, store.overdueBlockDays, calendar = data.records.calendar, startFocused = true)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp).toggleable(!prefs.loanLabelOff, role = Role.Checkbox) { on -> act(null) { prefs.loanLabelOff = !on } },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = !prefs.loanLabelOff, onCheckedChange = null)
+                    Text("Fazer a etiqueta com a data de devolução", modifier = Modifier.padding(start = 10.dp))
+                }
                 problem?.let { Text(it, color = StatusOverdueRedText, modifier = Modifier.padding(top = 12.dp)) }
             }
         },
@@ -761,7 +807,8 @@ private fun LendDialog(book: BookEntity?, data: LibraryData, store: LibraryStore
                 try {
                     store.lendAll(items, borrower.id)
                     act(if (items.size == 1) "Empréstimo registrado. Boa leitura!" else "${items.size} empréstimos registrados. Boa leitura!") {}
-                    onClose()
+                    if (!prefs.loanLabelOff) lent = store.data.value.loans.justLent(borrower.id, items.map { it.bookId })
+                    if (lent.isEmpty()) onClose()
                 } catch (e: StoreException) { problem = e.message }
             }) { Text(if (state.items.size > 1) "Emprestar ${state.items.size} livros" else "Emprestar") }
         },
@@ -955,10 +1002,11 @@ private fun ReaderEditor(borrower: BorrowerEntity, store: LibraryStore, act: Act
 private enum class LoanFilter(val label: String) { ACTIVE("Ativos"), OVERDUE("Atrasados"), HISTORY("Histórico"), RESERVATIONS("Reservas") }
 
 @Composable
-private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoable: Undoable, startOverdue: Boolean = false, onOpenDesk: () -> Unit = {}) {
+internal fun LoansScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, startOverdue: Boolean = false, onOpenDesk: () -> Unit = {}) {
     var filter by remember(startOverdue) { mutableStateOf(if (startOverdue) LoanFilter.OVERDUE else LoanFilter.ACTIVE) }
     var query by remember { mutableStateOf("") }
     var returning by remember { mutableStateOf<LoanEntity?>(null) }
+    var labeling by remember { mutableStateOf<LoanEntity?>(null) }
     var lost by remember { mutableStateOf<LoanEntity?>(null) }
     var lending by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
@@ -1019,6 +1067,7 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
                         if (loan.returnDate == null) {
                             if (late) TextButton(onClick = { noticeGroup = overdueGroupFor(loan, data.loans, data.borrowers, System.currentTimeMillis()) }) { Text("Avisar", color = StatusOverdueRedText) }
                             if (refusal == null) TextButton(onClick = { act("Prazo renovado até ${renewedDueDate(loan.dueDate, data.records.calendar).asDate()}.") { store.renewLoan(loan.id) } }) { Text("Renovar") }
+                            IconButton(onClick = { labeling = loan }) { Icon(Icons.Outlined.QrCode2, contentDescription = "Etiqueta do empréstimo") }
                             IconButton(onClick = { lost = loan }, enabled = loan.bookId in booksById) { Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = "Perdido ou danificado") }
                             Button(onClick = { if (loan.quantity > 1) returning = loan else undoable("“${loan.bookTitle}” devolvido.") { store.returnLoan(loan.id) } }) { Text("Devolver") }
                         }
@@ -1028,7 +1077,8 @@ private fun LoansScreen(data: LibraryData, store: LibraryStore, act: Act, undoab
         }
     }
 
-    if (lending) LendDialog(null, data, store, act) { lending = false }
+    if (lending) LendDialog(null, data, store, prefs, act) { lending = false }
+    labeling?.let { loan -> LoanLabelsDialog(listOf(loan), data.books, prefs, onSavePdf = { name, pdf -> saveLabel(name, pdf, act) }) { labeling = null } }
     if (receiving) ReturnDialog(data, store, undoable) { receiving = false }
     noticeGroup?.let { group ->
         OverdueNoticeDialog(
@@ -1076,9 +1126,10 @@ internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?
     var roomOpen by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<BookEntity?>(null) }
     val loadCover: suspend (BookEntity, Int) -> androidx.compose.ui.graphics.ImageBitmap? = { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
-    val art = com.example.room.rememberCoverArt(loadCover)
+    val coverChanges by store.coverChanges.collectAsState()
+    val art = com.example.room.rememberCoverArt({ coverChanges[it.id] }, loadCover)
     if (roomOpen) com.example.room.LibraryRoomDialog(
-        shelves = sorted, positions = data.positions, books = data.books, records = data.records, loadCover = loadCover,
+        shelves = sorted, positions = data.positions, books = data.books, records = data.records, loadCover = loadCover, coverChanged = { coverChanges[it.id] },
         actions = com.example.room.RoomActions(
             onSaveShelves = { list -> act(null) { store.saveShelves(list) } },
             onRecords = { change -> act(null) { store.editRecords(change) } },
@@ -1334,7 +1385,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Virada de ano", fontWeight = FontWeight.Bold)
                 val library by store.data.collectAsState()
-                com.example.tools.SchoolYearView(library.borrowers, library.loans, library.books, onSavePdf = { name, pdf, onSaved -> savePdf(name, pdf, act, onSaved) }, onApply = { moves ->
+                com.example.tools.SchoolYearView(library.borrowers, library.loans, library.books, onSavePdf = { name, pdf, onSaved -> savePdf(name, pdf, act, onSaved = onSaved) }, onApply = { moves ->
                     act("Ano virado.") { store.turnYear(moves) }
                 })
             }

@@ -69,6 +69,16 @@ class ToolsTest {
         assertFalse(u.stillApplies(after.copy(books = listOf(b))))
     }
 
+    @Test fun undo_keepsTheCoverThatArrivedMeanwhile() {
+        val before = BackupSnapshot(listOf(a, b), emptyList(), listOf(ana), emptyList(), emptyList(), emptyList(), emptyList())
+        val after = before.copy(books = listOf(a))
+        val withCover = after.copy(books = listOf(a.copy(photoPath = "/capa.jpg")))
+        val u = UndoStep("x", before, after)
+        assertTrue(u.stillApplies(withCover))
+        assertEquals(listOf("/capa.jpg", b.photoPath), u.undone(withCover, emptyList(), 9).books.map { it.photoPath })
+        assertFalse(u.stillApplies(withCover.copy(books = listOf(a.copy(title = "Outro")))))
+    }
+
     @Test fun limit_countsWhatTheStudentAlreadyHas_andIgnoresTeachers() {
         val loans = listOf(loan(1, a, ana, 1, qty = 2), loan(2, a, ana, 50, back = true))
         val books = listOf(a, b)

@@ -787,6 +787,19 @@ class LibraryStore(
         replaceWith { d -> d.copy(books = d.books.map { if (it.id == bookId) it.copy(updatedAt = clock()) else it }) }
     }
 
+    /** Muda, por livro, quando a capa troca: o cadastro pode continuar o mesmo. */
+    private val _coverChanges = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    val coverChanges: StateFlow<Map<Int, Int>> = _coverChanges.asStateFlow()
+
+    /** Dá a capa a um livro que ainda está sem; false se ele já tem ou saiu. Não conta como edição: ninguém mexeu no cadastro. */
+    @Synchronized
+    fun fillCover(bookId: Int, bytes: ByteArray): Boolean {
+        val key = _data.value.books.firstOrNull { it.id == bookId }?.let { SyncKey(SyncKind.BOOK, it.uid) } ?: return false
+        if (covers.find(bookId) != null) return false
+        setPhoto(key, bookId, bytes)
+        return true
+    }
+
     @Synchronized
     private fun setPhoto(key: SyncKey, id: Int, bytes: ByteArray?) {
         val folder = folderOf(key)
@@ -794,6 +807,7 @@ class LibraryStore(
         // O registro de que a foto foi tirada vem antes de apagar o arquivo: se algo falhar no meio, a foto continua aqui.
         if (bytes == null && had) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, true) }) { it }
         if (bytes != null) folder.save(id, bytes) else folder.remove(id)
+        if (key.kind == SyncKind.BOOK) _coverChanges.value = _coverChanges.value + (id to (_coverChanges.value[id] ?: 0) + 1)
         if (bytes != null && key in syncMemory.removedPhotos) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, false) }) { it }
     }
 

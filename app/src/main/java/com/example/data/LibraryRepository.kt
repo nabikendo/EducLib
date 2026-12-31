@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.withTransaction
+import com.example.print.justLent
 import com.example.sync.SyncBase
 import com.example.sync.SyncKey
 import com.example.sync.SyncKind
@@ -665,6 +666,22 @@ class LibraryRepository(
             else -> false
         }
     }
+
+    /** Dá a capa a um livro que ainda está sem. Não conta como edição: ninguém mexeu no cadastro. */
+    suspend fun fillCover(bookId: Int, path: String): Boolean = database.withTransaction {
+        val book = bookDao.getBookById(bookId)?.takeIf { it.photoPath.isNullOrBlank() } ?: return@withTransaction false
+        bookDao.updateBook(book.copy(photoPath = path))
+        true
+    }
+
+    /** Grava a planilha inteira ou nada. Devolve os livros novos, já com número. */
+    suspend fun importBooks(plan: BookImportPlan): List<BookEntity> = database.withTransaction {
+        plan.completed.forEach { updateBook(it) }
+        plan.added.map { it.copy(id = insertBook(it).toInt()) }
+    }
+
+    /** Os empréstimos que [borrowerId] acabou de levar. */
+    suspend fun justLent(borrowerId: Int, bookIds: Collection<Int>): List<LoanEntity> = loanDao.getActiveLoansSnapshot().justLent(borrowerId, bookIds)
 
     /** Caminhos de fotos em uso, para apagar as que vieram numa cópia e não foram aproveitadas. */
     suspend fun photoPathsInUse(): Set<String> =

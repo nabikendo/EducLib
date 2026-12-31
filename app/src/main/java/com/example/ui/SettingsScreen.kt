@@ -86,6 +86,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -329,25 +330,26 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
+    /** O que entrou na última importação, ou por que não entrou. */
+    var importNote by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val importScope = rememberCoroutineScope()
     val selectCsvFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val inputAsString = com.example.data.BackupManager.readText(context, uri)
-                if (!inputAsString.isNullOrBlank()) {
-                    viewModel.importBooksFromCsv(context, inputAsString) { success, count ->
-                        if (success) {
-                            Toast.makeText(context, "$count livros importados com sucesso!", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, "Erro: Arquivo inválido ou nenhum livro importado. Verifique os cabeçalhos.", Toast.LENGTH_LONG).show()
+            importNote = null
+            importScope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readSpreadsheet(context, uri) }
+                    .onFailure { importNote = false to (it.message ?: "Não foi possível abrir a planilha.") }
+                    .onSuccess { sheets ->
+                        viewModel.importBooks(context, sheets) { plan ->
+                            importNote = when {
+                                plan == null -> false to "Não foi possível gravar os livros. Nada foi alterado."
+                                plan.isEmpty -> false to "Nenhum livro foi importado. Confira se a planilha tem as colunas Título e Autor."
+                                else -> true to plan.summary()
+                            }
                         }
                     }
-                }
-            } catch (e: IllegalArgumentException) {
-                Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Não foi possível abrir a planilha.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -537,6 +539,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 SettingsRow(
                     icon = Icons.Outlined.Upload,
                     title = "Importar planilha",
+                    subtitle = "Acervo e capas que faltam",
                     selected = current == SettingsPage.IMPORTAR,
                     onClick = { open(SettingsPage.IMPORTAR) }
                 )
@@ -670,7 +673,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 working = workingOnBackup
             )
             SettingsPage.SINCRONIZAR -> SyncPage(viewModel)
-            SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
+            SettingsPage.IMPORTAR -> ImportPage(viewModel, importNote, onPick = { selectCsvFileLauncher.launch("*/*") })
             SettingsPage.APARENCIA -> ThemePage()
             SettingsPage.TECLADO -> KeyboardPage()
             SettingsPage.SEGURANCA -> SecurityPage()
@@ -1205,27 +1208,43 @@ private fun BackupPage(
     }
 }
 
+/** O aviso das capas que faltam. Em Ajustes ([always]) aparece mesmo com poucos livros ou depois de fechado. */
 @Composable
-private fun ImportPage(onPick: () -> Unit) {
+internal fun PhoneCoversCard(viewModel: LibraryViewModel, modifier: Modifier = Modifier, always: Boolean = false, colors: com.example.tools.CoversColors = com.example.tools.CoversColors()) {
+    val context = LocalContext.current
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    val run by viewModel.covers.collectAsStateWithLifecycle()
+    val missing = remember(books) { books.count { it.photoPath.isNullOrBlank() } }
+    if (run == null && missing == 0 || !always && !com.example.tools.offersCovers(missing, run, AppPrefs.coversDismissed)) return
+    com.example.tools.MissingCoversCard(
+        missing, run, onStart = { viewModel.fillCovers(context) }, onStop = { viewModel.stopCovers() }, onDismiss = { viewModel.dismissCovers(context) }.takeUnless { always && run == null }, modifier = modifier, colors = colors,
+        note = if (com.example.network.CoverStore.freeOfCharge(context)) null else "Nos dados móveis, cada capa gasta cerca de 0,1\u00A0MB."
+    )
+}
+
+@Composable
+private fun ImportPage(viewModel: LibraryViewModel, note: Pair<Boolean, String>?, onPick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (note != null) EducNotice(note.second, Modifier.testTag("import_note"), danger = !note.first)
+        PhoneCoversCard(viewModel, always = true)
         SettingsGroup(title = "Antes de importar") {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Na primeira linha da planilha, escreva os títulos das colunas, sem acento:",
+                    "Na primeira linha da planilha, escreva os títulos das colunas:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = LibraryInk
                 )
                 Text(
-                    "Titulo e Autor (obrigatórios)\nGenero, Ano, Quantidade e Localizacao (opcionais)",
+                    "Título e Autor (obrigatórios)\nISBN, Gênero, Ano, Quantidade e Localização (opcionais)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = LibraryInk
                 )
                 Text(
-                    "Salve como CSV (separado por vírgulas ou UTF-8) e escolha o arquivo no botão abaixo. Os livros entram no acervo deste aparelho.",
+                    "Serve planilha do Excel (.xlsx) ou CSV. Livro que já está no acervo não é repetido; se faltava o ISBN dele, a planilha completa. Depois, no Wi-Fi, as capas começam a baixar sozinhas: só ISBN, título e autor vão para as bases de livros.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = LibraryMuted
                 )
@@ -1237,7 +1256,7 @@ private fun ImportPage(onPick: () -> Unit) {
             shape = EducShapes.control,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
-            Text("Escolher planilha (.csv)")
+            Text("Escolher planilha")
         }
     }
 }

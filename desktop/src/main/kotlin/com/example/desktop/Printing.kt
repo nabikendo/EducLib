@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
+import com.example.data.LoanEntity
 import com.example.print.*
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryOutline
@@ -113,7 +117,7 @@ private fun rememberTools(): Pair<DesktopPrinting, JobState> {
 }
 
 @Composable
-private fun PrintDialog(title: String, job: JobState, onDismiss: () -> Unit, onSave: (() -> Unit)?, onPrint: () -> Unit, content: @Composable ColumnScope.() -> Unit) = AlertDialog(
+private fun PrintDialog(title: String, job: JobState, onDismiss: () -> Unit, onSave: (() -> Unit)?, onPrint: () -> Unit, saveText: String = "Salvar imagem", content: @Composable ColumnScope.() -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = {
@@ -124,7 +128,7 @@ private fun PrintDialog(title: String, job: JobState, onDismiss: () -> Unit, onS
     },
     confirmButton = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onSave != null) OutlinedButton(onClick = onSave, enabled = !job.busy) { Text("Salvar imagem") }
+            if (onSave != null) OutlinedButton(onClick = onSave, enabled = !job.busy) { Text(saveText) }
             Button(onClick = onPrint, enabled = !job.busy) { Text(if (job.busy) "Enviando…" else "Imprimir") }
         }
     },
@@ -158,6 +162,44 @@ internal fun LabelDialog(book: BookEntity, onDismiss: () -> Unit) {
             (if (info.code.isIsbn) "O código de barras é o ISBN. " else "Sem ISBN válido, o código leva o começo do título. ") +
                 "A CDD e a notação de autor são sugestões: confira antes de colar.",
             style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(top = 10.dp)
+        )
+    }
+}
+
+/**
+ * A etiqueta que vai no livro emprestado, uma por exemplar. A pessoa diz qual é a primeira etiqueta livre da folha, e o
+ * EducLib lembra onde parou. [onSavePdf] escolhe onde gravar e devolve false se a pessoa desistiu.
+ */
+@Composable
+internal fun LoanLabelsDialog(loans: List<LoanEntity>, books: List<BookEntity>, prefs: DesktopPreferences, onSavePdf: (String, ByteArray) -> Boolean, onDismiss: () -> Unit) {
+    val (printing, job) = rememberTools()
+    val labels = remember(loans, books) { loanLabelsOf(loans, books) }
+    val sheet = SheetKind.LABELS
+    var start by remember { mutableStateOf(prefs.labelStart) }
+    fun used() { prefs.labelStart = (start + labels.size) % sheet.perPage }
+    PrintDialog(
+        if (labels.size == 1) "Etiqueta do empréstimo" else "${labels.size} etiquetas do empréstimo", job, onDismiss,
+        saveText = "Salvar PDF", onSave = { if (onSavePdf(LOAN_LABEL_FILE, loanLabelsPdf(labels, start))) used() },
+        onPrint = {
+            job.run {
+                val from = start
+                if (printing.print("Etiqueta de empréstimo do EducLib", sheet, from + labels.size) { i, m -> if (i >= from) drawLoanLabel(labels[i - from], m) }) { used(); SENT } else null
+            }
+        }
+    ) {
+        labels.firstOrNull()?.let { LoanLabel(it, Modifier.width(420.dp).border(1.dp, LibraryOutline, RoundedCornerShape(8.dp))) }
+        if (labels.size > 1) Text("As outras saem na sequência, uma por exemplar.", style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.width(420.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Começar na etiqueta ${start + 1} de ${sheet.perPage}", style = MaterialTheme.typography.titleSmall)
+                Text("Linha ${start / sheet.columns + 1}, coluna ${start % sheet.columns + 1} da folha", style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+            }
+            IconButton(onClick = { start = (start + sheet.perPage - 1) % sheet.perPage }) { Icon(Icons.Outlined.Remove, contentDescription = "Etiqueta anterior da folha") }
+            IconButton(onClick = { start = (start + 1) % sheet.perPage }) { Icon(Icons.Outlined.Add, contentDescription = "Próxima etiqueta da folha") }
+        }
+        Text(
+            "A folha é a de 24 etiquetas adesivas (63,5 × 33,9 mm); imprima em tamanho real. Em papel comum, recorte pela moldura.",
+            style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.width(420.dp).padding(top = 8.dp)
         )
     }
 }

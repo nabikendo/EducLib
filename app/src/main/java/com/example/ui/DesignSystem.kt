@@ -143,6 +143,10 @@ fun ScreenHeader(
                 style = MaterialTheme.typography.headlineLarge,
                 color = LibraryInk,
                 maxLines = 1,
+                // Com letra grande ou botões ao lado, o título encolhe um pouco antes de ser cortado.
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                    minFontSize = MaterialTheme.typography.headlineLarge.fontSize * 0.6f, maxFontSize = MaterialTheme.typography.headlineLarge.fontSize
+                ),
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }
             )

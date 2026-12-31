@@ -285,7 +285,7 @@ internal fun PrivacyPage() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Paragraph("O EducLib não pede conta e não tem nuvem. Livros, leitores, empréstimos e fotos ficam cifrados neste aparelho (banco SQLCipher, chave no Android Keystore).")
         SectionTitle("O que sai do aparelho, e só quando você pede")
-        Paragraph("• Buscar dados e capas de livros na internet (título, autor ou ISBN — nunca nome de aluno).\n• Procurar versão nova no GitHub (só na versão fora da Play Store).\n• Sincronizar com o computador e a consulta pelo celular, direto pelo Wi-Fi da escola.\n• O que você mesmo compartilhar: cópias de segurança, relatórios, diagnóstico e mensagens.")
+        Paragraph("• Buscar dados e capas de livros na internet (título, autor ou ISBN — nunca nome de aluno). Depois de importar uma planilha, no Wi-Fi, a busca das capas começa sozinha; dá para parar.\n• Procurar versão nova no GitHub (só na versão fora da Play Store).\n• Sincronizar com o computador e a consulta pelo celular, direto pelo Wi-Fi da escola.\n• O que você mesmo compartilhar: cópias de segurança, relatórios, diagnóstico e mensagens.")
         SectionTitle("Alunos e leitores")
         Paragraph("Nomes, turmas, telefones e fotos nunca vão para buscas na internet, diagnóstico ou relato de problema. A consulta pelo celular mostra só livros. As cópias sem senha (.json/.zip) levam esses dados: guarde-as em local privado; a cópia protegida só abre com a sua senha.")
         SectionTitle("Proteções no aparelho")

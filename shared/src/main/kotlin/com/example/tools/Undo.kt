@@ -1,6 +1,7 @@
 package com.example.tools
 
 import com.example.data.BackupSnapshot
+import com.example.data.BookEntity
 import com.example.data.Tracked
 import com.example.sync.SyncBase
 import com.example.sync.SyncKey
@@ -26,7 +27,7 @@ class UndoStep(val message: String, val before: BackupSnapshot, val after: Backu
             }
         }
         return current.copy(
-            books = back(SyncKind.BOOK, before.books) { it.copy(updatedAt = now) }, loans = back(SyncKind.LOAN, before.loans) { it.copy(updatedAt = now) },
+            books = back(SyncKind.BOOK, before.books.withCoversOf(current.books)) { it.copy(updatedAt = now) }, loans = back(SyncKind.LOAN, before.loans) { it.copy(updatedAt = now) },
             borrowers = back(SyncKind.READER, before.borrowers) { it.copy(updatedAt = now) }, reservations = back(SyncKind.RESERVATION, before.reservations) { it.copy(updatedAt = now) },
             shelves = back(SyncKind.SHELF, before.shelves) { it.copy(updatedAt = now) }, shelfPositions = back(SyncKind.POSITION, before.shelfPositions) { it.copy(updatedAt = now) },
             records = records ?: current.records
@@ -36,8 +37,15 @@ class UndoStep(val message: String, val before: BackupSnapshot, val after: Backu
     /** Só se nada mudou depois: desfazer por cima de outra mudança poderia apagá-la. */
     fun stillApplies(current: BackupSnapshot) = current.sorted() == after.sorted()
 
+    /** A capa que chegou depois da ação fica: nenhuma ação que se desfaz troca a capa de um livro. */
+    private fun List<BookEntity>.withCoversOf(current: List<BookEntity>): List<BookEntity> {
+        val here = current.associateBy { it.id }
+        return map { old -> here[old.id]?.let { old.copy(photoPath = it.photoPath) } ?: old }
+    }
+
     private fun BackupSnapshot.sorted() = copy(
-        books = books.sortedBy { it.id }, loans = loans.sortedBy { it.id }, borrowers = borrowers.sortedBy { it.id },
+        // As capas podem estar chegando da internet enquanto o "Desfazer" está na tela.
+        books = books.map { it.copy(photoPath = null) }.sortedBy { it.id }, loans = loans.sortedBy { it.id }, borrowers = borrowers.sortedBy { it.id },
         reservations = reservations.sortedBy { it.id }, shelves = shelves.sortedBy { it.id }, shelfPositions = shelfPositions.sortedBy { it.id },
         weeklySuggestions = weeklySuggestions.sortedBy { it.id },
         // A ação não mexe no inventário, e conferir um livro logo depois não pode impedir de desfazê-la.

@@ -28,6 +28,17 @@ class DesktopPreferences(private val dataDir: Path) {
     /** A fila de lombadas no alto do Acervo está recolhida. */
     var spinesHidden by flag("fila_acervo_recolhida")
 
+    /** Ao emprestar, não abrir a etiqueta para imprimir. */
+    var loanLabelOff by flag("etiqueta_emprestimo_desligada")
+    /** A primeira etiqueta livre da folha adesiva, a partir de 0. Se não der para gravar, a próxima folha começa do mesmo lugar. */
+    var labelStart: Int
+        get() = values.getProperty("etiqueta_posicao")?.toIntOrNull()?.takeIf { it in 0 until com.example.print.SheetKind.LABELS.perPage } ?: 0
+        set(value) { runCatching { store("etiqueta_posicao", value.toString()) } }
+    /** Quantos livros estavam sem capa quando a pessoa fechou o aviso das capas. */
+    var coversDismissed: Int
+        get() = values.getProperty("capas_dispensadas")?.toIntOrNull() ?: 0
+        set(value) { runCatching { store("capas_dispensadas", value.toString()) } }
+
     /** Última versão cujas novidades a pessoa já viu (ver [DesktopNews]). */
     var lastSeenNews: String?
         get() = values.getProperty("novidades_vistas")

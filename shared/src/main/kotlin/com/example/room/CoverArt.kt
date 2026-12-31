@@ -47,13 +47,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-/** As capas dos livros para as telas de estante. [load] devolve a foto, com mais ou menos a altura pedida em pixels. */
+/**
+ * As capas dos livros para as telas de estante. [load] devolve a foto, com mais ou menos a altura pedida em pixels.
+ * [changed] é o que muda quando a foto troca sem o cadastro mudar, como no computador.
+ */
 @Composable
-fun rememberCoverArt(load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt {
+fun rememberCoverArt(changed: (BookEntity) -> Any? = { null }, load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt {
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val scope = rememberCoroutineScope()
     val loader by rememberUpdatedState(load)
-    return remember { CoverArt(measurer, scope) { book, height -> loader(book, height) } }
+    val stamp by rememberUpdatedState(changed)
+    return remember { CoverArt(measurer, scope, { stamp(it) }) { book, height -> loader(book, height) } }
 }
 
 /**
@@ -65,6 +69,7 @@ fun rememberCoverArt(load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt 
 class CoverArt(
     private val measurer: TextMeasurer,
     private val scope: CoroutineScope,
+    private val changed: (BookEntity) -> Any? = { null },
     /** A foto do livro com mais ou menos essa altura em pixels; null se não houver. */
     private val load: suspend (BookEntity, Int) -> ImageBitmap?
 ) {
@@ -91,7 +96,7 @@ class CoverArt(
         private set
 
     // A hora da última edição entra porque no computador a capa troca sem o livro mudar de caminho de foto.
-    private fun stamp(book: BookEntity) = "${book.photoPath}|${book.title}|${book.author}|${book.updatedAt}"
+    private fun stamp(book: BookEntity) = "${book.photoPath}|${book.title}|${book.author}|${book.updatedAt}|${changed(book)}"
 
     /** Chame ao começar cada quadro. Um quadro não pede mais figuras do que cabem guardadas; o que sobrar fica só na cor. */
     fun newFrame() = synchronized(lock) { asked.values.forEach { it.clear() } }

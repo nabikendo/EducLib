@@ -8,6 +8,7 @@ celular/tablet). Nada é enviado para servidor do desenvolvedor — não existe 
 
 - **Buscar dados e capas de livros** na internet: vai o título, o autor ou o ISBN
   procurado. Nome, turma, telefone e foto de aluno nunca vão nessas buscas.
+  Depois de importar uma planilha, no Wi-Fi, a busca das capas começa sozinha; dá para parar.
 - **Procurar versão nova** no GitHub, só na versão instalada fora da Play Store.
   Na versão da Play Store, quem atualiza é a loja.
 - **Sincronizar com o computador** e a **consulta pelo celular**: direto pelo Wi-Fi da

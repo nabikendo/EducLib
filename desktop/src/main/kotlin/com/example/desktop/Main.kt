@@ -92,8 +92,8 @@ import com.example.notice.OverdueGroup
 import com.example.notice.overdueGroupFor
 import com.example.notice.overdueGroups
 import com.example.desk.LendForm
-import com.example.network.CoverFiller
-import com.example.network.CoverResult
+import com.example.network.BulkSearch
+import com.example.network.BulkResult
 import com.example.network.findCover
 import com.example.print.justLent
 import com.example.desk.LendState
@@ -325,7 +325,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
             // Com o aviso de reserva aberto por cima, o tempo do "Desfazer" só começa quando ele fecha.
             store.reached.first { it.isEmpty() }
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(done.message, actionLabel = "Desfazer", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
+            if (snackbar.showSnackbar(done.message, actionLabel = "Desfazer", duration = if (done.big) SnackbarDuration.Long else SnackbarDuration.Short) == SnackbarResult.ActionPerformed)
                 act(null) { if (!store.undo(done)) throw StoreException("Não deu para desfazer: a biblioteca mudou depois disso.") }
         }
     }
@@ -333,7 +333,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
     /** Executa uma ação que pode ser desfeita. */
     fun undoable(message: String, block: () -> Unit) {
         var step: com.example.tools.UndoStep? = null
-        act(null) { step = store.undoable(message, block) }
+        act(null) { step = store.undoable(message, action = block) }
         step?.let(::offerUndo)
     }
 
@@ -370,10 +370,10 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
 
     // Aqui, e não na tela do acervo: trocar de tela não pode parar a busca.
     val covers = remember {
-        CoverFiller(scope) { book ->
+        BulkSearch<BookEntity>(scope, { it.id }) { book ->
             withContext(Dispatchers.IO) {
                 val answer = findCover(book) { DesktopCovers.download(it) }
-                if (answer.cover?.let { store.fillCover(book.id, it) } == true) CoverResult.Saved else CoverResult.NotFound(answer.bases)
+                if (answer.cover?.let { store.fillCover(book.id, it) } == true) BulkResult.Saved else BulkResult.NotFound(answer.bases)
             }
         }
     }
@@ -531,7 +531,7 @@ internal fun RowCard(content: @Composable () -> Unit) = Card(
 // ==================================================================== Acervo
 
 @Composable
-internal fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, catalog: CatalogHost, coverFiller: CoverFiller, onShowOnMap: (Int) -> Unit) {
+internal fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, undoable: Undoable, catalog: CatalogHost, coverFiller: BulkSearch<BookEntity>, onShowOnMap: (Int) -> Unit) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<BookEntity?>(null) }
     var lending by remember { mutableStateOf<BookEntity?>(null) }
@@ -686,7 +686,7 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
         // Ao editar, a busca só completa o que está vazio.
         val new = book.id == 0
         if (new || title.isBlank()) title = m.title
-        if (m.authors.isNotBlank() && (new || author.isBlank())) author = m.authors
+        if (m.authors.isNotBlank() && (new || com.example.data.knownAuthor(author).isEmpty())) author = m.authors
         if (m.year != null && (new || year.isBlank())) year = m.year.toString()
         if (m.isbn13 != null && (new || isbn.isBlank())) isbn = m.isbn13
         if (new) com.example.network.genreFromSubjects(m.subjects)?.let { genre = it }
@@ -1148,7 +1148,7 @@ internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?
         com.example.map.AutoShelvesActions(
             onBuild = { plan, done ->
                 var placed: Int? = null
-                act(null) { built = store.undoable(if (plan.newShelves > 0) "Estantes montadas." else "Livros colocados nas estantes.") { placed = store.buildShelves(plan) } }
+                act(null) { built = store.undoable(if (plan.newShelves > 0) "Estantes montadas." else "Livros colocados nas estantes.", big = true) { placed = store.buildShelves(plan) } }
                 done(placed)
             },
             onPdf = { name, pdf -> savePdf(name, pdf, act) }, onOpenRoom = { autoOpen = false; roomOpen = true }

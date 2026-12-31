@@ -674,9 +674,33 @@ class LibraryRepository(
         true
     }
 
+    /** Os livros da planilha à espera do título. Ficam guardados para a busca continuar depois de fechar o app. */
+    val booksToFind: Flow<List<BookToFind>> = configDao.watch(TO_FIND_KEY).distinctUntilChanged().map(BookToFind::decode)
+
+    /** Troca a lista de espera; os que já entraram no acervo saem dela. */
+    private suspend fun changeBooksToFind(change: (List<BookToFind>) -> List<BookToFind>) = database.withTransaction {
+        val before = BookToFind.decode(configDao.getConfig(TO_FIND_KEY)?.value)
+        val here = bookDao.getAllBooksSnapshot().mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }
+        val after = change(before).filter { it.isbn !in here }
+        if (after.isEmpty()) configDao.deleteConfig(TO_FIND_KEY) else if (after != before) configDao.insertConfig(ConfigEntity(TO_FIND_KEY, BookToFind.encode(after)))
+    }
+
+    suspend fun forgetBookToFind(isbn: String) = changeBooksToFind { list -> list.filter { it.isbn != isbn } }
+    suspend fun tidyBooksToFind() = changeBooksToFind { it }
+
+    /** Põe no acervo um livro achado pelo ISBN, ou completa o que já estava lá. */
+    suspend fun addFound(found: BookEntity): BookEntity = database.withTransaction {
+        val books = bookDao.getAllBooksSnapshot()
+        val book = BookImport.fit(found, books)
+        if (book.id == 0) return@withTransaction book.copy(id = insertBook(book).toInt())
+        if (books.none { it == book }) updateBook(book)
+        book
+    }
+
     /** Grava a planilha inteira ou nada. Devolve os livros novos, já com número. */
     suspend fun importBooks(plan: BookImportPlan): List<BookEntity> = database.withTransaction {
         plan.completed.forEach { updateBook(it) }
+        if (plan.toFind.isNotEmpty()) changeBooksToFind { list -> (list + plan.toFind).associateBy { it.isbn }.values.toList() }
         plan.added.map { it.copy(id = insertBook(it).toInt()) }
     }
 
@@ -761,6 +785,8 @@ class LibraryRepository(
 
 private const val SYNC_BASE = "sync_base:"
 private const val INVENTORY_KEY = "inventario"
+/** Só deste aparelho: não vai na cópia nem na sincronização. */
+private const val TO_FIND_KEY = "livros_por_isbn"
 private const val RECORDS_KEY = "calendario_metas_baixas"
 private const val SYNC_CHUNK = 400_000
 

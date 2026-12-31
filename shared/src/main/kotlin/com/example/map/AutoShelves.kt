@@ -1,5 +1,6 @@
 package com.example.map
 
+import com.example.data.knownAuthor
 import com.example.data.BackupSnapshot
 import com.example.data.BookEntity
 import com.example.data.BookGenres
@@ -44,7 +45,8 @@ private val FAMILY_SUFFIXES = setOf("junior", "jr", "filho", "neto", "sobrinho")
 private val ARTICLES = setOf("o", "a", "os", "as", "um", "uma", "the")
 
 /** A ordem na prateleira: sobrenome do primeiro autor, nome e título sem o artigo. Sem autor, vai para o fim. */
-fun shelfOrder(author: String, title: String): String {
+fun shelfOrder(writtenAuthor: String, title: String): String {
+    val author = knownAuthor(writtenAuthor)
     val comma = author.indexOf(',')
     // "Assis, Machado de" já vem pelo sobrenome; em "Ana Lima, João Reis" a vírgula separa duas pessoas.
     val surnameFirst = comma > 0 && ' ' !in author.substring(0, comma).trim()

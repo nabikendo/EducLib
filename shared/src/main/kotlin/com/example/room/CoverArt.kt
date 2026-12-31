@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import com.example.data.lacksAuthor
 import com.example.data.BookEntity
 import com.example.map.ShelfCell
 import com.example.ui.bookSpineTone
@@ -233,7 +234,7 @@ class CoverArt(
         val title = write(book.title, .088f * (room * .98f / wide.coerceAtLeast(1)).coerceIn(.45f, 1f), FontWeight.Bold, 5, 1f)
         drawText(title, topLeft = Offset(left.toFloat(), size.height * .12f))
         // Na miniatura, o nome do autor seria só um borrão.
-        if (!small && book.author.isNotBlank()) write(book.author, .052f, FontWeight.Normal, 2, .85f).let { drawText(it, topLeft = Offset(left.toFloat(), size.height * .92f - it.size.height)) }
+        if (!small && !book.lacksAuthor) write(book.author, .052f, FontWeight.Normal, 2, .85f).let { drawText(it, topLeft = Offset(left.toFloat(), size.height * .92f - it.size.height)) }
         hinge()
     }
 

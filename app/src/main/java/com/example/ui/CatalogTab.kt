@@ -152,7 +152,7 @@ fun CatalogTab(
                 else showBookDetailsDialog = book
             },
             spines = if (showSpines) spines else null,
-            covers = if (searchQuery.isBlank()) ({ colors -> PhoneCoversCard(viewModel, colors = colors) }) else null,
+            covers = if (searchQuery.isBlank()) ({ colors -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel, colors = colors); PhoneCoversCard(viewModel, colors = colors) } }) else null,
             onLoan = { showDialogForLoanBook = it },
             onEdit = onEditBookClick,
             onDelete = { viewModel.deleteBook(context, it) },
@@ -208,7 +208,7 @@ fun CatalogTab(
         }
 
         // Na busca, os resultados vêm primeiro.
-        if (searchQuery.isBlank()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_covers") { PhoneCoversCard(viewModel) }
+        if (searchQuery.isBlank()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_covers") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }
 
         if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
             spines(LibraryInk, LibraryMuted, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
@@ -356,7 +356,7 @@ fun CatalogTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Place, contentDescription = null, tint = ThemeSecondaryText, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("${com.example.map.bookPlaceText(book, shelves, positions)} · ${book.year}", style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
+                        Text(listOfNotNull(com.example.map.bookPlaceText(book, shelves, positions), book.year.takeIf { it > 0 }).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
                     }
                     Button(
                         onClick = { showDialogForLoanBook = book },
@@ -557,7 +557,7 @@ fun BookCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = listOfNotNull(place, book.year).joinToString(" · "),
+                    text = listOfNotNull(place, book.year.takeIf { it > 0 }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = ThemeSecondaryText,
                     maxLines = 1,

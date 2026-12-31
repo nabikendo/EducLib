@@ -227,11 +227,11 @@ class LibraryStore(
 
     /** Executa a ação e devolve como desfazê-la; null se ela não mudou nada. */
     @Synchronized
-    fun undoable(message: String, action: () -> Unit): UndoStep? {
+    fun undoable(message: String, big: Boolean = false, action: () -> Unit): UndoStep? {
         val before = _data.value
         action()
         val after = _data.value
-        return if (after == before) null else UndoStep(message, before.toSnapshot(), after.toSnapshot())
+        return if (after == before) null else UndoStep(message, before.toSnapshot(), after.toSnapshot(), big)
     }
 
     /** Volta ao estado anterior; false se algo mudou depois. */

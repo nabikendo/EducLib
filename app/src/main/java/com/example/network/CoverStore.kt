@@ -44,17 +44,17 @@ object CoverStore {
     }.getOrNull()
 
     /** Procura a capa de [book] na internet e a guarda. [use] recebe o caminho e diz se o livro ficou com ela. */
-    suspend fun fill(context: Context, book: com.example.data.BookEntity, use: suspend (String) -> Boolean): CoverResult {
+    suspend fun fill(context: Context, book: com.example.data.BookEntity, use: suspend (String) -> Boolean): BulkResult {
         // São muitas de uma vez: nada fica na pasta das prévias, que ocuparia o dobro do espaço.
         val answer = findCover(book) { url -> runInterruptible(Dispatchers.IO) { download(url) } }
-        val bytes = answer.cover ?: return CoverResult.NotFound(answer.bases)
+        val bytes = answer.cover ?: return BulkResult.NotFound(answer.bases)
         val file = permanent(context)
         var used = false
         try {
             withContext(Dispatchers.IO) { file.writeBytes(bytes) }
             used = use(file.absolutePath)
         } finally { if (!used) file.delete() }
-        return if (used) CoverResult.Saved else CoverResult.NotFound(answer.bases)
+        return if (used) BulkResult.Saved else BulkResult.NotFound(answer.bases)
     }
 
     /** Baixar muitas capas por conta própria só fora dos dados móveis. */

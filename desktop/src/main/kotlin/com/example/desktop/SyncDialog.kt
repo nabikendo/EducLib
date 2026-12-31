@@ -110,7 +110,7 @@ internal fun SyncDialog(store: LibraryStore, onClose: () -> Unit) {
         text = {
             Column(Modifier.widthIn(min = 460.dp, max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "No celular, abra Ajustes > Sincronizar com o computador. Os dois precisam estar no mesmo Wi-Fi. " +
+                    "No celular, abra Ajustes > Segurança e dados > Sincronizar com o computador. Os dois precisam estar no mesmo Wi-Fi. " +
                         "Os dados vão direto de um aparelho ao outro, cifrados, sem passar pela internet. Esta janela precisa ficar aberta.",
                     fontSize = 13.sp, color = LibraryMuted
                 )

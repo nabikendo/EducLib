@@ -1,5 +1,6 @@
 package com.example.tools
 
+import com.example.data.isAuthorName
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
@@ -21,7 +22,7 @@ class ReadingHistory(val entries: List<ReadingEntry>) {
 
     /** Livros diferentes já devolvidos: pegar o mesmo livro de novo não conta duas vezes. */
     val booksRead: Int = read.distinctBy { it.bookId }.size
-    val authors: Int = read.map { it.author.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().size
+    val authors: Int = read.map { it.author.trim().lowercase() }.filter(::isAuthorName).distinct().size
     /** Só dos livros com o número de páginas no acervo. */
     val pages: Int = read.distinctBy { it.bookId }.sumOf { it.pages ?: 0 }
     val reading: Int = entries.filter { it.returned == null }.distinctBy { it.bookId }.size

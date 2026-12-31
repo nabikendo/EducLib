@@ -8,8 +8,8 @@ import com.example.sync.SyncKey
 import com.example.sync.SyncKind
 import com.example.sync.records
 
-/** Uma ação que pode ser desfeita: a biblioteca antes e depois dela. */
-class UndoStep(val message: String, val before: BackupSnapshot, val after: BackupSnapshot) {
+/** Uma ação que pode ser desfeita: a biblioteca antes e depois dela. Uma ação [big] mexe em muitos livros, e o aviso dela fica mais tempo. */
+class UndoStep(val message: String, val before: BackupSnapshot, val after: BackupSnapshot, val big: Boolean = false) {
     /** As anotações a gravar de volta; null se a ação não mexeu nelas. */
     val records get() = before.records.takeIf { it != after.records }
 

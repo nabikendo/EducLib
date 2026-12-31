@@ -354,9 +354,31 @@ fun SettingsDivider() {
     GroupDivider(inset = 60.dp)
 }
 
+@Composable
+private fun TitleAndValue(modifier: Modifier, title: @Composable () -> Unit, subtitle: @Composable () -> Unit, value: @Composable () -> Unit) =
+    androidx.compose.ui.layout.Layout(contents = listOf(title, subtitle, value), modifier = modifier) { (titles, subtitles, values), constraints ->
+        val gap = 12.dp.roundToPx()
+        val width = constraints.maxWidth
+        val label = titles.single()
+        val now = values.firstOrNull()
+        val nowWidth = now?.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) ?: 0
+        val beside = now != null && label.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) + gap + nowWidth <= width
+        val text = androidx.compose.ui.unit.Constraints(maxWidth = if (beside) width - gap - nowWidth else width)
+        val column = (listOf(label) + subtitles + if (beside) emptyList() else listOfNotNull(now)).map { it.measure(text) }
+        val side = if (beside) now!!.measure(androidx.compose.ui.unit.Constraints(maxWidth = nowWidth)) else null
+        val textHeight = column.sumOf { it.height }
+        val height = maxOf(textHeight, side?.height ?: 0, constraints.minHeight)
+        layout(width, height) {
+            var y = (height - textHeight) / 2
+            column.forEach { it.placeRelative(0, y); y += it.height }
+            side?.placeRelative(width - side.width, (height - side.height) / 2)
+        }
+    }
+
 /**
  * Linha de ajuste: ícone monocromático, título, valor atual à direita e seta quando abre outra
- * tela. [trailing] substitui o valor e a seta, por exemplo para um interruptor.
+ * tela. Quando o título e o valor não cabem lado a lado, o valor desce, para nenhuma palavra ser
+ * partida. [trailing] substitui o valor e a seta, por exemplo para um interruptor.
  */
 @Composable
 fun SettingsRow(
@@ -391,24 +413,16 @@ fun SettingsRow(
             )
         }
         Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (destructive) com.example.ui.theme.StatusOverdueRedText else LibraryInk
-            )
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
-            }
-        }
+        TitleAndValue(
+            Modifier.weight(1f),
+            title = { Text(title, style = MaterialTheme.typography.bodyLarge, color = if (destructive) com.example.ui.theme.StatusOverdueRedText else LibraryInk) },
+            subtitle = { if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = LibraryMuted) },
+            value = { if (value != null && trailing == null) Text(value, style = MaterialTheme.typography.bodyMedium, color = LibraryMuted) }
+        )
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))
             trailing()
         } else {
-            if (value != null) {
-                Spacer(Modifier.width(12.dp))
-                Text(value, style = MaterialTheme.typography.bodyMedium, color = LibraryMuted, maxLines = 1)
-            }
             if (onClick != null && showChevron) {
                 Icon(
                     Icons.AutoMirrored.Outlined.KeyboardArrowRight,

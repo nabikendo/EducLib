@@ -45,11 +45,11 @@ class MissingCoversTest {
     }
 
     /** Roda a busca até o fim e devolve como ela terminou. */
-    private fun fill(books: List<BookEntity>, during: (CoverFiller, BookEntity) -> Unit = { _, _ -> }, result: (BookEntity) -> CoverResult): Pair<CoverRun, List<Int>> = runBlocking {
+    private fun fill(books: List<BookEntity>, during: (BulkSearch<BookEntity>, BookEntity) -> Unit = { _, _ -> }, result: (BookEntity) -> BulkResult): Pair<BulkRun, List<Int>> = runBlocking {
         val seen = mutableListOf<Int>()
         val job = Job(coroutineContext[Job])
-        lateinit var filler: CoverFiller
-        filler = CoverFiller(CoroutineScope(coroutineContext + job), restMs = 1) { b -> seen += b.id; during(filler, b); yield(); result(b) }
+        lateinit var filler: BulkSearch<BookEntity>
+        filler = BulkSearch<BookEntity>(CoroutineScope(coroutineContext + job), { it.id }, restMs = 1) { b -> seen += b.id; during(filler, b); yield(); result(b) }
         filler.start(books)
         while (filler.run.value?.end == null) yield()
         job.cancel()
@@ -57,14 +57,14 @@ class MissingCoversTest {
     }
 
     @Test fun countsWhatItFound_andTakesNewBooksMidway() {
-        val (run, seen) = fill((1..10).map { book(it) }, during = { f, b -> if (b.id == 10) f.start(listOf(book(10), book(11), book(12))) }) { if (it.id % 2 == 0) CoverResult.Saved else CoverResult.NotFound(2) }
-        assertEquals(CoverRun(12, 12, 6, CoverEnd.DONE), run); assertEquals((1..12).toList(), seen.sorted())
+        val (run, seen) = fill((1..10).map { book(it) }, during = { f, b -> if (b.id == 10) f.start(listOf(book(10), book(11), book(12))) }) { if (it.id % 2 == 0) BulkResult.Saved else BulkResult.NotFound(2) }
+        assertEquals(BulkRun(12, 12, 6, BulkEnd.DONE), run); assertEquals((1..12).toList(), seen.sorted())
     }
 
     @Test fun givesUpWithoutInternet_butNotOnALoneFailure() {
-        val (offline, tried) = fill((1..200).map { book(it) }) { CoverResult.NotFound(0) }
-        assertEquals(CoverEnd.NO_ANSWER, offline.end); assertTrue("tentou ${tried.size}", tried.size < 10); assertEquals(tried.size, offline.done)
-        assertEquals(CoverEnd.DONE, fill((1..30).map { book(it) }) { if (it.id % 3 == 0) CoverResult.NotFound(0) else CoverResult.NotFound(2) }.first.end)
+        val (offline, tried) = fill((1..200).map { book(it) }) { BulkResult.NotFound(0) }
+        assertEquals(BulkEnd.NO_ANSWER, offline.end); assertTrue("tentou ${tried.size}", tried.size < 10); assertEquals(tried.size, offline.done)
+        assertEquals(BulkEnd.DONE, fill((1..30).map { book(it) }) { if (it.id % 3 == 0) BulkResult.NotFound(0) else BulkResult.NotFound(2) }.first.end)
     }
 
     @Test fun aBaseThatFellSilent_isWaitedFor_andItsBooksAreAskedAgain() {
@@ -74,35 +74,35 @@ class MissingCoversTest {
         val (run, _) = fill((1..40).map { book(it) }, during = { f, _ -> if (f.run.value!!.resting) error("não pede nada enquanto descansa") }) { b ->
             times.merge(b.id, 1, Int::plus)
             asked++
-            if (b.id % 5 == 0) CoverResult.NotFound(if (asked % 14 < 10) 2 else 1) else if (asked % 14 < 10) CoverResult.Saved else CoverResult.NotFound(1).also { rests++ }
+            if (b.id % 5 == 0) BulkResult.NotFound(if (asked % 14 < 10) 2 else 1) else if (asked % 14 < 10) BulkResult.Saved else BulkResult.NotFound(1).also { rests++ }
         }
-        assertEquals(CoverRun(40, 40, 32, CoverEnd.DONE), run); assertTrue(rests > 0 && times.values.any { it > 1 })
+        assertEquals(BulkRun(40, 40, 32, BulkEnd.DONE), run); assertTrue(rests > 0 && times.values.any { it > 1 })
     }
 
     @Test fun aBaseThatNeverComesBack_doesNotHoldTheSearch() {
         var asked = 0
-        val (run, seen) = fill((1..60).map { book(it) }) { CoverResult.NotFound(if (++asked < 5) 3 else 1) }
-        assertEquals(CoverRun(60, 60, 0, CoverEnd.DONE), run); assertTrue("pediu ${seen.size} vezes", seen.size < 75)
+        val (run, seen) = fill((1..60).map { book(it) }) { BulkResult.NotFound(if (++asked < 5) 3 else 1) }
+        assertEquals(BulkRun(60, 60, 0, BulkEnd.DONE), run); assertTrue("pediu ${seen.size} vezes", seen.size < 75)
     }
 
     @Test fun aFullDiskStopsEverything() {
-        val (run, tried) = fill((1..200).map { book(it) }) { if (it.id == 5) throw java.io.IOException("sem espaço") else CoverResult.Saved }
-        assertEquals(CoverEnd.NOT_SAVED, run.end); assertTrue(tried.size < 12); assertTrue(run.saved >= 4)
+        val (run, tried) = fill((1..200).map { book(it) }) { if (it.id == 5) throw java.io.IOException("sem espaço") else BulkResult.Saved }
+        assertEquals(BulkEnd.NOT_SAVED, run.end); assertTrue(tried.size < 12); assertTrue(run.saved >= 4)
     }
 
     @Test fun stopsWhenAsked_andStartsAgain() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        val filler = CoverFiller(this) { calls++; gate.await(); CoverResult.Saved }
+        val filler = BulkSearch<BookEntity>(this, { it.id }) { calls++; gate.await(); BulkResult.Saved }
         filler.start((1..9).map { book(it) }); yield()
         assertNull(filler.run.value!!.end)
         filler.dismiss(); assertEquals("não some enquanto corre", 9, filler.run.value!!.total)
         filler.stop()
-        assertEquals(CoverEnd.STOPPED, filler.run.value!!.end)
+        assertEquals(BulkEnd.STOPPED, filler.run.value!!.end)
         gate.complete(Unit)
         filler.start((1..9).map { book(it) })
         while (filler.run.value?.end == null) yield()
-        assertEquals(CoverRun(9, 9, 9, CoverEnd.DONE), filler.run.value)
+        assertEquals(BulkRun(9, 9, 9, BulkEnd.DONE), filler.run.value)
         filler.dismiss(); assertNull(filler.run.value)
     }
 }

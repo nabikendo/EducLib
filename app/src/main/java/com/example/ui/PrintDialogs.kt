@@ -332,8 +332,8 @@ fun FichaEtiquetaDialog(book: BookEntity, onDismiss: () -> Unit) {
 private fun CatalogCard(book: BookEntity, label: LabelInfo) {
     val ink = Color(0xFF111111)
     val author = remember(book.author) {
-        val parts = book.author.trim().split(" ")
-        if (parts.size > 1) "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}" else book.author.uppercase()
+        val parts = com.example.data.knownAuthor(book.author).split(" ")
+        if (parts.size > 1) "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}" else parts.single().uppercase()
     }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).border(0.5.dp, LibraryOutline, RoundedCornerShape(12.dp)).padding(18.dp)
@@ -346,8 +346,8 @@ private fun CatalogCard(book: BookEntity, label: LabelInfo) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(author, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
-                Text("${book.title} / ${book.author}. — ${book.year}.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                if (author.isNotEmpty()) Text(author, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
+                Text(book.title + (if (author.isNotEmpty()) " / ${book.author}" else "") + "." + (if (book.year > 0) " — ${book.year}." else ""), style = MaterialTheme.typography.bodyMedium, color = ink)
                 if (book.isbn.isNotBlank()) Text("ISBN ${book.isbn.trim()}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.SansSerif, color = ink)
                 Text(if (book.genre.isBlank()) "I. Título." else "1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
             }

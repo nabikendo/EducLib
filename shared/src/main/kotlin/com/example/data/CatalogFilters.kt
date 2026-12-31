@@ -132,7 +132,7 @@ fun applyCatalogFilter(
     val byTitle = compareBy<BookEntity> { it.title.lowercase() }
     val comparator = when (filter.sort) {
         BookSort.TITLE -> byTitle
-        BookSort.AUTHOR -> compareBy<BookEntity> { it.author.lowercase() }.then(byTitle)
+        BookSort.AUTHOR -> compareBy<BookEntity>({ it.lacksAuthor }, { it.author.lowercase() }).then(byTitle)
         BookSort.MOST_LOANED -> compareByDescending<BookEntity> { loanCounts[it.id] ?: 0 }.then(byTitle)
         BookSort.NEWEST -> compareByDescending<BookEntity> { it.id }
     }

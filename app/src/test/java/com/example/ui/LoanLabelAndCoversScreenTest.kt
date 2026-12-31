@@ -146,7 +146,7 @@ class LoanLabelAndCoversScreenTest {
     @Test fun theSheetKeepsTheIsbn_andCompletesWhatWasImportedBefore() {
         val model = open { }
         assertEquals("2 livros importados.", import(model, "Instruções\nLeia antes", "Titulo,Autor\nDom Casmurro,Machado de Assis\nIracema,José de Alencar"))
-        assertEquals("1 livro importado. 2 já estavam no acervo e não foram repetidos. 2 deles ganharam o ISBN da planilha.",
+        assertEquals("1 livro importado. 2 já estavam no acervo e não foram repetidos. 2 deles foram completados pela planilha.",
             import(model, "Titulo,Autor,ISBN\nDom Casmurro,Machado de Assis,9788535914849\nIracema,José de Alencar,9780306406157\nSenhora,José de Alencar,"))
         assertEquals(mapOf("Dom Casmurro" to "9788535914849", "Iracema" to "9780306406157", "Senhora" to ""), snapshot().books.associate { it.title to it.isbn })
     }

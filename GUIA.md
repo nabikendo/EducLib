@@ -5,6 +5,7 @@ O passo a passo completo. Para o resumo, volte ao [README](README.md).
 - [Baixar e instalar](#baixar-e-instalar)
 - [Primeiros passos](#primeiros-passos)
 - [O que dá para fazer](#o-que-dá-para-fazer)
+- [Fazer as carteirinhas](#fazer-as-carteirinhas)
 - [Cópia de segurança](#cópia-de-segurança)
 - [Usar no celular e no computador](#usar-no-celular-e-no-computador)
 - [Os alunos procuram o livro no próprio celular](#os-alunos-procuram-o-livro-no-próprio-celular)
@@ -49,7 +50,7 @@ O Android avisa quando sai uma versão nova. Quem instalou pela Play Store atual
 - Deixar um aluno monitor atender no **Modo balcão**, que mostra só empréstimo e devolução.
 
 **Para organizar**
-- Imprimir carteirinhas com QR code e etiquetas para os livros.
+- Imprimir [carteirinhas](#fazer-as-carteirinhas) com QR code e etiquetas para os livros.
 - Achar o livro na estante com o mapa 3D da biblioteca.
 - Montar as estantes por categoria: o app propõe, e você confere antes de valer.
 - Ver a biblioteca numa sala virtual, com as capas dos livros nas estantes.
@@ -65,6 +66,21 @@ O Android avisa quando sai uma versão nova. Quem instalou pela Play Store atual
 - Painel do professor, com o que as turmas dele estão lendo.
 
 \* A partir da 17.6.0 no Android e da 1.11.0 no computador.
+
+## Fazer as carteirinhas
+
+Em **Leitores**, abra o menu do leitor e toque em **Ver carteirinha**. Para uma turma inteira, toque no ícone da impressora. No computador, use o ícone de QR code ou **Imprimir carteirinhas**.
+
+Há dois tamanhos, e o EducLib lembra o último que você usou:
+
+| Tamanho | Medida | Por folha A4 |
+| --- | --- | --- |
+| **Bilhete** | 5,8 × 10,8 cm | 6 |
+| **Cartão** | 5,4 × 8,6 cm, como um cartão de banco | 9 |
+
+**Para imprimir:** use papel grosso, de 180 a 250 g, se a sua impressora aceitar. Papel comum também serve, se você plastificar. Imprima em tamanho real, sem ajustar à página, e recorte na linha tracejada. Antes de fazer a turma toda, imprima uma e teste a leitura no balcão.
+
+**No celular do leitor:** no Android, o botão **Enviar** manda a imagem com um passo a passo para guardá-la na Carteira do Google ou na Samsung Wallet. É opcional: a imagem sozinha já funciona no balcão. Quem guarda a imagem numa dessas carteiras passa os dados dela para o Google ou a Samsung.
 
 ## Cópia de segurança
 

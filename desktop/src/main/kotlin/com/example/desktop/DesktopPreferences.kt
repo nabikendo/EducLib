@@ -28,6 +28,15 @@ class DesktopPreferences(private val dataDir: Path) {
     /** A fila de lombadas no alto do Acervo está recolhida. */
     var spinesHidden by flag("fila_acervo_recolhida")
 
+    private var bankCard by mutableStateOf(values.getProperty("carteirinha_cartao") == "sim")
+    /** O tamanho da carteirinha escolhido da última vez. Se não der para gravar, vale até fechar o programa. */
+    var cardFormat: com.example.print.CardFormat
+        get() = if (bankCard) com.example.print.CardFormat.BANK else com.example.print.CardFormat.TICKET
+        set(value) {
+            bankCard = value == com.example.print.CardFormat.BANK
+            runCatching { store("carteirinha_cartao", if (bankCard) "sim" else "nao") }
+        }
+
     /** Ao emprestar, não abrir a etiqueta para imprimir. */
     var loanLabelOff by flag("etiqueta_emprestimo_desligada")
     /** A primeira etiqueta livre da folha adesiva, a partir de 0. Se não der para gravar, a próxima folha começa do mesmo lugar. */

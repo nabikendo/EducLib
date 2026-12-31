@@ -63,6 +63,8 @@ private fun mm(value: Float) = value / 25.4f * DPI
 enum class SheetKind(val columns: Int, val rows: Int, internal val itemW: Float, internal val itemH: Float, internal val gapX: Float, internal val gapY: Float) {
     /** 6 carteirinhas de 58 × 108 mm, com linha de corte. */
     TICKETS(3, 2, 58f, 58f * TICKET_RATIO, 5f, 8f),
+    /** 9 carteirinhas do tamanho de um cartão de banco, com a linha de corte na beira. */
+    CARDS(3, 3, BANK_CARD_WIDTH, BANK_CARD_HEIGHT, 5f, 6f),
     /** 24 etiquetas de 63,5 × 33,9 mm, a medida das folhas adesivas comuns. */
     LABELS(3, 8, 63.5f, 33.9f, 2.6f, 0f);
 
@@ -84,8 +86,10 @@ fun renderSheet(kind: SheetKind, count: Int, draw: DrawScope.(Int) -> Unit): Ima
             val x = (left + (i % kind.columns) * (w + mm(kind.gapX))).roundToInt().toFloat()
             val y = (top + (i / kind.columns) * (h + mm(kind.gapY))).roundToInt().toFloat()
             inset(x, y, size.width - x - w, size.height - y - h) { draw(i) }
-            if (kind == SheetKind.TICKETS) drawRect(
-                Color(0xFFB5B5B5), Offset(x - mm(1.5f), y - mm(1.5f)), Size(w + mm(3f), h + mm(3f)),
+            // No cartão a linha é a medida exata; no bilhete fica fora, para não cortar a serrilha.
+            val gap = if (kind == SheetKind.TICKETS) mm(1.5f) else 0f
+            if (kind != SheetKind.LABELS) drawRect(
+                Color(0xFFB5B5B5), Offset(x - gap, y - gap), Size(w + 2 * gap, h + 2 * gap),
                 style = Stroke(1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)))
             )
         }
@@ -93,11 +97,11 @@ fun renderSheet(kind: SheetKind, count: Int, draw: DrawScope.(Int) -> Unit): Ima
 }
 
 /** A carteirinha como imagem, com margem branca, para enviar ou guardar. */
-fun renderTicketImage(info: TicketInfo, measurer: TextMeasurer, width: Int = 900): ImageBitmap {
+fun renderTicketImage(info: TicketInfo, measurer: TextMeasurer, format: CardFormat = CardFormat.TICKET, width: Int = 900): ImageBitmap {
     // Margem inteira: numa fração de pixel, as linhas do QR ficam com frestas e a câmera não lê.
     val margin = (width / 14).toFloat()
-    return renderBitmap(width, ((width - 2 * margin) * TICKET_RATIO + 2 * margin).roundToInt()) {
-        inset(margin, margin) { drawTicket(info, measurer) }
+    return renderBitmap(width, ((width - 2 * margin) * format.ratio + 2 * margin).roundToInt()) {
+        inset(margin, margin) { drawTicket(info, measurer, format = format) }
     }
 }
 

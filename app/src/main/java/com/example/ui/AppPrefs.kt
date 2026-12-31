@@ -69,6 +69,9 @@ object AppPrefs {
     /** A primeira etiqueta livre da folha adesiva, a partir de 0. */
     var labelStart by mutableStateOf(0)
         private set
+    /** O tamanho da carteirinha escolhido da última vez. */
+    var cardFormat by mutableStateOf(com.example.print.CardFormat.TICKET)
+        private set
 
     private var loaded = false
 
@@ -88,6 +91,7 @@ object AppPrefs {
         checksDismissed = prefs.getInt("conferencias_dispensadas", 0)
         loanLabel = prefs.getBoolean("etiqueta_emprestimo", true)
         labelStart = prefs.getInt("etiqueta_posicao", 0).coerceIn(0, com.example.print.SheetKind.LABELS.perPage - 1)
+        cardFormat = if (prefs.getBoolean("carteirinha_cartao", false)) com.example.print.CardFormat.BANK else com.example.print.CardFormat.TICKET
         loaded = true
     }
 
@@ -106,6 +110,7 @@ object AppPrefs {
             .putInt("conferencias_dispensadas", checksDismissed)
             .putBoolean("etiqueta_emprestimo", loanLabel)
             .putInt("etiqueta_posicao", labelStart)
+            .putBoolean("carteirinha_cartao", cardFormat == com.example.print.CardFormat.BANK)
             .apply()
     }
 
@@ -124,6 +129,7 @@ object AppPrefs {
     fun setChecksDismissed(context: Context, value: Int) { checksDismissed = value; save(context) }
     fun setLoanLabel(context: Context, value: Boolean) { loanLabel = value; save(context) }
     fun setLabelStart(context: Context, value: Int) { labelStart = value; save(context) }
+    fun setCardFormat(context: Context, value: com.example.print.CardFormat) { cardFormat = value; save(context) }
     fun markOnboardingSeen(context: Context) { onboardingSeen = true; save(context) }
 
     /** Movimento reduzido por escolha, por economia ou porque o Android está sem animações. */

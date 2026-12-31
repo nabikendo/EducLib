@@ -63,6 +63,46 @@ class PrintTest {
         assertEquals(infos.map { it.code }.toSet(), found)
     }
 
+    @Test fun theBankCard_hasTheSizeOfABankCard_andIsReadable() {
+        val long = ticketOf(student("Ana Beatriz Conceição de Souza Albuquerque", "2024001"))
+        val image = renderTicketImage(long, measurer, CardFormat.BANK).also { it.save("cartao") }
+        assertEquals("2024001", image.read())
+        val teacher = ticketOf(BorrowerEntity(1, "João Conceição", "Professor", "Matemática"))
+        assertEquals("João Conceição", renderTicketImage(teacher, measurer, CardFormat.BANK).also { it.save("cartao-professor") }.read())
+
+        // Em 300 dpi, 53,98 × 85,6 mm. A cor vai até a linha de corte, inclusive no canto.
+        val page = renderSheet(SheetKind.CARDS, 1) { drawPrintedTicket(teacher, measurer, CardFormat.BANK) }.toAwtImage()
+        fun isPaper(x: Int, y: Int) = (page.getRGB(x, y) and 0xFFFFFF) == 0xF0DFC4
+        val row = (0 until page.width).filter { isPaper(it, 420) }
+        val column = (0 until page.height).filter { isPaper(row.first() + 20, it) }
+        assertEquals(638.0, (row.last() - row.first() + 1).toDouble(), 4.0)
+        assertEquals(1011.0, (column.last() - column.first() + 1).toDouble(), 4.0)
+        assertTrue(isPaper(row.first() + 5, column.first() + 5), "o canto não pode ficar branco")
+    }
+
+    @Test fun aFullSheetOfBankCards_isReadableCardByCard() {
+        assertEquals(9, SheetKind.CARDS.perPage)
+        val infos = (1..9).map { ticketOf(student("Aluno Número $it", "20240$it")) }
+        val page = renderSheet(SheetKind.CARDS, 9) { drawPrintedTicket(infos[it], measurer, CardFormat.BANK) }.also { it.save("folha-cartoes") }
+        val found = GenericMultipleBarcodeReader(MultiFormatReader()).decodeMultiple(page.source(), hints).map { it.text }.toSet()
+        assertEquals(infos.map { it.code }.toSet(), found)
+    }
+
+    @Test fun theMessage_givesTheNumberOnlyWhenThereIsOne() {
+        val withNumber = cardMessage(ticketOf(student("Ana Souza", "2024001")))
+        assertTrue("digite 2024001." in withNumber && "Carteira do Google" in withNumber, withNumber)
+        assertTrue("Ana" !in withNumber && "8º A" !in withNumber && "90000" !in withNumber, "a imagem já diz de quem é")
+        val teacher = cardMessage(ticketOf(BorrowerEntity(1, "João Conceição", "Professor", "Matemática")))
+        assertTrue("Carteira do Google" in teacher && "Samsung" !in teacher, teacher)
+    }
+
+    @Test fun theChosenSize_isRemembered() {
+        val dir = java.nio.file.Files.createTempDirectory("educlib-carteirinha")
+        assertEquals(CardFormat.TICKET, DesktopPreferences(dir).cardFormat)
+        DesktopPreferences(dir).cardFormat = CardFormat.BANK
+        assertEquals(CardFormat.BANK, DesktopPreferences(dir).cardFormat)
+    }
+
     @Test fun aFullSheetOfLabels_fitsThePage() {
         val infos = (1..24).map { labelOf(book("Livro $it", "9788535914061")) }
         val page = renderSheet(SheetKind.LABELS, 24) { drawLabel(infos[it], measurer) }.also { it.save("folha-etiquetas") }

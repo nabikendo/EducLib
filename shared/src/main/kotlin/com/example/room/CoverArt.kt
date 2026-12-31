@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import com.example.data.lacksAuthor
 import com.example.data.BookEntity
 import com.example.map.ShelfCell
 import com.example.ui.bookSpineTone
@@ -47,23 +48,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-/** As capas dos livros para as telas de estante. [load] devolve a foto, com mais ou menos a altura pedida em pixels. */
+/**
+ * As capas dos livros para as telas de estante. [load] devolve a foto, com mais ou menos a altura pedida em pixels.
+ * [changed] é o que muda quando a foto troca sem o cadastro mudar, como no computador.
+ */
 @Composable
-fun rememberCoverArt(load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt {
+fun rememberCoverArt(changed: (BookEntity) -> Any? = { null }, load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt {
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val scope = rememberCoroutineScope()
     val loader by rememberUpdatedState(load)
-    return remember { CoverArt(measurer, scope) { book, height -> loader(book, height) } }
+    val stamp by rememberUpdatedState(changed)
+    return remember { CoverArt(measurer, scope, { stamp(it) }) { book, height -> loader(book, height) } }
 }
 
 /**
  * As capas da sala, prontas para desenhar: a foto quando existe; senão, uma capa com o título. O desenho pede e segue em
- * frente com a cor do livro; a figura chega depois e a tela se refaz sozinha. Usar só na thread da tela.
+ * frente com a cor do livro; a figura chega depois e a tela se refaz sozinha. No app tudo corre na thread da tela; [lock]
+ * cobre os testes, em que a pintura volta em outra.
  */
 @Stable
 class CoverArt(
     private val measurer: TextMeasurer,
     private val scope: CoroutineScope,
+    private val changed: (BookEntity) -> Any? = { null },
     /** A foto do livro com mais ou menos essa altura em pixels; null se não houver. */
     private val load: suspend (BookEntity, Int) -> ImageBitmap?
 ) {
@@ -83,52 +90,57 @@ class CoverArt(
     private val fronts = HashMap<Int, Front>()
     private val toFlatten = LinkedHashMap<Int, () -> Front>()
     private var working = false
+    private val lock = Any()
 
     /** Muda a cada leva de figuras que fica pronta. Leia ao desenhar. */
     var version by mutableIntStateOf(0)
         private set
 
     // A hora da última edição entra porque no computador a capa troca sem o livro mudar de caminho de foto.
-    private fun stamp(book: BookEntity) = "${book.photoPath}|${book.title}|${book.author}|${book.updatedAt}"
+    private fun stamp(book: BookEntity) = "${book.photoPath}|${book.title}|${book.author}|${book.updatedAt}|${changed(book)}"
 
     /** Chame ao começar cada quadro. Um quadro não pede mais figuras do que cabem guardadas; o que sobrar fica só na cor. */
-    fun newFrame() = asked.values.forEach { it.clear() }
+    fun newFrame() = synchronized(lock) { asked.values.forEach { it.clear() } }
 
-    fun get(book: BookEntity, kind: Kind): ImageBitmap? {
+    fun get(book: BookEntity, kind: Kind): ImageBitmap? = synchronized(lock) {
         val had = ready.getValue(kind)[book.id]
         if (had?.stamp != stamp(book) && asked.getValue(kind).let { it.size < kind.keep * 9 / 10 && it.add(book.id) || book.id in it }) {
             if ((kind to book.id) !in queue) { queue[kind to book.id] = book; start() }
         } else asked.getValue(kind).add(book.id)
         // Enquanto a nova não chega, vale a antiga: mudar o livro de lugar não faz a capa piscar.
-        return had?.image
+        had?.image
     }
 
     /** A cor do livro: a média da foto, quando ela já chegou. */
-    fun tone(book: BookEntity): Color = tones[book.id] ?: bookSpineTone(book.title, book.author)
+    fun tone(book: BookEntity): Color = synchronized(lock) { tones[book.id] } ?: bookSpineTone(book.title, book.author)
 
     private fun start() { if (!working) { working = true; scope.launch { work() } } }
 
     private suspend fun work() {
         try {
-            while (queue.isNotEmpty() || toFlatten.isNotEmpty()) {
+            while (synchronized(lock) { queue.isNotEmpty() || toFlatten.isNotEmpty() }) {
                 // O que está na frente dos olhos vem antes das miniaturas do resto da sala.
-                val batch = queue.entries.sortedBy { it.key.first == Kind.SMALL }.take(10).map { it.key to it.value }
+                val batch = synchronized(lock) { queue.entries.sortedBy { it.key.first == Kind.SMALL }.take(10).map { it.key to it.value } }
                 // As fotos abrem juntas; a pintura é uma de cada vez, nesta thread.
                 val photos = coroutineScope { batch.map { (name, book) -> async(Dispatchers.Default) { runCatching { load(book, name.first.height) }.getOrNull() } }.awaitAll() }
                 batch.forEachIndexed { i, (name, book) ->
                     val kind = name.first; val photo = photos[i]
                     val art = runCatching {
-                        if (photo != null) photo.meanColor()?.let { tones[book.id] = it } else tones.remove(book.id)
+                        val mean = photo?.meanColor()
+                        synchronized(lock) { if (mean != null) tones[book.id] = mean else if (photo == null) tones.remove(book.id) }
                         paint(book, kind, photo)
                     }.getOrNull()
                     // Uma edição que chegou no meio do caminho continua na fila.
-                    if (queue[name] === book) queue.remove(name)
-                    ready.getValue(kind)[book.id] = Art(stamp(book), art)
+                    synchronized(lock) {
+                        if (queue[name] === book) queue.remove(name)
+                        ready.getValue(kind)[book.id] = Art(stamp(book), art)
+                    }
                     yield()
                 }
-                if (queue.isEmpty() || batch.isEmpty()) while (toFlatten.isNotEmpty()) {
-                    val (id, make) = toFlatten.entries.first(); toFlatten.remove(id)
-                    fronts[id] = withContext(Dispatchers.Default) { make() }
+                if (batch.isEmpty() || synchronized(lock) { queue.isEmpty() }) while (true) {
+                    val (id, make) = synchronized(lock) { toFlatten.entries.firstOrNull()?.toPair()?.also { toFlatten.remove(it.first) } } ?: break
+                    val front = withContext(Dispatchers.Default) { make() }
+                    synchronized(lock) { fronts[id] = front }
                 }
                 version++
             }
@@ -143,7 +155,7 @@ class CoverArt(
      * A frente da estante inteira numa figura só, para a sala vista de cima: girar a sala com milhares de livros desenha
      * uma figura por estante. null enquanto não fica pronta.
      */
-    internal fun front(s: RoomShelf, color: Color, inner: Color): ImageBitmap? {
+    internal fun front(s: RoomShelf, color: Color, inner: Color): ImageBitmap? = synchronized(lock) {
         val faces = s.slots.flatMap { (cell, list) -> list.map { cell to it } }
         val images = faces.map { (_, slot) -> if (slot.facing) get(slot.book, Kind.SMALL) else null }
         val covers = images.count { it != null }
@@ -154,7 +166,7 @@ class CoverArt(
             toFlatten[s.shelf.id] = { Front(of, covers, runCatching { flatten(s, faces, images, tones, color, inner) }.getOrNull()) }
             start()
         }
-        return had?.takeIf { it.of == of }?.image
+        had?.takeIf { it.of == of }?.image
     }
 
     private fun flatten(s: RoomShelf, faces: List<Pair<ShelfCell, BookSlot>>, images: List<ImageBitmap?>, tones: List<Color>, color: Color, inner: Color): ImageBitmap {
@@ -222,7 +234,7 @@ class CoverArt(
         val title = write(book.title, .088f * (room * .98f / wide.coerceAtLeast(1)).coerceIn(.45f, 1f), FontWeight.Bold, 5, 1f)
         drawText(title, topLeft = Offset(left.toFloat(), size.height * .12f))
         // Na miniatura, o nome do autor seria só um borrão.
-        if (!small && book.author.isNotBlank()) write(book.author, .052f, FontWeight.Normal, 2, .85f).let { drawText(it, topLeft = Offset(left.toFloat(), size.height * .92f - it.size.height)) }
+        if (!small && !book.lacksAuthor) write(book.author, .052f, FontWeight.Normal, 2, .85f).let { drawText(it, topLeft = Offset(left.toFloat(), size.height * .92f - it.size.height)) }
         hinge()
     }
 

@@ -48,7 +48,9 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Notifications
@@ -86,6 +88,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,7 +119,38 @@ private fun Context.activityOrNull(): Activity? {
     return null
 }
 
-private enum class SettingsPage { RELATORIOS, INVENTARIO, BAIXAS, CONSULTA, ANO, PRAZOS, CALENDARIO, APARENCIA, TECLADO, ICONE, ORIENTACAO, SEGURANCA, BACKUP, SINCRONIZAR, IMPORTAR, ATUALIZACAO, SOBRE, PRIVACIDADE, PERMISSOES, ACESSIBILIDADE, APARELHO, DIAGNOSTICO, IDIOMA }
+/** Os assuntos de Ajustes, na ordem da tela. [about] diz o que há dentro de cada um. */
+internal enum class SettingsTopic(val title: String, val about: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    BIBLIOTECA("Biblioteca", "Relatórios, inventário e baixas", Icons.Outlined.LocalLibrary),
+    EMPRESTIMOS("Empréstimos", "Prazos, dias sem aula e balcão", Icons.Outlined.Timer),
+    APARENCIA("Aparência", "Tema, teclado, ícone e acessibilidade", Icons.Outlined.Palette),
+    DADOS("Segurança e dados", "Cópias, sincronização e planilha", Icons.Outlined.Lock),
+    AJUDA("Aparelho e ajuda", "Busca, economia, sons e diagnóstico", Icons.Outlined.PhoneAndroid),
+    SOBRE("Sobre", "Atualizações, novidades e privacidade", Icons.Outlined.Info)
+}
+
+internal enum class SettingsPage(val topic: SettingsTopic, val title: String) {
+    RELATORIOS(SettingsTopic.BIBLIOTECA, "Relatórios"), INVENTARIO(SettingsTopic.BIBLIOTECA, "Inventário"), BAIXAS(SettingsTopic.BIBLIOTECA, "Baixas"),
+    CONSULTA(SettingsTopic.BIBLIOTECA, "Consulta pelo celular"), ANO(SettingsTopic.BIBLIOTECA, "Virada de ano"),
+    PRAZOS(SettingsTopic.EMPRESTIMOS, "Prazos, limite e bloqueio"), CALENDARIO(SettingsTopic.EMPRESTIMOS, "Dias sem aula"),
+    APARENCIA(SettingsTopic.APARENCIA, "Tema"), TECLADO(SettingsTopic.APARENCIA, "Teclado"), ICONE(SettingsTopic.APARENCIA, "Ícone do app"),
+    ACESSIBILIDADE(SettingsTopic.APARENCIA, "Acessibilidade"), IDIOMA(SettingsTopic.APARENCIA, "Idioma / Language"), ORIENTACAO(SettingsTopic.APARENCIA, "Orientação"),
+    SEGURANCA(SettingsTopic.DADOS, "Bloqueio do app"), PERMISSOES(SettingsTopic.DADOS, "Permissões"), BACKUP(SettingsTopic.DADOS, "Cópia de segurança"),
+    SINCRONIZAR(SettingsTopic.DADOS, "Sincronizar com o computador"), IMPORTAR(SettingsTopic.DADOS, "Importar planilha"),
+    APARELHO(SettingsTopic.AJUDA, "Economia, tela e sons"), DIAGNOSTICO(SettingsTopic.AJUDA, "Diagnóstico e relato"),
+    ATUALIZACAO(SettingsTopic.SOBRE, "Atualizações"), SOBRE(SettingsTopic.SOBRE, "Sobre o EducLib"), PRIVACIDADE(SettingsTopic.SOBRE, "Privacidade")
+}
+
+/** Um lugar de Ajustes que a busca global encontra: uma tela, ou uma linha dentro de um assunto. */
+internal class SettingsPlace(val label: String, val topic: SettingsTopic, val page: SettingsPage? = null)
+
+internal val settingsPlaces: List<SettingsPlace> = SettingsPage.entries.map { SettingsPlace(it.title, it.topic, it) } + listOf(
+    SettingsPlace("Modo balcão", SettingsTopic.EMPRESTIMOS), SettingsPlace("Lembretes de devolução", SettingsTopic.EMPRESTIMOS),
+    SettingsPlace("Exportar acervo (CSV)", SettingsTopic.DADOS), SettingsPlace("Novidades desta versão", SettingsTopic.SOBRE)
+) + SettingsTopic.entries.filter { t -> SettingsPage.entries.none { it.title == t.title } }.map { SettingsPlace(it.title, it) }
+
+/** O lugar que alguém de fora pediu para abrir; a tela de Ajustes o consome. */
+internal object SettingsLink { var place by mutableStateOf<SettingsPlace?>(null) }
 
 private val orientationLabels = listOf(
     "sensor" to "Automática",
@@ -125,9 +159,9 @@ private val orientationLabels = listOf(
 )
 
 /**
- * Ajustes no formato do iOS: uma lista curta e agrupada. Cada linha abre uma tela só com o que
- * importa para aquele assunto. No tablet, a lista fica à esquerda e o detalhe à direita; no
- * celular, o detalhe empilha sobre a lista.
+ * Ajustes no formato do iOS: a tela principal traz só os assuntos. Cada um abre os itens dele, e cada
+ * item abre uma tela só com o que importa. No tablet, os assuntos ficam à esquerda e o resto à direita;
+ * no celular, uma tela empilha sobre a outra.
  */
 @Composable
 fun SettingsTab(viewModel: LibraryViewModel) {
@@ -329,25 +363,26 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
+    /** O que entrou na última importação, ou por que não entrou. */
+    var importNote by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val importScope = rememberCoroutineScope()
     val selectCsvFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val inputAsString = com.example.data.BackupManager.readText(context, uri)
-                if (!inputAsString.isNullOrBlank()) {
-                    viewModel.importBooksFromCsv(context, inputAsString) { success, count ->
-                        if (success) {
-                            Toast.makeText(context, "$count livros importados com sucesso!", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, "Erro: Arquivo inválido ou nenhum livro importado. Verifique os cabeçalhos.", Toast.LENGTH_LONG).show()
+            importNote = null
+            importScope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readSpreadsheet(context, uri) }
+                    .onFailure { importNote = false to (it.message ?: "Não foi possível abrir a planilha.") }
+                    .onSuccess { sheets ->
+                        viewModel.importBooks(context, sheets) { plan ->
+                            importNote = when {
+                                plan == null -> false to "Não foi possível gravar os livros. Nada foi alterado."
+                                plan.isEmpty -> false to plan.summary()
+                                else -> true to plan.summary()
+                            }
                         }
                     }
-                }
-            } catch (e: IllegalArgumentException) {
-                Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Não foi possível abrir a planilha.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -367,8 +402,16 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             }
         )
     }
-    var pageName by rememberSaveable { mutableStateOf<String?>(null) }
-    val page = pageName?.let { runCatching { SettingsPage.valueOf(it) }.getOrNull() }
+    var topicName by rememberSaveable { mutableStateOf<String?>(null) }
+    /** As telas abertas dentro do assunto, da primeira à que está à vista: "Sobre o EducLib" abre também "Privacidade". */
+    var pageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val topic = topicName?.let { runCatching { SettingsTopic.valueOf(it) }.getOrNull() }
+    val pages = pageNames.mapNotNull { runCatching { SettingsPage.valueOf(it) }.getOrNull() }
+    val openPage: (SettingsPage) -> Unit = { pageNames = pageNames + it.name }
+    val link = SettingsLink.place
+    androidx.compose.runtime.LaunchedEffect(link) {
+        if (link != null) { topicName = link.topic.name; pageNames = listOfNotNull(link.page?.name); SettingsLink.place = null }
+    }
 
     // "Novidades desta versão": o mesmo texto que aparece uma vez depois de atualizar.
     var showNews by rememberSaveable { mutableStateOf(false) }
@@ -390,40 +433,46 @@ fun SettingsTab(viewModel: LibraryViewModel) {
     val records by viewModel.records.collectAsStateWithLifecycle()
     val catalogOpen by viewModel.openCatalog.collectAsStateWithLifecycle()
 
-    val settingsList: @Composable (SettingsPage?, (SettingsPage) -> Unit) -> Unit = { current, open ->
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            SettingsGroup(title = "Biblioteca") {
-                SettingsRow(icon = Icons.Outlined.BarChart, title = "Relatórios", selected = current == SettingsPage.RELATORIOS, onClick = { open(SettingsPage.RELATORIOS) })
+    val topicList: @Composable (SettingsTopic?) -> Unit = { current ->
+        SettingsGroup {
+            SettingsTopic.entries.forEachIndexed { n, t ->
+                if (n > 0) SettingsDivider()
+                SettingsRow(
+                    icon = t.icon, title = t.title, subtitle = t.about, selected = t == current, modifier = Modifier.testTag("ajustes_${t.name.lowercase()}"),
+                    onClick = { topicName = t.name; pageNames = emptyList() }
+                )
+            }
+        }
+    }
+
+    val topicItems: @Composable (SettingsTopic) -> Unit = { current ->
+        when (current) {
+            SettingsTopic.BIBLIOTECA -> SettingsGroup {
+                SettingsRow(icon = Icons.Outlined.BarChart, title = "Relatórios", onClick = { openPage(SettingsPage.RELATORIOS) })
                 SettingsDivider()
-                SettingsRow(icon = Icons.Outlined.Checklist, title = "Inventário", selected = current == SettingsPage.INVENTARIO, onClick = { open(SettingsPage.INVENTARIO) })
+                SettingsRow(icon = Icons.Outlined.Checklist, title = "Inventário", onClick = { openPage(SettingsPage.INVENTARIO) })
                 SettingsDivider()
-                SettingsRow(icon = Icons.Outlined.RemoveCircleOutline, title = "Baixas", subtitle = "Perdidos, danificados e doados", selected = current == SettingsPage.BAIXAS, onClick = { open(SettingsPage.BAIXAS) })
+                SettingsRow(icon = Icons.Outlined.RemoveCircleOutline, title = "Baixas", subtitle = "Perdidos, danificados e doados", onClick = { openPage(SettingsPage.BAIXAS) })
                 SettingsDivider()
                 SettingsRow(
-                    icon = Icons.Outlined.QrCode2, title = "Consulta pelo celular", subtitle = "O aluno procura livros por um QR code", value = if (catalogOpen != null) "Ligada" else null,
-                    selected = current == SettingsPage.CONSULTA, onClick = { open(SettingsPage.CONSULTA) }
+                    icon = Icons.Outlined.QrCode2, title = "Consulta pelo celular", subtitle = "O aluno procura livros por um QR code", value = if (catalogOpen != null) "Ligada" else null, onClick = { openPage(SettingsPage.CONSULTA) }
                 )
                 SettingsDivider()
-                SettingsRow(icon = Icons.Outlined.School, title = "Virada de ano", selected = current == SettingsPage.ANO, onClick = { open(SettingsPage.ANO) })
+                SettingsRow(icon = Icons.Outlined.School, title = "Virada de ano", onClick = { openPage(SettingsPage.ANO) })
             }
-            SettingsGroup(title = "Empréstimos") {
+            SettingsTopic.EMPRESTIMOS -> SettingsGroup {
                 SettingsRow(
                     icon = Icons.Outlined.Timer,
                     title = "Prazos, limite e bloqueio",
                     value = "$studentDays e $teacherDays dias",
-                    selected = current == SettingsPage.PRAZOS,
-                    onClick = { open(SettingsPage.PRAZOS) }
+                    onClick = { openPage(SettingsPage.PRAZOS) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.EventBusy,
                     title = "Dias sem aula",
                     value = if (records.rule.on) "O prazo pula" else "Desligado",
-                    selected = current == SettingsPage.CALENDARIO,
-                    onClick = { open(SettingsPage.CALENDARIO) }
+                    onClick = { openPage(SettingsPage.CALENDARIO) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -451,94 +500,83 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     )
                 }
             }
-            SettingsGroup(title = "Aparência") {
+            SettingsTopic.APARENCIA -> SettingsGroup {
                 SettingsRow(
                     icon = Icons.Outlined.Palette,
                     title = "Tema",
                     value = com.example.ui.theme.Appearance.style.label,
-                    selected = current == SettingsPage.APARENCIA,
-                    onClick = { open(SettingsPage.APARENCIA) }
+                    onClick = { openPage(SettingsPage.APARENCIA) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Keyboard,
                     title = "Teclado",
                     value = KeyboardSettings.theme.label,
-                    selected = current == SettingsPage.TECLADO,
-                    onClick = { open(SettingsPage.TECLADO) }
+                    onClick = { openPage(SettingsPage.TECLADO) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.AppShortcut,
                     title = "Ícone do app",
                     value = iconChoice.titulo,
-                    selected = current == SettingsPage.ICONE,
-                    onClick = { open(SettingsPage.ICONE) }
+                    onClick = { openPage(SettingsPage.ICONE) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Accessibility,
                     title = "Acessibilidade",
                     subtitle = "Letra, movimento e transparência",
-                    selected = current == SettingsPage.ACESSIBILIDADE,
-                    onClick = { open(SettingsPage.ACESSIBILIDADE) }
+                    onClick = { openPage(SettingsPage.ACESSIBILIDADE) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Language,
                     title = "Idioma / Language",
                     value = AppPrefs.language.label,
-                    selected = current == SettingsPage.IDIOMA,
-                    onClick = { open(SettingsPage.IDIOMA) }
+                    onClick = { openPage(SettingsPage.IDIOMA) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.ScreenRotation,
                     title = "Orientação",
                     value = orientationLabels.first { it.first == orientation }.second,
-                    selected = current == SettingsPage.ORIENTACAO,
-                    onClick = { open(SettingsPage.ORIENTACAO) }
+                    onClick = { openPage(SettingsPage.ORIENTACAO) }
                 )
             }
-            SettingsGroup(
-                title = "Segurança e dados",
+            SettingsTopic.DADOS -> SettingsGroup(
                 footer = "Tudo fica neste aparelho, sem conta e sem nuvem. A sincronização vai direto ao computador pelo Wi-Fi."
             ) {
                 SettingsRow(
                     icon = Icons.Outlined.Lock,
                     title = "Bloqueio do app",
                     value = if (com.example.security.AppLock.enabled) "Ligado" else "Desligado",
-                    selected = current == SettingsPage.SEGURANCA,
-                    onClick = { open(SettingsPage.SEGURANCA) }
+                    onClick = { openPage(SettingsPage.SEGURANCA) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Shield,
                     title = "Permissões",
                     subtitle = "Para que cada uma serve, e o estado dela",
-                    selected = current == SettingsPage.PERMISSOES,
-                    onClick = { open(SettingsPage.PERMISSOES) }
+                    onClick = { openPage(SettingsPage.PERMISSOES) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Backup,
                     title = "Cópia de segurança",
-                    selected = current == SettingsPage.BACKUP,
-                    onClick = { open(SettingsPage.BACKUP) }
+                    onClick = { openPage(SettingsPage.BACKUP) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Sync,
                     title = "Sincronizar com o computador",
-                    selected = current == SettingsPage.SINCRONIZAR,
-                    onClick = { open(SettingsPage.SINCRONIZAR) }
+                    onClick = { openPage(SettingsPage.SINCRONIZAR) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Upload,
                     title = "Importar planilha",
-                    selected = current == SettingsPage.IMPORTAR,
-                    onClick = { open(SettingsPage.IMPORTAR) }
+                    subtitle = "Acervo e capas que faltam",
+                    onClick = { openPage(SettingsPage.IMPORTAR) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -555,7 +593,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     }
                 )
             }
-            SettingsGroup(title = "Aparelho e ajuda") {
+            SettingsTopic.AJUDA -> SettingsGroup {
                 SettingsRow(
                     icon = Icons.Outlined.Search,
                     title = "Busca global",
@@ -568,25 +606,22 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     icon = Icons.Outlined.BatterySaver,
                     title = "Economia, tela e sons",
                     subtitle = "Modo economia, 90/120 Hz, sons e vibração",
-                    selected = current == SettingsPage.APARELHO,
-                    onClick = { open(SettingsPage.APARELHO) }
+                    onClick = { openPage(SettingsPage.APARELHO) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.BugReport,
                     title = "Diagnóstico e relato",
                     subtitle = "Sem dados de leitores",
-                    selected = current == SettingsPage.DIAGNOSTICO,
-                    onClick = { open(SettingsPage.DIAGNOSTICO) }
+                    onClick = { openPage(SettingsPage.DIAGNOSTICO) }
                 )
             }
-            SettingsGroup(title = "Sobre") {
+            SettingsTopic.SOBRE -> SettingsGroup {
                 SettingsRow(
                     icon = Icons.Outlined.SystemUpdate,
                     title = "Atualizações",
                     value = "Versão ${com.example.BuildConfig.VERSION_NAME}",
-                    selected = current == SettingsPage.ATUALIZACAO,
-                    onClick = { open(SettingsPage.ATUALIZACAO) }
+                    onClick = { openPage(SettingsPage.ATUALIZACAO) }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -600,22 +635,19 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     icon = Icons.Outlined.Info,
                     title = "Sobre o EducLib",
                     subtitle = "Versão, GitHub, compartilhar e licenças",
-                    selected = current == SettingsPage.SOBRE,
-                    onClick = { open(SettingsPage.SOBRE) }
+                    onClick = { openPage(SettingsPage.SOBRE) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Favorite,
                     title = "Agradecimentos e licenças",
-                    selected = current == SettingsPage.SOBRE,
-                    onClick = { open(SettingsPage.SOBRE) }
+                    onClick = { openPage(SettingsPage.SOBRE) }
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Lock,
                     title = "Privacidade",
-                    selected = current == SettingsPage.PRIVACIDADE,
-                    onClick = { open(SettingsPage.PRIVACIDADE) }
+                    onClick = { openPage(SettingsPage.PRIVACIDADE) }
                 )
             }
         }
@@ -670,14 +702,14 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 working = workingOnBackup
             )
             SettingsPage.SINCRONIZAR -> SyncPage(viewModel)
-            SettingsPage.IMPORTAR -> ImportPage(onPick = { selectCsvFileLauncher.launch("*/*") })
+            SettingsPage.IMPORTAR -> ImportPage(viewModel, importNote, onPick = { selectCsvFileLauncher.launch("*/*") })
             SettingsPage.APARENCIA -> ThemePage()
             SettingsPage.TECLADO -> KeyboardPage()
             SettingsPage.SEGURANCA -> SecurityPage()
             SettingsPage.ATUALIZACAO -> UpdatePage()
             SettingsPage.SOBRE -> AboutPage(
-                onPrivacy = { pageName = SettingsPage.PRIVACIDADE.name },
-                onFeedback = { pageName = SettingsPage.DIAGNOSTICO.name }
+                onPrivacy = { openPage(SettingsPage.PRIVACIDADE) },
+                onFeedback = { openPage(SettingsPage.DIAGNOSTICO) }
             )
             SettingsPage.PRIVACIDADE -> PrivacyPage()
             SettingsPage.PERMISSOES -> PermissionsPage()
@@ -688,10 +720,21 @@ fun SettingsTab(viewModel: LibraryViewModel) {
         }
     }
 
+    /** O que está à vista num assunto: os itens dele ou a tela aberta por último. [toTopics] volta à lista de assuntos, no celular. */
+    val shown: @Composable (SettingsTopic, (() -> Unit)?) -> Unit = { current, toTopics ->
+        val back = if (pages.isEmpty()) toTopics else ({ pageNames = pages.dropLast(1).map { it.name } })
+        if (back != null) BackHandler(onBack = back)
+        DetailTitle(
+            title = pages.lastOrNull()?.title ?: current.title, onBack = back,
+            backTo = when (pages.size) { 0 -> "Ajustes"; 1 -> current.title; else -> pages[pages.size - 2].title }
+        )
+        pages.lastOrNull()?.let { detail(it) } ?: topicItems(current)
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val splitView = maxWidth >= 840.dp
         if (splitView) {
-            val shown = page ?: SettingsPage.PRAZOS
+            val current = topic ?: SettingsTopic.BIBLIOTECA
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
@@ -701,39 +744,30 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 96.dp)
                 ) {
                     ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))
-                    settingsList(shown) { pageName = it.name }
+                    topicList(current)
                 }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)
-                ) {
-                    DetailTitle(title = pageTitle(shown), onBack = null)
-                    detail(shown)
+                // Cada tela começa do alto, em vez de herdar a rolagem da anterior.
+                androidx.compose.runtime.key(current, pages) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 12.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)
+                    ) { shown(current, null) }
                 }
             }
-        } else if (page == null) {
+        } else androidx.compose.runtime.key(topic, pages) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = if (topic == null) 20.dp else 12.dp, bottom = 112.dp)
             ) {
-                ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))
-                settingsList(null) { pageName = it.name }
-            }
-        } else {
-            BackHandler { pageName = null }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 112.dp)
-            ) {
-                DetailTitle(title = pageTitle(page), onBack = { pageName = null })
-                detail(page)
+                if (topic == null) {
+                    ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))
+                    topicList(null)
+                } else shown(topic) { topicName = null }
             }
         }
     }
@@ -786,32 +820,6 @@ fun SettingsTab(viewModel: LibraryViewModel) {
             }
         )
     }
-}
-
-private fun pageTitle(page: SettingsPage): String = when (page) {
-    SettingsPage.RELATORIOS -> "Relatórios"
-    SettingsPage.INVENTARIO -> "Inventário"
-    SettingsPage.BAIXAS -> "Baixas"
-    SettingsPage.CONSULTA -> "Consulta pelo celular"
-    SettingsPage.CALENDARIO -> "Dias sem aula"
-    SettingsPage.ANO -> "Virada de ano"
-    SettingsPage.PRAZOS -> "Prazos, limite e bloqueio"
-    SettingsPage.ICONE -> "Ícone do app"
-    SettingsPage.ORIENTACAO -> "Orientação"
-    SettingsPage.BACKUP -> "Cópia de segurança"
-    SettingsPage.SINCRONIZAR -> "Sincronizar com o computador"
-    SettingsPage.IMPORTAR -> "Importar planilha"
-    SettingsPage.APARENCIA -> "Tema"
-    SettingsPage.TECLADO -> "Teclado"
-    SettingsPage.SEGURANCA -> "Bloqueio do app"
-    SettingsPage.ATUALIZACAO -> "Atualizações"
-    SettingsPage.SOBRE -> "Sobre o EducLib"
-    SettingsPage.PRIVACIDADE -> "Privacidade"
-    SettingsPage.PERMISSOES -> "Permissões"
-    SettingsPage.ACESSIBILIDADE -> "Acessibilidade"
-    SettingsPage.APARELHO -> "Economia, tela e sons"
-    SettingsPage.DIAGNOSTICO -> "Diagnóstico e relato"
-    SettingsPage.IDIOMA -> "Idioma / Language"
 }
 
 @Composable
@@ -939,15 +947,16 @@ private fun UpdatePage() {
     }
 }
 
-/** Título do detalhe. No celular, traz o botão "Ajustes" para voltar, como a barra de navegação do iOS. */
+/** Título da tela, com o botão de voltar que diz para onde ele vai ([backTo]), como na barra de navegação do iOS. */
 @Composable
-private fun DetailTitle(title: String, onBack: (() -> Unit)?) {
+private fun DetailTitle(title: String, onBack: (() -> Unit)?, backTo: String) {
     Column(modifier = Modifier.padding(bottom = 16.dp)) {
         if (onBack != null) {
             Row(
                 modifier = Modifier
                     .heightIn(min = 44.dp)
-                    .clickable(onClick = onBack)
+                    .clickable(onClickLabel = "Voltar", onClick = onBack)
+                    .testTag("ajustes_voltar")
                     .padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -958,7 +967,7 @@ private fun DetailTitle(title: String, onBack: (() -> Unit)?) {
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Ajustes", style = MaterialTheme.typography.bodyLarge, color = LibraryForest)
+                Text(backTo, style = MaterialTheme.typography.bodyLarge, color = LibraryForest)
             }
         }
         Text(
@@ -1205,27 +1214,44 @@ private fun BackupPage(
     }
 }
 
+/** O aviso das capas que faltam. Em Ajustes ([always]) aparece mesmo com poucos livros ou depois de fechado. */
 @Composable
-private fun ImportPage(onPick: () -> Unit) {
+internal fun PhoneCoversCard(viewModel: LibraryViewModel, modifier: Modifier = Modifier, always: Boolean = false, colors: com.example.tools.CoversColors = com.example.tools.CoversColors()) {
+    val context = LocalContext.current
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    val run by viewModel.covers.collectAsStateWithLifecycle()
+    val missing = remember(books) { books.count { it.photoPath.isNullOrBlank() } }
+    if (run == null && missing == 0 || !always && !com.example.tools.offersCovers(missing, run, AppPrefs.coversDismissed)) return
+    com.example.tools.MissingCoversCard(
+        missing, run, onStart = { viewModel.fillCovers(context) }, onStop = { viewModel.stopCovers() }, onDismiss = { viewModel.dismissCovers(context) }.takeUnless { always && run == null }, modifier = modifier, colors = colors,
+        note = if (com.example.network.CoverStore.freeOfCharge(context)) null else "Nos dados móveis, cada capa gasta cerca de 0,1\u00A0MB."
+    )
+}
+
+@Composable
+private fun ImportPage(viewModel: LibraryViewModel, note: Pair<Boolean, String>?, onPick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (note != null) EducNotice(note.second, Modifier.testTag("import_note"), danger = !note.first)
+        PhoneBooksCard(viewModel, always = true)
+        PhoneCoversCard(viewModel, always = true)
         SettingsGroup(title = "Antes de importar") {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Na primeira linha da planilha, escreva os títulos das colunas, sem acento:",
+                    "Na primeira linha da planilha, escreva os nomes das colunas:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = LibraryInk
                 )
                 Text(
-                    "Titulo e Autor (obrigatórios)\nGenero, Ano, Quantidade e Localizacao (opcionais)",
+                    "ISBN, ou Título e Autor\nGênero, Ano, Quantidade e Localização (opcionais)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = LibraryInk
                 )
                 Text(
-                    "Salve como CSV (separado por vírgulas ou UTF-8) e escolha o arquivo no botão abaixo. Os livros entram no acervo deste aparelho.",
+                    "Serve planilha do Excel (.xlsx) ou CSV. Numa lista só de ISBN, o EducLib busca título e autor na internet; repetir o número conta mais um exemplar. Livro que já está no acervo não é repetido. Depois, no Wi-Fi, as capas começam a baixar sozinhas: só ISBN, título e autor vão para as bases de livros.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = LibraryMuted
                 )
@@ -1237,7 +1263,7 @@ private fun ImportPage(onPick: () -> Unit) {
             shape = EducShapes.control,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
-            Text("Escolher planilha (.csv)")
+            Text("Escolher planilha")
         }
     }
 }

@@ -133,6 +133,9 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
         )
     }
     val showingForm = isAddingBookRoute || bookToEditId != null || isShelvesRoute
+    LaunchedEffect(viewModel.bookForm) { viewModel.bookForm?.let { form -> if (form.bookId != null) bookToEditId = form.bookId else isAddingBookRoute = true } }
+    LaunchedEffect(showingForm) { if (!showingForm) viewModel.bookForm = null }
+    if (viewModel.checkingBooks && !showingForm && viewModel.bookForm == null) BooksToCheckDialog(viewModel)
     val currentScreen by rememberUpdatedState<@Composable () -> Unit> {
         RenderScreen(
             selectedTab = selectedTab,
@@ -290,7 +293,9 @@ fun RenderScreen(
                 else -> fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith fadeOut(animationSpec = tween(durationMillis = 140))
             }
         },
-        label = "educLib_screen_transition"
+        label = "educLib_screen_transition",
+        // Uma capa que chega durante a edição muda o livro, e não a tela: sem isto a ficha recomeçaria, e o que já foi escrito sumiria.
+        contentKey = { it.copy(editingBook = null) to (it.editingBook != null) }
     ) { targetRoute ->
         Box(modifier = Modifier.fillMaxSize()) {
             when {

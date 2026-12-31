@@ -285,7 +285,7 @@ internal fun PrivacyPage() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Paragraph("O EducLib não pede conta e não tem nuvem. Livros, leitores, empréstimos e fotos ficam cifrados neste aparelho (banco SQLCipher, chave no Android Keystore).")
         SectionTitle("O que sai do aparelho, e só quando você pede")
-        Paragraph("• Buscar dados e capas de livros na internet (título, autor ou ISBN — nunca nome de aluno).\n• Procurar versão nova no GitHub (só na versão fora da Play Store).\n• Sincronizar com o computador e a consulta pelo celular, direto pelo Wi-Fi da escola.\n• O que você mesmo compartilhar: cópias de segurança, relatórios, diagnóstico e mensagens.")
+        Paragraph("• Buscar dados e capas de livros na internet (título, autor ou ISBN — nunca nome de aluno). Depois de importar uma planilha, a busca do título e do autor pelo ISBN começa sozinha e, no Wi-Fi, a das capas também; dá para parar.\n• Procurar versão nova no GitHub (só na versão fora da Play Store).\n• Sincronizar com o computador e a consulta pelo celular, direto pelo Wi-Fi da escola.\n• O que você mesmo compartilhar: cópias de segurança, relatórios, diagnóstico e mensagens.")
         SectionTitle("Alunos e leitores")
         Paragraph("Nomes, turmas, telefones e fotos nunca vão para buscas na internet, diagnóstico ou relato de problema. A consulta pelo celular mostra só livros. As cópias sem senha (.json/.zip) levam esses dados: guarde-as em local privado; a cópia protegida só abre com a sua senha.")
         SectionTitle("Proteções no aparelho")
@@ -589,7 +589,7 @@ internal fun OnboardingDialog(onDone: () -> Unit) {
             tr(context, "Tudo fica neste aparelho", "Everything stays on this device"),
             tr(
                 context,
-                "Sem conta e sem nuvem: os dados dos alunos ficam cifrados aqui. Salve uma cópia protegida em Ajustes → Cópia de segurança para não perder a biblioteca se o aparelho quebrar.",
+                "Sem conta e sem nuvem: os dados dos alunos ficam cifrados aqui. Salve uma cópia protegida em Ajustes → Segurança e dados → Cópia de segurança para não perder a biblioteca se o aparelho quebrar.",
                 "No account and no cloud: student data stays encrypted here. Save a protected backup in Settings → Backup so the library survives a broken device."
             )
         )
@@ -652,11 +652,7 @@ internal fun GlobalSearchDialog(
     val foundBorrowers = remember(query, borrowers) {
         borrowers.filter { globalSearchMatches(query, it.name, it.classRoom, it.identifier, it.type) }.take(20)
     }
-    val settingsEntries = listOf(
-        "Tema e aparência", "Ícone do app", "Cópia de segurança", "Sincronizar com o computador",
-        "Modo balcão", "Consulta pelo celular", "Relatórios", "Inventário", "Permissões",
-        "Privacidade", "Diagnóstico", "Idioma", "Acessibilidade", "Atualizações"
-    ).filter { globalSearchMatches(query, it) }
+    val settingsEntries = settingsPlaces.filter { globalSearchMatches(query, it.label, it.topic.title) }
 
     EducDialog(
         onDismiss = onDismiss,
@@ -724,13 +720,16 @@ internal fun GlobalSearchDialog(
             SectionTitle("Ajustes")
             settingsEntries.forEach { entry ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onSettings() }
+                    Modifier.fillMaxWidth().clickable { SettingsLink.place = entry; onSettings() }
                         .heightIn(min = 48.dp).padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, tint = LibraryForest)
+                    Icon(entry.topic.icon, contentDescription = null, tint = LibraryForest)
                     Spacer(Modifier.size(12.dp))
-                    Text(entry, style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.label, style = MaterialTheme.typography.bodyLarge, color = LibraryInk)
+                        if (entry.label != entry.topic.title) Text(entry.topic.title, style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+                    }
                 }
             }
         }

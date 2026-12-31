@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,11 +47,17 @@ data class BookPlace(val shelf: ShelfEntity? = null, val cell: ShelfCell? = null
     val unfinished get() = shelf != null && cell == null
 }
 
-/** Escolhe em que estante e prateleira o livro fica. Só aparece quando há estante cadastrada, e nunca é obrigatório. */
+/** "Romance, prateleira 3". */
+fun describePlace(place: BookPlace): String? = place.shelf?.let { s -> place.cell?.let { "${s.name}, ${describeShelfCell(it, s.columnCount).lowercase()}" } }
+
+/**
+ * Escolhe em que estante e prateleira o livro fica. Só aparece quando há estante cadastrada, e nunca é obrigatório.
+ * [hint] é o lugar pela categoria do livro: se já é o escolhido, diz de onde veio; se não, vira um toque para usar.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShelfPlacePicker(
-    shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>, books: List<BookEntity>, place: BookPlace, onPick: (BookPlace) -> Unit, modifier: Modifier = Modifier
+    shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>, books: List<BookEntity>, place: BookPlace, onPick: (BookPlace) -> Unit, modifier: Modifier = Modifier, hint: PlaceHint? = null
 ) {
     if (shelves.isEmpty()) return
     val shelf = place.shelf
@@ -59,6 +66,12 @@ fun ShelfPlacePicker(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("Sem lugar", shelf == null, Modifier.testTag("place_none")) { onPick(BookPlace()) }
             shelves.forEach { s -> Choice(s.name, shelf?.id == s.id, Modifier.testTag("place_shelf_${s.id}")) { if (shelf?.id != s.id) onPick(BookPlace(s)) } }
+        }
+        when (hint) {
+            is PlaceHint.At -> if (hint.place.shelf?.id == shelf?.id && hint.place.cell == place.cell) Text("Sugerido pela categoria do livro.", Modifier.testTag("place_hinted"), style = MaterialTheme.typography.bodyMedium, color = LibraryMuted)
+                else TextButton(onClick = { onPick(hint.place) }, Modifier.heightIn(min = 48.dp).testTag("place_hint")) { Text("Usar a sugestão: ${describePlace(hint.place)}", color = LibraryForest) }
+            is PlaceHint.Full -> if (shelf == null) Text("A estante de ${hint.genre} está cheia. Em Estantes, o EducLib monta mais uma.", style = MaterialTheme.typography.bodyMedium, color = LibraryMuted)
+            null -> Unit
         }
         if (shelf != null) {
             val contents = remember(shelf, positions, books) { shelfContents(shelf, positions, books) }

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.BookEntity
+import com.example.data.lacksAuthor
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import java.io.File
@@ -56,18 +57,23 @@ fun AddEditBookScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var title by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.title ?: "") }
-    var author by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.author ?: "") }
-    var year by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.year?.toString() ?: "") }
-    var location by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.location ?: "") }
-    var totalQuantity by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.totalQuantity?.toString() ?: "1") }
-    var selectedGenre by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.genre ?: "Literatura Clássica") }
+    // Um livro da planilha que as bases não conhecem abre a ficha com o que ela trazia.
+    val draft = remember { if (bookToEdit == null) viewModel.bookForm?.draft else null }
+
+    var title by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.title ?: draft?.title ?: "") }
+    var author by rememberSaveable(bookToEdit?.id) { mutableStateOf(com.example.data.knownAuthor(bookToEdit?.author ?: draft?.author ?: "")) }
+    var year by rememberSaveable(bookToEdit?.id) { mutableStateOf((bookToEdit?.year ?: draft?.year)?.takeIf { it > 0 }?.toString() ?: "") }
+    var location by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.location ?: draft?.location ?: "") }
+    var totalQuantity by rememberSaveable(bookToEdit?.id) { mutableStateOf((bookToEdit?.totalQuantity ?: draft?.copies)?.toString() ?: "1") }
+    var selectedGenre by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.genre ?: draft?.genre ?: "") }
     var pages by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.pageCount?.toString() ?: "") }
     var audience by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.publicoAlvo ?: "Geral") }
     var workType by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.tipoObra ?: "Literário") }
     var photoPathByUri by rememberSaveable(bookToEdit?.id) { mutableStateOf<String?>(bookToEdit?.photoPath) }
+    // A busca de capas pode achar a deste livro com a ficha aberta.
+    LaunchedEffect(bookToEdit?.photoPath) { if (photoPathByUri.isNullOrBlank()) photoPathByUri = bookToEdit?.photoPath }
     
-    var isbnToSearch by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.isbn ?: "") }
+    var isbnToSearch by rememberSaveable(bookToEdit?.id) { mutableStateOf(bookToEdit?.isbn ?: draft?.isbn ?: "") }
     var showFinder by rememberSaveable { mutableStateOf(false) }
     var isSearchingCovers by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -85,23 +91,20 @@ fun AddEditBookScreen(
     var placeShelfId by rememberSaveable(bookToEdit?.id) { mutableStateOf<Int?>(null) }
     var placeLevel by rememberSaveable(bookToEdit?.id) { mutableStateOf<Int?>(null) }
     var placeColumn by rememberSaveable(bookToEdit?.id) { mutableStateOf<Int?>(null) }
-    val pickedPlace = if (!placeTouched) null else com.example.map.BookPlace(
+    // Pela categoria. Num livro novo já vem escolhido; num que já existe, só se oferece quando ele está sem lugar.
+    val placeHints = remember(shelves, positions, books) { com.example.map.PlaceHints(shelves, positions, books, exclude = bookToEdit?.id) }
+    val placeHint = remember(placeHints, selectedGenre, author, title, pages, totalQuantity) {
+        if (currentPosition != null) null else placeHints.of(selectedGenre, author, title, pages.toIntOrNull(), totalQuantity.toIntOrNull() ?: 1)
+    }
+    val pickedPlace = if (!placeTouched) (placeHint as? com.example.map.PlaceHint.At)?.place?.takeIf { bookToEdit == null } else com.example.map.BookPlace(
         shelves.firstOrNull { it.id == placeShelfId }, placeLevel?.let { level -> com.example.map.ShelfCell(level, placeColumn ?: 1) }
     )
 
     var dropdownExpanded by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
 
-    val genres = listOf(
-        "Ficção Científica",
-        "Literatura Clássica",
-        "História",
-        "Poesia",
-        "Didáticos",
-        "Romance",
-        "Mistério",
-        "Outros"
-    )
+    // Um gênero escrito no computador também aparece, para não sumir da ficha.
+    val genres = com.example.data.BookGenres.all.let { all -> bookToEdit?.genre?.trim()?.takeIf { it.isNotEmpty() && it !in all }?.let { all + it } ?: all }
 
     // Photo picker launcher
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -171,13 +174,14 @@ fun AddEditBookScreen(
     val scanIsbn = rememberCodeScanner(fillFromCode)
 
     val saveBook: () -> Unit = {
-                    val parsedYear = year.toIntOrNull()
+                    val parsedYear = year.toIntOrNull() ?: 0 // 0 é "não informado"
+                    // O livro que entrou sem autor pode ser corrigido no resto sem que alguém tenha de inventar um.
+                    val savedAuthor = author.trim().ifEmpty { if (bookToEdit?.lacksAuthor == true) com.example.data.UNKNOWN_AUTHOR else "" }
                     val parsedTotal = totalQuantity.toIntOrNull()
 
-                    if (title.isBlank() || author.isBlank() || parsedYear == null || parsedTotal == null) {
+                    if (title.isBlank() || savedAuthor.isEmpty() || parsedTotal == null) {
                         errorText = "Falta preencher: " + listOfNotNull(
-                            "título".takeIf { title.isBlank() }, "autor".takeIf { author.isBlank() },
-                            "ano".takeIf { parsedYear == null }, "exemplares".takeIf { parsedTotal == null }
+                            "título".takeIf { title.isBlank() }, "autor".takeIf { savedAuthor.isEmpty() }, "exemplares".takeIf { parsedTotal == null }
                         ).joinToString(", ") + "."
                     } else if (parsedTotal <= 0 && bookToEdit?.totalQuantity != 0) { // um livro que ficou sem exemplares por baixa ainda pode ser corrigido
                         errorText = "A quantidade total deve ser maior que zero."
@@ -188,10 +192,11 @@ fun AddEditBookScreen(
                         scope.launch {
                         val storedCover = com.example.network.CoverStore.keep(context, photoPathByUri)
                         if (bookToEdit == null) {
+                            draft?.let { viewModel.forgetBookToFind(it.isbn) } // também quando o ISBN da planilha estava errado e foi corrigido aqui
                             viewModel.addBook(
                                 context = context,
                                 title = title,
-                                author = author,
+                                author = savedAuthor,
                                 isbn = isbnToSearch,
                                 genre = selectedGenre,
                                 year = parsedYear,
@@ -203,13 +208,13 @@ fun AddEditBookScreen(
                                 workType = workType,
                                 place = pickedPlace
                             )
-                            Toast.makeText(context, "Livro cadastrado.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, pickedPlace?.let { com.example.map.describePlace(it) }?.let { "Livro cadastrado. Guarde em $it." } ?: "Livro cadastrado.", Toast.LENGTH_LONG).show()
                         } else {
                             viewModel.updateBook(
                                 context = context,
                                 book = bookToEdit,
                                 title = title,
-                                author = author,
+                                author = savedAuthor,
                                 isbn = isbnToSearch,
                                 genre = selectedGenre,
                                 year = parsedYear,
@@ -364,7 +369,7 @@ fun AddEditBookScreen(
                     modifier = Modifier.fillMaxWidth().testTag("book_genre_selector")
                 ) {
                     genres.forEach { g ->
-                        EducFilterPill(label = g, selected = selectedGenre == g, onClick = { selectedGenre = g })
+                        EducFilterPill(label = g, selected = selectedGenre == g, onClick = { selectedGenre = if (selectedGenre == g) "" else g })
                     }
                 }
             }
@@ -390,7 +395,7 @@ fun AddEditBookScreen(
                         label = "Ano",
                         value = year,
                         onValueChange = { year = it.filter { ch -> ch.isDigit() }.take(4) },
-                        placeholder = "1899",
+                        placeholder = "Opcional",
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
                         modifier = Modifier.testTag("book_year_input")
                     )
@@ -426,7 +431,8 @@ fun AddEditBookScreen(
             com.example.map.ShelfPlacePicker(
                 shelves, positions, books,
                 place = pickedPlace ?: com.example.map.BookPlace(currentPosition?.let { p -> shelves.firstOrNull { it.id == p.shelfId } }, currentPosition?.let { com.example.map.cellOf(it) }),
-                onPick = { place -> placeTouched = true; placeShelfId = place.shelf?.id; placeLevel = place.cell?.level; placeColumn = place.cell?.column; errorText = "" }
+                onPick = { place -> placeTouched = true; placeShelfId = place.shelf?.id; placeLevel = place.cell?.level; placeColumn = place.cell?.column; errorText = "" },
+                hint = placeHint
             )
         }
     }

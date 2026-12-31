@@ -196,7 +196,7 @@ object PdfPrintHelper {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         canvas.drawText("Gênero Literário:", 50f, currentY, paint)
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText(book?.genre ?: "Não informado", 150f, currentY, paint)
+        canvas.drawText(book?.genre?.ifBlank { null } ?: "Não informado", 150f, currentY, paint)
 
         currentY += 20f
         paint.color = textColor

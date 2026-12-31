@@ -60,6 +60,7 @@ fun ReservationCard(
     reservation: ReservationEntity,
     bookAvailable: Boolean,
     position: Int? = null,
+    reader: BorrowerEntity? = null,
     /** Por que o leitor não pode levar o livro agora (bloqueio por atraso), ou null. */
     blockReason: String? = null,
     /** Abre o aviso pronto para o leitor; null enquanto não há exemplar guardado para ele. */
@@ -84,16 +85,7 @@ fun ReservationCard(
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(StatusBorrowedAmberBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = reservation.borrowerName.take(2).uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = StatusBorrowedAmberText
-                    )
-                }
+                ReaderBadge(reader, reservation.borrowerName, StatusBorrowedAmberBg, StatusBorrowedAmberText)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(reservation.borrowerName, style = MaterialTheme.typography.titleMedium, color = ThemeOnBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)

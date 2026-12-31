@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.withTransaction
+import com.example.print.justLent
 import com.example.sync.SyncBase
 import com.example.sync.SyncKey
 import com.example.sync.SyncKind
@@ -312,12 +313,9 @@ class LibraryRepository(
 
     /** Volta a biblioteca ao estado anterior à ação. false se algo mudou depois; nesse caso não mexe em nada. */
     suspend fun undo(step: com.example.tools.UndoStep): Boolean = database.withTransaction {
-        if (!step.stillApplies(createBackupSnapshot())) return@withTransaction false
-        step.books.run { remove.forEach { bookDao.deleteBook(it) }; put.forEach { bookDao.insertBook(it) } }
-        step.borrowers.run { remove.forEach { borrowerDao.deleteBorrower(it) }; put.forEach { borrowerDao.insertBorrower(it) } }
-        step.loans.run { remove.forEach { loanDao.deleteLoan(it) }; put.forEach { loanDao.insertLoan(it) } }
-        step.reservations.run { remove.forEach { reservationDao.deleteReservation(it) }; put.forEach { reservationDao.insertReservation(it) } }
-        step.records?.let { saveRecords(it) }
+        val now = createBackupSnapshot()
+        if (!step.stillApplies(now)) return@withTransaction false
+        store(now, step.undone(now, syncPeers().map { syncBase(it) }, clock()))
         true
     }
 
@@ -508,6 +506,15 @@ class LibraryRepository(
         shelfDao.deleteShelf(shelf)
     }
 
+    /** Cria as estantes do plano e põe os livros nelas de uma vez só. Devolve quantos ganharam lugar. */
+    suspend fun buildShelves(plan: com.example.map.ShelfPlan): Int = database.withTransaction {
+        val before = createBackupSnapshot()
+        val after = plan.applyTo(before, clock()).stampedSince(before, clock())
+        store(before, after)
+        val was = before.books.associate { it.id to it.posicaoEstanteId }
+        after.books.count { it.posicaoEstanteId != was[it.id] }
+    }
+
     suspend fun insertPosition(position: ShelfPositionEntity): Long {
         return shelfDao.insertPosition(position.touched())
     }
@@ -660,6 +667,46 @@ class LibraryRepository(
         }
     }
 
+    /** Dá a capa a um livro que ainda está sem. Não conta como edição: ninguém mexeu no cadastro. */
+    suspend fun fillCover(bookId: Int, path: String): Boolean = database.withTransaction {
+        val book = bookDao.getBookById(bookId)?.takeIf { it.photoPath.isNullOrBlank() } ?: return@withTransaction false
+        bookDao.updateBook(book.copy(photoPath = path))
+        true
+    }
+
+    /** Os livros da planilha à espera do título. Ficam guardados para a busca continuar depois de fechar o app. */
+    val booksToFind: Flow<List<BookToFind>> = configDao.watch(TO_FIND_KEY).distinctUntilChanged().map(BookToFind::decode)
+
+    /** Troca a lista de espera; os que já entraram no acervo saem dela. */
+    private suspend fun changeBooksToFind(change: (List<BookToFind>) -> List<BookToFind>) = database.withTransaction {
+        val before = BookToFind.decode(configDao.getConfig(TO_FIND_KEY)?.value)
+        val here = bookDao.getAllBooksSnapshot().mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }
+        val after = change(before).filter { it.isbn !in here }
+        if (after.isEmpty()) configDao.deleteConfig(TO_FIND_KEY) else if (after != before) configDao.insertConfig(ConfigEntity(TO_FIND_KEY, BookToFind.encode(after)))
+    }
+
+    suspend fun forgetBookToFind(isbn: String) = changeBooksToFind { list -> list.filter { it.isbn != isbn } }
+    suspend fun tidyBooksToFind() = changeBooksToFind { it }
+
+    /** Põe no acervo um livro achado pelo ISBN, ou completa o que já estava lá. */
+    suspend fun addFound(found: BookEntity): BookEntity = database.withTransaction {
+        val books = bookDao.getAllBooksSnapshot()
+        val book = BookImport.fit(found, books)
+        if (book.id == 0) return@withTransaction book.copy(id = insertBook(book).toInt())
+        if (books.none { it == book }) updateBook(book)
+        book
+    }
+
+    /** Grava a planilha inteira ou nada. Devolve os livros novos, já com número. */
+    suspend fun importBooks(plan: BookImportPlan): List<BookEntity> = database.withTransaction {
+        plan.completed.forEach { updateBook(it) }
+        if (plan.toFind.isNotEmpty()) changeBooksToFind { list -> (list + plan.toFind).associateBy { it.isbn }.values.toList() }
+        plan.added.map { it.copy(id = insertBook(it).toInt()) }
+    }
+
+    /** Os empréstimos que [borrowerId] acabou de levar. */
+    suspend fun justLent(borrowerId: Int, bookIds: Collection<Int>): List<LoanEntity> = loanDao.getActiveLoansSnapshot().justLent(borrowerId, bookIds)
+
     /** Caminhos de fotos em uso, para apagar as que vieram numa cópia e não foram aproveitadas. */
     suspend fun photoPathsInUse(): Set<String> =
         (bookDao.getAllBooksSnapshot().mapNotNull { it.photoPath } + borrowerDao.getAllBorrowersSnapshot().mapNotNull { it.photoUri }).toSet()
@@ -738,6 +785,8 @@ class LibraryRepository(
 
 private const val SYNC_BASE = "sync_base:"
 private const val INVENTORY_KEY = "inventario"
+/** Só deste aparelho: não vai na cópia nem na sincronização. */
+private const val TO_FIND_KEY = "livros_por_isbn"
 private const val RECORDS_KEY = "calendario_metas_baixas"
 private const val SYNC_CHUNK = 400_000
 

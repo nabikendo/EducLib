@@ -17,6 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+class BookForm(val draft: BookToFind? = null, val bookId: Int? = null)
+
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     /** Filtros do Acervo. Ficam aqui para não se perderem ao editar um livro ou trocar de aba. */
     var catalogFilter by androidx.compose.runtime.mutableStateOf(com.example.data.CatalogFilter())
@@ -47,11 +49,11 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     /** Executa [action] e, se ela deu certo, oferece desfazer. Numa devolução, separa também quem da fila avisar. */
-    private suspend fun <T> undoable(message: String, worked: (T) -> Boolean, returning: Boolean = false, action: suspend () -> T): T {
+    private suspend fun <T> undoable(message: String, worked: (T) -> Boolean, returning: Boolean = false, big: Boolean = false, action: suspend () -> T): T {
         val before = repository.createBackupSnapshot()
         val result = action()
         if (worked(result)) {
-            val step = com.example.tools.UndoStep(message, before, repository.createBackupSnapshot())
+            val step = com.example.tools.UndoStep(message, before, repository.createBackupSnapshot(), big)
             _undo.value = step
             if (returning) _reached.update { it + reachedBy(step) }
         }
@@ -509,7 +511,8 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                 genre = genre,
                 year = year,
                 location = location,
-                photoPath = photoPath ?: book.photoPath,
+                // Com a ficha aberta, a busca das capas que faltam pode ter dado uma a este livro.
+                photoPath = photoPath ?: repository.getBookById(book.id)?.photoPath ?: book.photoPath,
                 totalQuantity = totalQuantity,
                 availableQuantity = newAvailable,
                 pageCount = pageCount,
@@ -557,9 +560,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     // --- Loan Operations ---
     /** Empresta tudo ou nada. [onResult] recebe o motivo da recusa, ou null se deu certo. */
-    fun lendAll(context: Context, items: List<com.example.desk.DeskItem>, borrowerId: Int, onResult: (String?) -> Unit) {
+    fun lendAll(context: Context, items: List<com.example.desk.DeskItem>, borrowerId: Int, onLent: (List<LoanEntity>) -> Unit = {}, onResult: (String?) -> Unit) {
         viewModelScope.launch {
             val refusal = runCatching { repository.lendAll(items, borrowerId) }.getOrElse { "Não foi possível registrar o empréstimo. Nada foi alterado." }
+            if (refusal == null) onLent(repository.justLent(borrowerId, items.map { it.bookId }))
             onResult(refusal)
             if (refusal == null) LoansWidgetProvider.requestUpdate(context)
         }
@@ -626,10 +630,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
      * Transforma a reserva em empréstimo, com as mesmas regras do balcão e respeitando a fila.
      * [onResult] recebe o motivo da recusa, ou null.
      */
-    fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onResult: (String?) -> Unit) {
+    fun promoteReservationToLoan(context: Context, reservation: ReservationEntity, onLent: (List<LoanEntity>) -> Unit = {}, onResult: (String?) -> Unit) {
         viewModelScope.launch {
+            val reader = reservation.borrowerIn(repository.allBorrowers.first())
             val refusal = runCatching { repository.promoteReservation(reservation.id) }.getOrElse { "Não foi possível registrar o empréstimo." }
             if (refusal == null) LoansWidgetProvider.requestUpdate(context)
+            if (refusal == null && reader != null) onLent(repository.justLent(reader.id, listOf(reservation.bookId)))
             onResult(refusal)
         }
     }
@@ -834,116 +840,123 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         }
     }
 
-    fun importBooksFromCsv(context: Context, csvString: String, onResult: (Boolean, Int) -> Unit) {
+    /** Põe no acervo os livros da planilha. [onResult] recebe o que entrou, ou null se não deu para gravar. */
+    fun importBooks(context: Context, sheets: List<SheetData>, onResult: (BookImportPlan?) -> Unit) {
         viewModelScope.launch {
-            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                try {
-                    val lines = csvString.split('\n')
-                    if (lines.isEmpty()) {
-                        return@withContext Pair(false, 0)
-                    }
-
-                    val firstLine = lines.firstOrNull() ?: ""
-                    val headers = parseCsvLine(firstLine).map { it.trim().lowercase() }
-
-                    var titleIdx = headers.indexOfFirst { it.contains("titulo") || it.contains("título") || it == "title" }
-                    var authorIdx = headers.indexOfFirst { it.contains("autor") || it == "author" }
-                    var genreIdx = headers.indexOfFirst { it.contains("genero") || it.contains("gênero") || it == "genre" }
-                    var yearIdx = headers.indexOfFirst { it.contains("ano") || it == "year" }
-                    var quantityIdx = headers.indexOfFirst { it.contains("quantidade") || it.contains("qtd") || it.contains("quantity") || it == "total" || it.contains("total") }
-                    var locationIdx = headers.indexOfFirst { it.contains("localizacao") || it.contains("localização") || it == "location" }
-
-                    if (titleIdx == -1 && authorIdx == -1) {
-                        titleIdx = 0
-                        authorIdx = 1
-                        genreIdx = 2
-                        yearIdx = 3
-                        quantityIdx = 4
-                        locationIdx = 5
-                    }
-
-                    var importCount = 0
-                    val startRow = if (headers.any { it.contains("titulo") || it.contains("título") || it == "title" || it == "autor" || it == "author" }) 1 else 0
-
-                    for (i in startRow until lines.size) {
-                        val line = lines[i]
-                        if (line.isBlank()) continue
-                        val columns = parseCsvLine(line)
-                        if (columns.size <= maxOf(titleIdx, authorIdx)) continue
-
-                        val title = columns.getOrNull(titleIdx)?.trim()?.removeSurrounding("\"")?.ifBlank { null }
-                        val author = columns.getOrNull(authorIdx)?.trim()?.removeSurrounding("\"")?.ifBlank { null }
-
-                        if (title == null || author == null) continue
-
-                        val genre = if (genreIdx != -1) columns.getOrNull(genreIdx)?.trim()?.removeSurrounding("\"")?.ifBlank { "Outros" } ?: "Outros" else "Outros"
-                        val yearStr = if (yearIdx != -1) columns.getOrNull(yearIdx)?.trim()?.removeSurrounding("\"") else null
-                        val year = yearStr?.toIntOrNull() ?: java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-                        val qtyStr = if (quantityIdx != -1) columns.getOrNull(quantityIdx)?.trim()?.removeSurrounding("\"") else null
-                        val totalQty = (qtyStr?.toIntOrNull() ?: 1).coerceIn(1, 9999)
-                        val location = if (locationIdx != -1) columns.getOrNull(locationIdx)?.trim()?.removeSurrounding("\"")?.ifBlank { "Geral" } ?: "Geral" else "Geral"
-
-                        val book = com.example.data.BookEntity(
-                            title = title,
-                            author = author,
-                            genre = genre,
-                            year = year,
-                            location = location,
-                            photoPath = null,
-                            totalQuantity = totalQty,
-                            availableQuantity = totalQty
-                        )
-                        repository.insertBook(book)
-                        importCount++
-                    }
-
-                    if (importCount > 0) {
-                        LoansWidgetProvider.requestUpdate(context)
-                        Pair(true, importCount)
-                    } else {
-                        Pair(false, 0)
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    Pair(false, 0)
+            val done = runCatching {
+                val existing = repository.createBackupSnapshot().books
+                // A primeira aba que tiver livros: planilhas costumam trazer capa ou instruções antes.
+                val plan = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    sheets.map { BookImport.plan(it.rows, existing) }.let { plans -> plans.firstOrNull { !it.isEmpty } ?: plans.maxBy { it.wrongIsbn.size } }
                 }
-            }
-            onResult(result.first, result.second)
+                plan to repository.importBooks(plan)
+            }.getOrNull()
+            onResult(done?.first)
+            if (done == null) return@launch
+            LoansWidgetProvider.requestUpdate(context)
+            // As capas vêm depois dos títulos, para as duas buscas não disputarem as mesmas bases.
+            if (done.first.toFind.isNotEmpty()) findBooks(context, done.first.toFind, done.second)
+            else if (done.second.isNotEmpty() && com.example.network.CoverStore.freeOfCharge(context)) fillCovers(context, done.second)
         }
     }
 
-    private fun parseCsvLine(line: String): List<String> {
-        val tokens = mutableListOf<String>()
-        var curVal = java.lang.StringBuilder()
-        var inQuotes = false
-        var i = 0
-        while (i < line.length) {
-            val ch = line[i]
-            if (inQuotes) {
-                if (ch == '\"') {
-                    if (i + 1 < line.length && line[i + 1] == '\"') {
-                        curVal.append('\"')
-                        i++
-                    } else {
-                        inQuotes = false
-                    }
-                } else {
-                    curVal.append(ch)
-                }
-            } else {
-                if (ch == '\"') {
-                    inQuotes = true
-                } else if (ch == ',' || ch == ';') {
-                    tokens.add(curVal.toString())
-                    curVal = java.lang.StringBuilder()
-                } else {
-                    curVal.append(ch)
-                }
-            }
-            i++
+    // --- Livros que vieram só com o ISBN ---
+
+    val booksToFind: StateFlow<List<BookToFind>> = combine(repository.booksToFind, repository.allBooks) { waiting, books ->
+        if (waiting.isEmpty()) waiting else books.mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }.let { here -> waiting.filter { it.isbn !in here } }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Direto do banco: as listas da tela chegam vazias por um instante ao abrir, e isso não quer dizer que acabou. */
+    val nothingToCheck: Flow<Boolean> = combine(repository.booksToFind, repository.allBooks) { waiting, books ->
+        val here = books.mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }
+        books.none { it.lacksAuthor } && waiting.all { it.isbn in here }
+    }
+
+    private var bookFinder: com.example.network.BulkSearch<BookToFind>? = null
+    private val _finding = MutableStateFlow<com.example.network.BulkRun?>(null)
+    val finding: StateFlow<com.example.network.BulkRun?> = _finding.asStateFlow()
+    /** Os que ganham capa quando a busca dos títulos acabar. */
+    private val waitingCover = mutableListOf<BookEntity>()
+
+    /** Busca título e autor de [items]. [imported] são os da mesma planilha que já vieram completos. */
+    private fun findBooks(context: Context, items: List<BookToFind>, imported: List<BookEntity> = emptyList()) {
+        val app = context.applicationContext
+        if (_finding.value.let { it == null || it.end != null }) waitingCover.clear()
+        waitingCover += imported
+        val finder = bookFinder ?: com.example.network.BulkSearch<BookToFind>(viewModelScope, { it.isbn }) { item -> find(item) }.also { made ->
+            bookFinder = made
+            viewModelScope.launch { made.run.collect { run -> _finding.value = run; if (run?.end != null) afterFinding(app, run.end) } }
         }
-        tokens.add(curVal.toString())
-        return tokens
+        finder.start(items)
+    }
+
+    /** Trocada nos testes, para não ir à internet. */
+    internal var lookUp: suspend (String) -> com.example.network.SearchOutcome = { com.example.network.BookSearch.byIsbn(it) }
+
+    private suspend fun find(item: BookToFind): com.example.network.BulkResult {
+        val answer = lookUp(item.isbn)
+        val found = item.toBook(answer.matches.firstOrNull())
+        // Sem resposta de ninguém, o livro continua na lista de espera, mesmo que a planilha traga o título.
+        if (found == null || answer.reached == 0) return com.example.network.BulkResult.NotFound(answer.reached)
+        val before = repository.allBooks.first().firstOrNull { Isbn.toIsbn13(it.isbn) == item.isbn }
+        val book = repository.addFound(found)
+        if (book.photoPath.isNullOrBlank()) waitingCover += book
+        return if (before != null && book.lacksAuthor) com.example.network.BulkResult.NotFound(answer.reached) else com.example.network.BulkResult.Saved
+    }
+
+    private suspend fun afterFinding(app: Context, end: com.example.network.BulkEnd?) {
+        repository.tidyBooksToFind()
+        LoansWidgetProvider.requestUpdate(app)
+        val books = waitingCover.toList()
+        waitingCover.clear()
+        if (end != com.example.network.BulkEnd.STOPPED && books.isNotEmpty() && com.example.network.CoverStore.freeOfCharge(app)) fillCovers(app, books)
+    }
+
+    /** Procura de novo os que faltam: os sem título e, com [authorsToo], também os que entraram sem o autor. */
+    fun findMissingBooks(context: Context, authorsToo: Boolean = false) {
+        viewModelScope.launch {
+            val books = repository.allBooks.first()
+            val here = books.mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }
+            val authorless = if (!authorsToo) emptyList() else books.filter { it.lacksAuthor }.mapNotNull { b -> Isbn.toIsbn13(b.isbn)?.let { BookToFind(it, title = b.title) } }
+            findBooks(context, repository.booksToFind.first().filter { it.isbn !in here } + authorless)
+        }
+    }
+
+    fun stopFinding() { bookFinder?.stop() }
+    fun forgetBookToFind(isbn: String) { viewModelScope.launch { repository.forgetBookToFind(isbn) } }
+
+    /** Fecha o aviso dos livros para conferir; ele só volta se aparecerem outros. */
+    fun dismissFinding(context: Context) {
+        bookFinder?.dismiss()
+        viewModelScope.launch { AppPrefs.setChecksDismissed(context, booksToFind.first().size + repository.allBooks.first().count { it.lacksAuthor }) }
+    }
+
+    /** A lista dos livros para conferir está aberta. Mora aqui para ela voltar depois de cada ficha preenchida. */
+    var checkingBooks by androidx.compose.runtime.mutableStateOf(false)
+    /** Uma ficha pedida por essa lista: um livro novo já com o que se sabe dele, ou um do acervo. */
+    var bookForm by androidx.compose.runtime.mutableStateOf<BookForm?>(null)
+
+    // --- Capas que faltam ---
+
+    private var coverFiller: com.example.network.BulkSearch<BookEntity>? = null
+    private val _covers = MutableStateFlow<com.example.network.BulkRun?>(null)
+    val covers: StateFlow<com.example.network.BulkRun?> = _covers.asStateFlow()
+
+    /** Procura na internet a capa de [only], ou de todos os livros que estão sem. */
+    fun fillCovers(context: Context, only: List<BookEntity>? = null) {
+        val app = context.applicationContext
+        val filler = coverFiller ?: com.example.network.BulkSearch<BookEntity>(viewModelScope, { it.id }) { book ->
+            com.example.network.CoverStore.fill(app, book) { path -> repository.fillCover(book.id, path) }
+        }.also { made -> coverFiller = made; viewModelScope.launch { made.run.collect { _covers.value = it } } }
+        viewModelScope.launch { filler.start((only ?: repository.allBooks.first()).filter { it.photoPath.isNullOrBlank() }) }
+    }
+
+    fun stopCovers() { coverFiller?.stop() }
+
+    /** Fecha o aviso das capas; ele só volta se faltarem bem mais do que agora. */
+    fun dismissCovers(context: Context) {
+        coverFiller?.dismiss()
+        viewModelScope.launch { AppPrefs.setCoversDismissed(context, repository.allBooks.first().count { it.photoPath.isNullOrBlank() }) }
     }
 
     // --- JTA & ROOF Custom Integrations & Algorithms ---
@@ -967,6 +980,15 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
                     )
                 )
             }
+        }
+    }
+
+    /** Grava as estantes montadas por categoria, com "Desfazer". [onDone] recebe quantos livros ganharam lugar, ou null se nada foi gravado. */
+    fun buildShelves(context: Context, plan: com.example.map.ShelfPlan, onDone: (Int?) -> Unit) {
+        viewModelScope.launch {
+            val placed = runCatching { undoable(if (plan.newShelves > 0) "Estantes montadas." else "Livros colocados nas estantes.", { n: Int -> n > 0 }, big = true) { repository.buildShelves(plan) } }.getOrNull()
+            onDone(placed)
+            if (placed != null) LoansWidgetProvider.requestUpdate(context)
         }
     }
 

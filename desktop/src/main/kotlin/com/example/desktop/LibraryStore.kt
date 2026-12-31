@@ -227,19 +227,18 @@ class LibraryStore(
 
     /** Executa a ação e devolve como desfazê-la; null se ela não mudou nada. */
     @Synchronized
-    fun undoable(message: String, action: () -> Unit): UndoStep? {
+    fun undoable(message: String, big: Boolean = false, action: () -> Unit): UndoStep? {
         val before = _data.value
         action()
         val after = _data.value
-        return if (after == before) null else UndoStep(message, before.toSnapshot(), after.toSnapshot())
+        return if (after == before) null else UndoStep(message, before.toSnapshot(), after.toSnapshot(), big)
     }
 
     /** Volta ao estado anterior; false se algo mudou depois. */
     @Synchronized
     fun undo(step: UndoStep): Boolean {
         if (!step.stillApplies(_data.value.toSnapshot())) return false
-        // Sem marcar como edição nova: os registros voltam a ser exatamente os de antes.
-        replaceWith { it.copy(books = step.before.books, loans = step.before.loans, borrowers = step.before.borrowers, reservations = step.before.reservations, records = step.records ?: it.records) }
+        replaceWith { LibraryData.from(step.undone(it.toSnapshot(), syncMemory.bases.values, clock())) }
         return true
     }
 
@@ -617,6 +616,14 @@ class LibraryStore(
         commit { d -> d.copy(shelves = d.shelves.map { byId[it.id] ?: it }) }
     }
 
+    /** Cria as estantes do plano e põe os livros nelas de uma vez só. Devolve quantos ganharam lugar. */
+    @Synchronized
+    fun buildShelves(plan: com.example.map.ShelfPlan): Int {
+        val was = _data.value.books.associate { it.id to it.posicaoEstanteId }
+        commit { LibraryData.from(plan.applyTo(it.toSnapshot(), clock())) }
+        return _data.value.books.count { it.posicaoEstanteId != was[it.id] }
+    }
+
     /** O número da posição desta prateleira, criada agora se ainda não existir. */
     @Synchronized
     fun positionFor(shelfId: Int, cell: com.example.map.ShelfCell): Int {
@@ -780,6 +787,19 @@ class LibraryStore(
         replaceWith { d -> d.copy(books = d.books.map { if (it.id == bookId) it.copy(updatedAt = clock()) else it }) }
     }
 
+    /** Muda, por livro, quando a capa troca: o cadastro pode continuar o mesmo. */
+    private val _coverChanges = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    val coverChanges: StateFlow<Map<Int, Int>> = _coverChanges.asStateFlow()
+
+    /** Dá a capa a um livro que ainda está sem; false se ele já tem ou saiu. Não conta como edição: ninguém mexeu no cadastro. */
+    @Synchronized
+    fun fillCover(bookId: Int, bytes: ByteArray): Boolean {
+        val key = _data.value.books.firstOrNull { it.id == bookId }?.let { SyncKey(SyncKind.BOOK, it.uid) } ?: return false
+        if (covers.find(bookId) != null) return false
+        setPhoto(key, bookId, bytes)
+        return true
+    }
+
     @Synchronized
     private fun setPhoto(key: SyncKey, id: Int, bytes: ByteArray?) {
         val folder = folderOf(key)
@@ -787,6 +807,7 @@ class LibraryStore(
         // O registro de que a foto foi tirada vem antes de apagar o arquivo: se algo falhar no meio, a foto continua aqui.
         if (bytes == null && had) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, true) }) { it }
         if (bytes != null) folder.save(id, bytes) else folder.remove(id)
+        if (key.kind == SyncKind.BOOK) _coverChanges.value = _coverChanges.value + (id to (_coverChanges.value[id] ?: 0) + 1)
         if (bytes != null && key in syncMemory.removedPhotos) replaceWith(memory = { _, _ -> syncMemory.photoRemoved(key, false) }) { it }
     }
 

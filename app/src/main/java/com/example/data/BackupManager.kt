@@ -56,10 +56,10 @@ object BackupManager {
 
     fun getShareBooksCsvIntent(context: Context, books: List<BookEntity>): Intent? = runCatching {
         val sb = StringBuilder()
-        sb.append("ID,Titulo,Autor,Genero,Ano,Quantidade Total,Quantidade Disponivel,Localizacao\n")
+        sb.append("ID,Titulo,Autor,Genero,Ano,Quantidade Total,Quantidade Disponivel,Localizacao,ISBN\n")
         books.forEach { book ->
             sb.append("${book.id},${csvCell(book.title)},${csvCell(book.author)},${csvCell(book.genre)},")
-            sb.append("${book.year},${book.totalQuantity},${book.availableQuantity},${csvCell(book.location)}\n")
+            sb.append("${book.year.takeIf { it > 0 } ?: ""},${book.totalQuantity},${book.availableQuantity},${csvCell(book.location)},${csvCell(book.isbn)}\n")
         }
         val file = SharedFiles.file(context, "acervo_livros.csv")
         file.writeText(sb.toString())

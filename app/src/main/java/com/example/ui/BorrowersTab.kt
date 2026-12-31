@@ -97,7 +97,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
     var importSheets by remember { mutableStateOf<List<com.example.data.SheetData>?>(null) }
     val spreadsheetLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importScope.launch {
-            val result = withContext(Dispatchers.IO) { readStudentSpreadsheet(context, uri) }
+            val result = withContext(Dispatchers.IO) { readSpreadsheet(context, uri) }
             result.onSuccess { importSheets = it }.onFailure { Toast.makeText(context, it.message ?: "Não consegui ler a planilha.", Toast.LENGTH_LONG).show() }
         }
     }
@@ -141,7 +141,14 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
                     if (filteredList.isNotEmpty()) IconButton(onClick = { printingTickets = true }, modifier = Modifier.size(48.dp).testTag("print_tickets_button")) {
                         Icon(Icons.Outlined.Print, contentDescription = "Imprimir carteirinhas", tint = ThemeSecondaryText)
                     }
-                    Button(
+                    // No celular o botão vira só o ícone: com o texto, o título da tela era cortado.
+                    if (!isTablet) FilledIconButton(
+                        onClick = { showDialogForNewBorrower = true },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = ThemePurplePrimary, contentColor = LibraryOnAccent),
+                        shape = EducShapes.control,
+                        modifier = Modifier.size(48.dp).testTag("add_borrower_button")
+                    ) { Icon(Icons.Outlined.Add, contentDescription = "Novo leitor") }
+                    else Button(
                         onClick = { showDialogForNewBorrower = true },
                         colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary),
                         shape = EducShapes.control,
@@ -902,14 +909,14 @@ fun BorrowerDetailsDialog(
 }
 
 /** Tipos oferecidos no seletor de arquivos. Alguns gerenciadores marcam o CSV como texto ou binário. */
-private val SPREADSHEET_TYPES = arrayOf(
+internal val SPREADSHEET_TYPES = arrayOf(
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.ms-excel",
     "text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/octet-stream"
 )
 
 /** Lê a planilha escolhida, com o mesmo limite de tamanho do computador. Os erros já vêm explicados. */
-private fun readStudentSpreadsheet(context: android.content.Context, uri: Uri): Result<List<com.example.data.SheetData>> = runCatching {
+internal fun readSpreadsheet(context: android.content.Context, uri: Uri): Result<List<com.example.data.SheetData>> = runCatching {
     val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
     } ?: "planilha"
@@ -921,7 +928,7 @@ private fun readStudentSpreadsheet(context: android.content.Context, uri: Uri): 
             val n = input.read(buffer)
             if (n < 0) break
             total += n
-            if (total > com.example.data.SpreadsheetReader.MAX_FILE_BYTES) throw com.example.data.SpreadsheetException("O arquivo passa de 20 MB. Divida a planilha por turma e importe uma de cada vez.")
+            if (total > com.example.data.SpreadsheetReader.MAX_FILE_BYTES) throw com.example.data.SpreadsheetException("O arquivo passa de 20 MB. Divida a planilha e importe uma parte de cada vez.")
             out.write(buffer, 0, n)
         }
         out.toByteArray()

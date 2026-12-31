@@ -57,6 +57,18 @@ object AppPrefs {
     /** A fila de lombadas no alto do Acervo, aberta ou recolhida. */
     var spineRow by mutableStateOf(true)
         private set
+    /** Quantos livros estavam sem capa quando a pessoa fechou o aviso das capas. */
+    var coversDismissed by mutableStateOf(0)
+        private set
+    /** Quantos livros havia para conferir quando a pessoa fechou o aviso deles. */
+    var checksDismissed by mutableStateOf(0)
+        private set
+    /** Ao emprestar, abre a etiqueta para imprimir. */
+    var loanLabel by mutableStateOf(true)
+        private set
+    /** A primeira etiqueta livre da folha adesiva, a partir de 0. */
+    var labelStart by mutableStateOf(0)
+        private set
 
     private var loaded = false
 
@@ -72,6 +84,10 @@ object AppPrefs {
             .getOrDefault(AppLanguage.SISTEMA)
         onboardingSeen = prefs.getBoolean("boas_vindas_vistas", false)
         spineRow = prefs.getBoolean("fila_acervo", true)
+        coversDismissed = prefs.getInt("capas_dispensadas", 0)
+        checksDismissed = prefs.getInt("conferencias_dispensadas", 0)
+        loanLabel = prefs.getBoolean("etiqueta_emprestimo", true)
+        labelStart = prefs.getInt("etiqueta_posicao", 0).coerceIn(0, com.example.print.SheetKind.LABELS.perPage - 1)
         loaded = true
     }
 
@@ -86,6 +102,10 @@ object AppPrefs {
             .putString("idioma", language.name)
             .putBoolean("boas_vindas_vistas", onboardingSeen)
             .putBoolean("fila_acervo", spineRow)
+            .putInt("capas_dispensadas", coversDismissed)
+            .putInt("conferencias_dispensadas", checksDismissed)
+            .putBoolean("etiqueta_emprestimo", loanLabel)
+            .putInt("etiqueta_posicao", labelStart)
             .apply()
     }
 
@@ -100,6 +120,10 @@ object AppPrefs {
     fun setCap60Hz(context: Context, value: Boolean) { cap60Hz = value; save(context); (context as? Activity)?.let(::applyRefreshRate) }
     fun setLanguage(context: Context, value: AppLanguage) { language = value; save(context) }
     fun setSpineRow(context: Context, value: Boolean) { spineRow = value; save(context) }
+    fun setCoversDismissed(context: Context, value: Int) { coversDismissed = value; save(context) }
+    fun setChecksDismissed(context: Context, value: Int) { checksDismissed = value; save(context) }
+    fun setLoanLabel(context: Context, value: Boolean) { loanLabel = value; save(context) }
+    fun setLabelStart(context: Context, value: Int) { labelStart = value; save(context) }
     fun markOnboardingSeen(context: Context) { onboardingSeen = true; save(context) }
 
     /** Movimento reduzido por escolha, por economia ou porque o Android está sem animações. */

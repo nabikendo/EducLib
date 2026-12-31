@@ -105,7 +105,11 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
         rule.waitForIdle()
         rule.onNodeWithTag("titulo_ao_rolar").assertDoesNotExist()
         rule.onAllNodesWithText("Ajustes").onFirst().performClick()
+        // A tela principal traz só os assuntos; os itens ficam dentro de cada um.
+        rule.onNodeWithText("Relatórios").assertDoesNotExist()
         shot("ajustes")
+        rule.onNodeWithTag("ajustes_aparencia").performClick()
+        shot("ajustes-aparencia")
         rule.onNodeWithText("Tema").performClick()
         shot("tema")
         // Trocar de estilo não pode tirar a pessoa da tela Tema.
@@ -120,6 +124,7 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
         openApp()
         shot("tablet-acervo")
         rule.onAllNodesWithText("Ajustes").onFirst().performClick()
+        rule.onNodeWithText("Inventário").assertExists()
         shot("tablet-ajustes")
     }
 

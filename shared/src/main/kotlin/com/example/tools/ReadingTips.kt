@@ -1,5 +1,6 @@
 package com.example.tools
 
+import com.example.data.isAuthorName
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
 import com.example.data.LoanEntity
@@ -27,7 +28,7 @@ fun readingTips(reader: BorrowerEntity, loans: List<LoanEntity>, borrowers: List
     // Pelo título também: outra edição do mesmo livro não é novidade para quem já leu.
     val knownIds = mine.mapTo(HashSet()) { it.bookId }
     val knownTitles = mine.mapTo(HashSet()) { key(it.bookTitle) }
-    val authors = mine.mapNotNull { key(it.bookAuthor).takeIf { a -> a.isNotEmpty() && a !in NO_AUTHOR } }.groupingBy { it }.eachCount()
+    val authors = mine.mapNotNull { key(it.bookAuthor).takeIf(::isAuthorName) }.groupingBy { it }.eachCount()
     val genres = mine.mapNotNull { l -> byId[l.bookId]?.genre?.let(::key)?.takeIf { it.isNotEmpty() } }.groupingBy { it }.eachCount()
     val favorite = genres.values.maxOrNull() ?: 0
 
@@ -55,8 +56,6 @@ fun readingTips(reader: BorrowerEntity, loans: List<LoanEntity>, borrowers: List
         // Um autor só não enche a lista.
         .groupBy { key(it.tip.book.author) }.values.flatMap { it.take(2) }.sortedByDescending { it.score }.take(limit).map { it.tip }
 }
-
-private val NO_AUTHOR = setOf("autor desconhecido", "desconhecido", "sem autor", "varios", "varios autores", "vários autores", "diversos")
 
 // ------------------------------------------------------------------ Metas de leitura
 

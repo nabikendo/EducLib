@@ -16,7 +16,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.data.BookEntity
 import com.example.data.BorrowerEntity
+import com.example.data.LoanEntity
 import com.example.data.SharedFiles
 import com.example.data.isBlocked
 import com.example.print.*
+import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
 import com.example.ui.theme.LibraryOutline
 import java.io.File
@@ -66,6 +70,12 @@ internal class Printing(private val context: Context, private val measurer: Text
         send(file, "application/pdf", chooser)
     }
 
+    /** Um PDF que já vem pronto, como o das etiquetas de empréstimo. */
+    suspend fun sharePdf(name: String, chooser: String, pdf: () -> ByteArray) =
+        send(withContext(Dispatchers.IO) { SharedFiles.file(context, name).also { it.writeBytes(pdf()) } }, "application/pdf", chooser)
+
+    suspend fun printPdf(job: String, pdf: () -> ByteArray) = print(job, withContext(Dispatchers.IO) { SharedFiles.file(context, "impressao.pdf").also { it.writeBytes(pdf()) } })
+
     private fun send(file: File, mime: String, chooser: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -77,7 +87,10 @@ internal class Printing(private val context: Context, private val measurer: Text
     }
 
     suspend fun print(job: String, kind: SheetKind, total: Int, draw: DrawScope.(Int, TextMeasurer) -> Unit) {
-        val file = withContext(Dispatchers.IO) { writePdf(SharedFiles.file(context, "impressao.pdf"), kind, total) { draw(it, measurer) } }
+        print(job, withContext(Dispatchers.IO) { writePdf(SharedFiles.file(context, "impressao.pdf"), kind, total) { draw(it, measurer) } })
+    }
+
+    private fun print(job: String, file: File) {
         val manager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
         manager.print(job, FilePrintDocumentAdapter(file), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setMinMargins(PrintAttributes.Margins.NO_MARGINS).build())
     }
@@ -121,7 +134,10 @@ private fun ticketPhoto(context: Context, path: String?): ImageBitmap? {
 }
 
 @Composable
-private fun PrintActions(onDismiss: () -> Unit, busy: Boolean, onPrint: () -> Unit, onShare: () -> Unit) {
+private fun PrintActions(onDismiss: () -> Unit, busy: Boolean, onPrint: () -> Unit, onShare: () -> Unit) = FlowRow(
+    // Com letra grande os três não cabem lado a lado: o que sobra desce, em vez de se espremer.
+    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically
+) {
     TextButton(onClick = onDismiss) { Text("Fechar", color = LibraryMuted) }
     OutlinedButton(onClick = onPrint, enabled = !busy, shape = EducShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("Imprimir") }
     Button(onClick = onShare, enabled = !busy, shape = EducShapes.control, modifier = Modifier.heightIn(min = 48.dp)) { Text("Enviar") }
@@ -239,6 +255,46 @@ private fun BatchDialog(
     }
 }
 
+/**
+ * A etiqueta que vai no livro emprestado, uma por exemplar. As folhas adesivas têm 24: a pessoa diz qual é a primeira livre, e
+ * o EducLib lembra onde parou.
+ */
+@Composable
+fun LoanLabelsDialog(loans: List<LoanEntity>, books: List<BookEntity>, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val printing = rememberPrinting()
+    val (busy, run) = rememberJob()
+    val labels = remember(loans, books) { loanLabelsOf(loans, books) }
+    val perPage = SheetKind.LABELS.perPage
+    var start by remember { mutableStateOf(AppPrefs.labelStart) }
+    val used = { AppPrefs.setLabelStart(context, (start + labels.size) % perPage) }
+    EducDialog(
+        onDismiss = onDismiss, title = if (labels.size == 1) "Etiqueta do empréstimo" else "${labels.size} etiquetas do empréstimo", maxWidth = 460.dp,
+        actions = {
+            PrintActions(
+                onDismiss, busy || labels.isEmpty(),
+                onPrint = { run { printing.printPdf("Etiqueta de empréstimo do EducLib") { loanLabelsPdf(labels, start) }; used() } },
+                onShare = { run { printing.sharePdf(LOAN_LABEL_FILE, "Enviar etiqueta em PDF") { loanLabelsPdf(labels, start) }; used() } }
+            )
+        }
+    ) {
+        labels.firstOrNull()?.let { LoanLabel(it, Modifier.fillMaxWidth().testTag("loan_label")) }
+        if (labels.size > 1) Text("As outras saem na sequência, uma por exemplar.", style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Começar na etiqueta ${start + 1} de $perPage", style = MaterialTheme.typography.titleSmall, color = LibraryInk, modifier = Modifier.testTag("label_start"))
+                Text("Linha ${start / SheetKind.LABELS.columns + 1}, coluna ${start % SheetKind.LABELS.columns + 1} da folha", style = MaterialTheme.typography.bodySmall, color = LibraryMuted)
+            }
+            IconButton(onClick = { start = (start + perPage - 1) % perPage }, modifier = Modifier.size(48.dp).testTag("label_before")) { Icon(Icons.Outlined.Remove, contentDescription = "Etiqueta anterior da folha", tint = LibraryInk) }
+            IconButton(onClick = { start = (start + 1) % perPage }, modifier = Modifier.size(48.dp).testTag("label_after")) { Icon(Icons.Outlined.Add, contentDescription = "Próxima etiqueta da folha", tint = LibraryInk) }
+        }
+        Text(
+            "A folha é a de 24 etiquetas adesivas (63,5 × 33,9 mm); imprima em tamanho real. Em papel comum, recorte pela moldura.",
+            style = MaterialTheme.typography.bodySmall, color = LibraryMuted
+        )
+    }
+}
+
 @Composable
 fun FichaEtiquetaDialog(book: BookEntity, onDismiss: () -> Unit) {
     val printing = rememberPrinting()
@@ -276,8 +332,8 @@ fun FichaEtiquetaDialog(book: BookEntity, onDismiss: () -> Unit) {
 private fun CatalogCard(book: BookEntity, label: LabelInfo) {
     val ink = Color(0xFF111111)
     val author = remember(book.author) {
-        val parts = book.author.trim().split(" ")
-        if (parts.size > 1) "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}" else book.author.uppercase()
+        val parts = com.example.data.knownAuthor(book.author).split(" ")
+        if (parts.size > 1) "${parts.last().uppercase()}, ${parts.dropLast(1).joinToString(" ")}" else parts.single().uppercase()
     }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).border(0.5.dp, LibraryOutline, RoundedCornerShape(12.dp)).padding(18.dp)
@@ -290,10 +346,10 @@ private fun CatalogCard(book: BookEntity, label: LabelInfo) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(author, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
-                Text("${book.title} / ${book.author}. — ${book.year}.", style = MaterialTheme.typography.bodyMedium, color = ink)
+                if (author.isNotEmpty()) Text(author, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ink)
+                Text(book.title + (if (author.isNotEmpty()) " / ${book.author}" else "") + "." + (if (book.year > 0) " — ${book.year}." else ""), style = MaterialTheme.typography.bodyMedium, color = ink)
                 if (book.isbn.isNotBlank()) Text("ISBN ${book.isbn.trim()}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.SansSerif, color = ink)
-                Text("1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
+                Text(if (book.genre.isBlank()) "I. Título." else "1. ${book.genre}. I. Título.", style = MaterialTheme.typography.bodySmall, color = ink)
             }
         }
         HorizontalDivider(color = ink, thickness = 1.dp)

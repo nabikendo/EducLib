@@ -8,6 +8,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -70,7 +71,7 @@ object BookSearch {
         val isbn = Isbn.toIsbn13(text)
         val answers = coroutineScope {
             val calls = if (isbn != null) listOf(
-                async { ask("https://brasilapi.com.br/api/isbn/v1".toHttpUrl().newBuilder().addPathSegment(isbn).build(), ::parseBrasilApi) },
+                async { ask(brasilUrl(isbn), ::parseBrasilApi) },
                 async { ask(openLibraryUrl("isbn:$isbn", 3)) { parseOpenLibrary(it, isbn) } },
                 async { ask(url("https://itunes.apple.com/lookup", "isbn" to isbn, "country" to "br")) { parseApple(it, isbn) } },
                 async { ask(googleUrl("isbn:$isbn", 3), ::parseGoogle) }
@@ -84,6 +85,27 @@ object BookSearch {
         val found = answers.filterNotNull()
         val matches = if (isbn != null) listOfNotNull(mergeSameIsbn(isbn, found.flatten())) else rank(text, mergeEditions(found.flatten()))
         return SearchOutcome(matches, found.size)
+    }
+
+    /**
+     * O livro de um [isbn], para listas com muitos deles. Vai primeiro à BrasilAPI, que responde depressa e tem quase tudo o que
+     * se publica aqui, mas muitas vezes sem o autor nem o ano; só então às que costumam ter o resto. As buscas mais demoradas
+     * ficam para quando nenhuma conhece o livro. Só vale o que está ligado ao próprio ISBN: um autor achado pelo título
+     * poderia ser o de outro livro de mesmo nome.
+     */
+    suspend fun byIsbn(isbn: String): SearchOutcome {
+        val first = ask(brasilUrl(isbn), ::parseBrasilApi)
+        val match = first?.firstOrNull()
+        if (match != null && match.authors.isNotBlank() && match.year != null) return SearchOutcome(listOf(match.copy(isbn13 = isbn)), 1)
+        val rest = coroutineScope {
+            listOf(
+                async { askTwice(brasilUrl(isbn, "open-library"), ::parseBrasilApi) }, async { askTwice(googleFeedUrl(isbn)) { parseGoogleFeed(it, isbn) } }
+            ).awaitAll()
+        }
+        val found = (listOf(first) + rest).filterNotNull()
+        val merged = mergeSameIsbn(isbn, found.flatten())
+        if (merged != null || found.isEmpty()) return SearchOutcome(listOfNotNull(merged), found.size)
+        return SearchOutcome(search(isbn).matches, found.size)
     }
 
     /** Todas as capas possíveis para um livro: pelo ISBN e também pelo título com o autor. */
@@ -117,6 +139,12 @@ object BookSearch {
     private fun url(base: String, vararg query: Pair<String, String>): HttpUrl =
         base.toHttpUrl().newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
 
+    private fun brasilUrl(isbn: String, provider: String? = null) =
+        "https://brasilapi.com.br/api/isbn/v1".toHttpUrl().newBuilder().addPathSegment(isbn).apply { if (provider != null) addQueryParameter("providers", provider) }.build()
+
+    /** O catálogo do Google no formato antigo, que não divide com o mundo todo a cota diária da API nova. */
+    private fun googleFeedUrl(isbn: String) = url("https://www.google.com/books/feeds/volumes", "q" to "isbn:$isbn", "alt" to "json")
+
     private fun googleUrl(q: String, max: Int) = url(
         "https://www.googleapis.com/books/v1/volumes",
         "q" to q, "country" to "BR", "langRestrict" to "pt", "printType" to "books", "maxResults" to "$max"
@@ -136,6 +164,9 @@ object BookSearch {
         val body = http.newCall(request).body() ?: return null
         return runCatching { parse(body) }.getOrNull()
     }
+
+    /** Numa lista comprida, uma base às vezes falha por um instante; sem outra tentativa o livro ficaria sem o autor à toa. */
+    private suspend fun askTwice(url: HttpUrl, parse: (String) -> List<BookMatch>): List<BookMatch>? = ask(url, parse) ?: run { delay(1_500); ask(url, parse) }
 
     private suspend fun Call.body(): String? = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { cancel() }
@@ -230,6 +261,22 @@ object BookSearch {
 
     // --- juntar e ordenar ---
 
+    /** [isbn] confere cada resposta: a que traz só outros ISBNs é de outro livro. */
+    internal fun parseGoogleFeed(json: String, isbn: String): List<BookMatch> =
+        (JSONObject(json).optJSONObject("feed") ?: JSONObject()).optJSONArray("entry").objects().mapNotNull { e ->
+            fun values(name: String) = e.optJSONArray("dc$$name").objects().map { it.text("\$t") }.filter { it.isNotBlank() }
+            val title = values("title").joinToString(": ").ifBlank { return@mapNotNull null }
+            val isbns = values("identifier").filter { it.startsWith("ISBN:") }.map { Isbn.toIsbn13(it.removePrefix("ISBN:")) }
+            if (isbns.isNotEmpty() && isbn !in isbns) return@mapNotNull null
+            BookMatch(
+                title = title,
+                // O Google distingue os xarás pela profissão: "Ricardo Carvalho (Journalist)".
+                authors = values("creator").take(3).joinToString(", ") { it.substringBefore(" (").trim() }, year = values("date").firstNotNullOfOrNull(::yearIn),
+                pages = values("format").firstNotNullOfOrNull { f -> Regex("(\\d+) pages").find(f)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it > 0 },
+                publisher = values("publisher").firstOrNull().orEmpty(), isbn13 = isbn, subjects = values("subject").joinToString(" "), sources = setOf(GOOGLE)
+            )
+        }
+
     private fun combine(a: BookMatch, b: BookMatch): BookMatch {
         // A Open Library usa o nome civil ("Jorge Leal Amado de Faria"); a loja usa o da capa ("Jorge Amado").
         val coverName = b.authors.takeIf { APPLE in b.sources && '&' !in it && it.isNotBlank() }
@@ -252,10 +299,14 @@ object BookSearch {
 
     private fun mainTitle(title: String) = key(title.substringBefore(" (").substringBefore(':').substringBefore(" - "))
 
+    /** "O Auto da Compadecida" e "Auto da Compadecida" são a mesma obra. */
+    private fun withoutArticle(title: String) = mainTitle(title).let { t -> t.substringAfter(' ', t).takeIf { t.substringBefore(' ') in ARTICLES } ?: t }
+    private val ARTICLES = setOf("o", "a", "os", "as", "um", "uma", "the")
+
     private fun surname(author: String) = key(author.substringBefore(',')).substringAfterLast(' ')
 
-    private fun sameWork(match: BookMatch, title: String, author: String): Boolean =
-        mainTitle(match.title) == mainTitle(title) &&
+    internal fun sameWork(match: BookMatch, title: String, author: String): Boolean =
+        withoutArticle(match.title) == withoutArticle(title) &&
             (author.isBlank() || match.authors.isBlank() || surname(author) in key(match.authors).split(' '))
 
     /**
@@ -309,14 +360,20 @@ fun genreFromSubjects(subjects: String): String? {
         s = s.replace(word, " ") // "ficção científica" não pode contar também como "ficção"
         n
     }
+    // Estes têm nome de ciência e não são o gênero Ciências.
+    votes("ciencias sociais", "ciencia politica", "social science", "political science", "educacao fisica", "physical education", "metafisica", "metaphysics")
     val ranked = listOf(
         "Ficção Científica" to votes("ficcao cientifica", "science fiction", "sci-fi"),
+        "Quadrinhos" to votes("historias em quadrinhos", "historia em quadrinhos", "quadrinhos", "comics", "graphic novel"),
         "Poesia" to votes("poesia", "poema", "poetry"),
         "Didáticos" to votes("didatic", "textbook", "livro escolar"),
+        "Infantil" to votes("infantojuvenil", "infanto-juvenil", "infantil", "children", "contos de fadas", "fairy tales"),
         "Mistério" to votes("misterio", "policial", "mystery", "detective", "thriller", "suspense"),
+        "Biografia" to votes("autobiografia", "autobiography", "biografia", "biography"),
         "Literatura Clássica" to votes("classico", "classics"),
         "Romance" to votes("romance", "novela", "ficcao", "fiction", "novel"),
-        "História" to votes("historia", "history")
+        "História" to votes("historia", "history"),
+        "Ciências" to votes("ciencia", "science", "biologia", "biology", "fisica", "physics", "quimica", "chemistry", "matematica", "mathematics", "astronomia", "astronomy")
     )
     val best = ranked.maxOf { it.second }
     return if (best == 0) null else ranked.first { it.second == best }.first

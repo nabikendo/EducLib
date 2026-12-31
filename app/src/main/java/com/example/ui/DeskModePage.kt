@@ -110,7 +110,7 @@ internal fun DeskModePage(viewModel: LibraryViewModel) {
 
     DeskModeScreen(
         state, borrowers, books, loans, reservations, studentDays, teacherDays, limit, overdueBlockDays,
-        onLend = { items, reader, done -> viewModel.lendAll(context, items, reader, done) },
+        onLend = { items, reader, done -> viewModel.lendAll(context, items, reader, onResult = done) },
         onReturn = { ids, done -> viewModel.returnAll(context, ids) { ok -> done(if (ok) null else "Não foi possível registrar. Nada foi alterado; confira a lista.") } },
         onUndo = { done -> viewModel.undoLast(context) { ok -> done(if (ok) null else "Não deu para desfazer: a biblioteca mudou depois disso.") } },
         onExit = {

@@ -62,13 +62,16 @@ fun suggestedCdd(genre: String): String = when (genre.lowercase().trim()) {
     "história" -> "900"
     "didáticos", "didático" -> "370"
     "infantil", "infanto-juvenil" -> "028.5"
+    "ciências", "ciência" -> "500"
+    "quadrinhos" -> "741.5"
+    "biografia" -> "920"
     "romance", "literatura clássica", "ficção científica", "mistério", "ficção", "literatura" -> "869.3"
     else -> "800"
 }
 
 /** Notação de autor simplificada: três letras do sobrenome e a inicial do título (sem artigo). */
 fun authorNotation(author: String, title: String): String {
-    val surname = author.trim().split(" ").lastOrNull().orEmpty()
+    val surname = com.example.data.knownAuthor(author).split(" ").lastOrNull().orEmpty()
     val articles = setOf("o", "a", "os", "as", "um", "uma", "the")
     val firstWord = title.trim().split(" ").firstOrNull { it.lowercase() !in articles }.orEmpty()
     return (surname.take(3).uppercase() + " " + firstWord.take(1).lowercase()).trim()

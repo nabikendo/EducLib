@@ -163,6 +163,7 @@ private val ShowcaseText = Color.White
 private val ShowcaseMuted = Color.White.copy(alpha = 0.72f)
 private val ShowcaseGlass = Color.White.copy(alpha = 0.13f)
 private val ShowcaseGlassStrong = Color.White.copy(alpha = 0.22f)
+private val ShowcaseCovers = com.example.tools.CoversColors(ShowcaseGlass, ShowcaseGlass, ShowcaseText, ShowcaseMuted, ShowcaseText, ShowcaseInk)
 
 @Composable
 internal fun TabletCatalogShowcase(
@@ -190,7 +191,9 @@ internal fun TabletCatalogShowcase(
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
     /** A fila de lombadas, com as cores e a letra daqui e o que fazer ao abrir um livro. */
-    spines: (@Composable (Color, Color, TextStyle, (BookEntity) -> Unit) -> Unit)? = null
+    spines: (@Composable (Color, Color, TextStyle, (BookEntity) -> Unit) -> Unit)? = null,
+    /** O aviso das capas que faltam. */
+    covers: (@Composable (com.example.tools.CoversColors) -> Unit)? = null
 ) {
     val featured = remember(books, loanCounts) { featuredBooks(books, loanCounts) }
     val rows = remember(books, loanCounts) { showcaseRows(books, loanCounts) }
@@ -244,6 +247,7 @@ internal fun TabletCatalogShowcase(
                 )
             }
 
+            if (covers != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_covers") { covers(ShowcaseCovers) }
             fun spineRow() { if (spines != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
                 spines(ShowcaseText, ShowcaseMuted, MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
             } }

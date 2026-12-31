@@ -8,6 +8,8 @@ celular/tablet). Nada é enviado para servidor do desenvolvedor — não existe 
 
 - **Buscar dados e capas de livros** na internet: vai o título, o autor ou o ISBN
   procurado. Nome, turma, telefone e foto de aluno nunca vão nessas buscas.
+  Depois de importar uma planilha, a busca do título e do autor pelo ISBN começa sozinha e,
+  no Wi-Fi, a das capas também; dá para parar.
 - **Procurar versão nova** no GitHub, só na versão instalada fora da Play Store.
   Na versão da Play Store, quem atualiza é a loja.
 - **Sincronizar com o computador** e a **consulta pelo celular**: direto pelo Wi-Fi da
@@ -38,7 +40,7 @@ ninguém consegue recuperá-la.
 Câmera (ler códigos e medir estantes), notificações (lembrete diário, se ligado),
 rede local/dispositivos próximos (sincronizar e consulta pelo Wi-Fi) e, só fora da
 Play Store, instalar a atualização baixada do GitHub depois da sua confirmação.
-Cada uma é pedida na hora de usar e explicada em Ajustes → Permissões.
+Cada uma é pedida na hora de usar e explicada em Ajustes → Segurança e dados → Permissões.
 
 ## Apagar tudo
 
@@ -50,4 +52,4 @@ quiser levar a biblioteca para outro aparelho.
 Problemas e dúvidas: https://github.com/nabikendo/EducLib/issues — sem colocar dados
 de alunos. Código-fonte e licenças: https://github.com/nabikendo/EducLib (GPL-3.0 ou
 posterior; bibliotecas de terceiros mantêm as próprias licenças, listadas no app em
-Ajustes → Sobre o EducLib).
+Ajustes → Sobre → Sobre o EducLib).

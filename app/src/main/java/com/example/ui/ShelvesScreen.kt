@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Remove
@@ -100,6 +101,7 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onEditBook: (BookEntity) -> Unit 
     var openCell by remember { mutableStateOf<ShelfCell?>(null) }
     var showMap by rememberSaveable { mutableStateOf(false) }
     var showRoom by rememberSaveable { mutableStateOf(false) }
+    var showAuto by remember { mutableStateOf(false) }
     val art = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
     var query by rememberSaveable { mutableStateOf("") }
     var foundId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -161,16 +163,21 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onEditBook: (BookEntity) -> Unit 
                 EducEmptyState(
                     icon = Icons.Outlined.GridView,
                     title = "Nenhuma estante",
-                    message = "Cadastre as estantes da sua biblioteca para marcar em que prateleira cada livro fica. O mapa 3D usa essa marcação para achar o livro.",
-                    actionLabel = "Nova estante",
-                    onAction = { showNewShelf = true }
+                    message = if (books.isEmpty()) "Cadastre as estantes da sua biblioteca para marcar em que prateleira cada livro fica. O mapa 3D usa essa marcação para achar o livro."
+                    else "O EducLib pode montar as estantes pelas categorias dos livros. Se preferir cadastrar uma por uma, use Nova estante, no alto.",
+                    actionLabel = if (books.isEmpty()) "Nova estante" else "Montar por categoria",
+                    onAction = { if (books.isEmpty()) showNewShelf = true else showAuto = true }
                 )
             } else if (shelf != null) {
                 val contents = remember(shelf, positions, books) { shelfContents(shelf, positions, books) }
                 val results = remember(query, shelves, positions, books) { com.example.popup.findOnShelves(query, shelves, positions, books) }
                 val book: @Composable () -> Unit = {
                     Column(Modifier.fillMaxWidth()) {
-                        RoomCard(onClick = { showRoom = true })
+                        EntryCard(Icons.Outlined.MeetingRoom, "Sala virtual", "Veja a biblioteca inteira, com as capas nas estantes.", Modifier.testTag("open_virtual_room")) { showRoom = true }
+                        if (books.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            EntryCard(Icons.Outlined.AutoAwesomeMotion, "Estantes por categoria", com.example.map.autoShelvesInvite(shelves, positions, books), Modifier.testTag("open_auto_shelves")) { showAuto = true }
+                        }
                         Spacer(Modifier.height(12.dp))
                         EducSearchField(
                             value = query, onValueChange = { query = it; foundId = null }, placeholder = "Onde está o livro?",
@@ -302,6 +309,17 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onEditBook: (BookEntity) -> Unit 
 
     if (showRoom && shelves.isNotEmpty()) VirtualRoom(viewModel, onEditBook = { showRoom = false; onEditBook(it) }, onDismiss = { showRoom = false })
 
+    if (showAuto) {
+        val records by viewModel.records.collectAsStateWithLifecycle()
+        com.example.map.AutoShelvesDialog(
+            shelves, positions, books, records,
+            com.example.map.AutoShelvesActions(
+                onBuild = { plan, done -> viewModel.buildShelves(context, plan, done) }, onPdf = { name, pdf -> sharePdf(context, name, pdf) }, onOpenRoom = { showAuto = false; showRoom = true }
+            ),
+            onDismiss = { showAuto = false }
+        )
+    }
+
     if (showMap) {
         com.example.map.LibraryMap3DDialog(
             shelves = shelves,
@@ -313,16 +331,16 @@ fun ShelvesScreen(viewModel: LibraryViewModel, onEditBook: (BookEntity) -> Unit 
     }
 }
 
-/** A entrada da sala virtual. */
+/** A entrada de uma tela cheia: a sala virtual ou a montagem por categoria. */
 @Composable
-private fun RoomCard(onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = EducShapes.card, color = LibrarySage, modifier = Modifier.fillMaxWidth().testTag("open_virtual_room")) {
+private fun EntryCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = EducShapes.card, color = LibrarySage, modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.MeetingRoom, contentDescription = null, tint = LibraryForestDeep, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, tint = LibraryForestDeep, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Sala virtual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = LibraryForestDeep)
-                Text("Veja a biblioteca inteira, com as capas nas estantes.", style = MaterialTheme.typography.bodyMedium, color = LibraryForestDeep)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = LibraryForestDeep)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = LibraryForestDeep)
             }
         }
     }

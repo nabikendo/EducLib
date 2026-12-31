@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -49,25 +52,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val UNDO_MS = 9_000L
+/** O tempo de ler a frase. Quem pede mais tempo na acessibilidade do Android recebe mais. */
+private const val UNDO_MS = 4_000L
+private const val BIG_UNDO_MS = 9_000L
 
 /**
  * Aviso com "Desfazer". O tempo só corre com esta janela em foco: se a devolução foi feita dentro de um
- * diálogo, o aviso espera a pessoa fechá-lo.
+ * diálogo, o aviso espera a pessoa fechá-lo. Arrastar para o lado tira o aviso na hora.
  */
 @Composable
 internal fun UndoBar(viewModel: LibraryViewModel, glass: GlassState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val step by viewModel.undo.collectAsStateWithLifecycle()
     val focused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(step, focused) { val s = step; if (s != null && focused) { delay(UNDO_MS); viewModel.dismissUndo(s) } }
+    val wanted = if (step?.big == true) BIG_UNDO_MS else UNDO_MS
+    val stay = androidx.compose.ui.platform.LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(wanted, containsText = true, containsControls = true) ?: wanted
+    LaunchedEffect(step, focused) { val s = step; if (s != null && focused) { delay(stay); viewModel.dismissUndo(s) } }
     // Guarda o último texto para ele não sumir antes de a barra terminar de sair.
     var text by remember { mutableStateOf("") }
     // Ação que deu certo confirma com som/vibração, se a pessoa deixou ligado em Ajustes.
     LaunchedEffect(step) { step?.let { text = it.message; AppPrefs.confirmFeedback(context) } }
     AnimatedVisibility(step != null, modifier, enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
         val surface = if (isExpressive) Modifier.clip(CircleShape).background(LibrarySurfaceAlt) else Modifier.glass(glass, CircleShape)
-        Row(Modifier.padding(horizontal = 16.dp).widthIn(max = 460.dp).then(surface).heightIn(min = 56.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        var drag by remember { mutableStateOf(0f) }
+        LaunchedEffect(step) { if (step != null) drag = 0f }
+        val far = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+        val swipe = Modifier.graphicsLayer { translationX = drag; alpha = 1f - (kotlin.math.abs(drag) / (far * 3)).coerceIn(0f, 0.7f) }.draggable(
+            rememberDraggableState { drag += it }, androidx.compose.foundation.gestures.Orientation.Horizontal,
+            onDragStopped = { if (kotlin.math.abs(drag) > far) step?.let(viewModel::dismissUndo) else drag = 0f }
+        )
+        Row(Modifier.then(swipe).padding(horizontal = 16.dp).widthIn(max = 460.dp).then(surface).heightIn(min = 56.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.bodyLarge, color = LibraryInk, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite })
             TextButton(
                 onClick = { viewModel.undoLast(context) { done -> if (!done) Toast.makeText(context, "Não deu para desfazer: a biblioteca mudou depois disso.", Toast.LENGTH_LONG).show() } },

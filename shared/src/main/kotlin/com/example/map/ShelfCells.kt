@@ -96,7 +96,7 @@ fun shelfContents(
         }
     }
     return ShelfContents(
-        byCell = byCell.mapValues { (_, list) -> list.sortedBy { it.title.lowercase() } },
+        byCell = byCell.mapValues { (_, list) -> list.sortedBy(::shelfOrder) },
         elsewhere = elsewhere
     )
 }

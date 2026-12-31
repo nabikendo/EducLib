@@ -88,4 +88,18 @@ class BookSearchTest {
         // Caso real de Vidas Secas: uma única edição marcada errado não pode decidir.
         assertEquals("Literatura Clássica", genreFromSubjects("Ficção e literatura Livros Clássicos Clássicos Livros Ficção e literatura Clássicos Ficção científica e fantasia"))
     }
+
+    // Resposta de verdade do catálogo do Google no formato antigo, sem a descrição.
+    private val feed = """{"feed":{"entry":[{"dc${'$'}creator":[{"${'$'}t":"Mary França"},{"${'$'}t":"Eliardo França"}],"dc${'$'}date":[{"${'$'}t":"2007"}],"dc${'$'}format":[{"${'$'}t":"30 pages"},{"${'$'}t":"book"}],
+        "dc${'$'}identifier":[{"${'$'}t":"zIFYNQAACAAJ"},{"${'$'}t":"ISBN:852601207X"},{"${'$'}t":"ISBN:9788526012073"}],"dc${'$'}subject":[{"${'$'}t":"Animals"}],
+        "dc${'$'}title":[{"${'$'}t":"O macaco faz das suas"},{"${'$'}t":"um passeio pelo folclore"}]}]}}"""
+
+    @Test fun theGoogleFeed_givesTheAuthorOfThatIsbnOnly() {
+        val m = BookSearch.parseGoogleFeed(feed, "9788526012073").single()
+        assertEquals(listOf("O macaco faz das suas: um passeio pelo folclore", "Mary França, Eliardo França", 2007, 30, "9788526012073"), listOf(m.title, m.authors, m.year, m.pages, m.isbn13))
+        assertTrue("o ISBN de outro livro não serve", BookSearch.parseGoogleFeed(feed, "9788535914849").isEmpty())
+        assertTrue(BookSearch.parseGoogleFeed("""{"feed":{}}""", "9788535914849").isEmpty())
+        val job = """{"feed":{"entry":[{"dc${'$'}creator":[{"${'$'}t":"Ricardo Carvalho (Journalist)"}],"dc${'$'}title":[{"${'$'}t":"O cardeal"}]}]}}"""
+        assertEquals("Ricardo Carvalho", BookSearch.parseGoogleFeed(job, "9788526012219").single().authors)
+    }
 }

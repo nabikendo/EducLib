@@ -105,11 +105,11 @@ fun CatalogTab(
     val spineArt = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
     // Na busca, os resultados vêm primeiro.
     val showSpines = searchQuery.isBlank() && orderedBooks.size >= com.example.room.CATALOG_SPINES_MIN
-    val spines: @Composable (Color, Color, androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { ink, muted, title, open ->
+    val spines: @Composable (androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { title, open ->
         com.example.room.CatalogSpines(
             books = orderedBooks, shelves = shelves, positions = positions, art = spineArt, order = selectedCatalogFilter to catalogFilter,
             expanded = AppPrefs.spineRow, onExpand = { AppPrefs.setSpineRow(context, it) }, animate = !AppPrefs.motionReduced(context),
-            onOpen = open, ink = ink, muted = muted, titleStyle = title
+            onOpen = open, ink = LibraryInk, muted = LibraryMuted, titleStyle = title
         )
     }
 
@@ -121,6 +121,8 @@ fun CatalogTab(
     // Vitrine só ao navegar: busca ou filtro ligado mostra a grade de pôsteres com os resultados.
     val browsing = searchQuery.isBlank() && selectedCatalogFilter == "Todos" &&
         catalogFilter.activeCount == 0 && catalogFilter.sort == com.example.data.BookSort.TITLE
+    val sideMenu = LocalSideMenu.current
+    val paneWidth = maxWidth
     Row(modifier = Modifier.fillMaxSize()) {
     if (isTablet) {
         TabletCatalogShowcase(
@@ -152,7 +154,7 @@ fun CatalogTab(
                 else showBookDetailsDialog = book
             },
             spines = if (showSpines) spines else null,
-            covers = if (searchQuery.isBlank()) ({ colors -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel, colors = colors); PhoneCoversCard(viewModel, colors = colors) } }) else null,
+            covers = if (searchQuery.isBlank()) ({ Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }) else null,
             onLoan = { showDialogForLoanBook = it },
             onEdit = onEditBookClick,
             onDelete = { viewModel.deleteBook(context, it) },
@@ -181,7 +183,9 @@ fun CatalogTab(
             LibraryWelcomeHeader(
                 bookCount = books.size,
                 hasSearch = searchQuery.isNotBlank(),
-                onAddBook = if (isTablet && !isExpressive) onAddBookClick else null,
+                // No celular quem adiciona é o + flutuante; no estilo Expressive, o botão do trilho.
+                onAddBook = if (sideMenu && !isExpressive) onAddBookClick else null,
+                compact = paneWidth < 560.dp,
                 onOpenShelves = onOpenShelves,
                 onPrintLabels = if (orderedBooks.isEmpty()) null else ({ printingLabels = true })
             )
@@ -211,32 +215,19 @@ fun CatalogTab(
         if (searchQuery.isBlank()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_covers") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }
 
         if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
-            spines(LibraryInk, LibraryMuted, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
+            spines(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
         }
 
         if (orderedBooks.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                val filtering = searchQuery.isNotBlank() || selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0
-                EducEmptyState(
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    title = when {
-                        searchQuery.isNotBlank() -> "Nenhum livro encontrado"
-                        selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0 -> "Nenhum livro aqui"
-                        else -> "Seu acervo está vazio"
-                    },
-                    message = when {
-                        searchQuery.isNotBlank() -> "Tente outro título ou autor, ou limpe a busca."
-                        selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0 -> "Nenhum livro se encaixa nestes filtros."
-                        else -> "Toque em Adicionar livro para cadastrar o primeiro."
-                    },
-                    actionLabel = if (filtering) "Limpar busca e filtros" else null,
-                    onAction = if (filtering) {
-                        {
-                            viewModel.searchBooks("")
-                            selectedCatalogFilter = "Todos"
-                            catalogFilter = com.example.data.CatalogFilter(sort = catalogFilter.sort)
-                        }
-                    } else null
+                CatalogEmpty(
+                    filtering = searchQuery.isNotBlank() || selectedCatalogFilter != "Todos" || catalogFilter.activeCount > 0,
+                    searching = searchQuery.isNotBlank(),
+                    onClear = {
+                        viewModel.searchBooks("")
+                        selectedCatalogFilter = "Todos"
+                        catalogFilter = com.example.data.CatalogFilter(sort = catalogFilter.sort)
+                    }
                 )
             }
         } else {
@@ -273,8 +264,11 @@ fun CatalogTab(
     }
     }
 
+    val scrollTitle = LocalScrollTitle.current
+    val detailsOpen = splitView && selectedDetailBook != null
+    DisposableEffect(scrollTitle, detailsOpen) { scrollTitle.sidePanel = if (detailsOpen) DetailsWidth else 0.dp; onDispose { scrollTitle.sidePanel = 0.dp } }
     androidx.compose.animation.AnimatedVisibility(
-        visible = splitView && selectedDetailBook != null,
+        visible = detailsOpen,
         enter = androidx.compose.animation.slideInHorizontally(
             animationSpec = androidx.compose.animation.core.tween(com.example.ui.ipad.IpadMotion.PanelMillis),
             initialOffsetX = { it / 3 }
@@ -286,7 +280,7 @@ fun CatalogTab(
     ) {
         selectedDetailBook?.let { book ->
             Surface(
-                modifier = Modifier.width(360.dp).fillMaxHeight().padding(12.dp),
+                modifier = Modifier.width(DetailsWidth).fillMaxHeight().padding(12.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = LibrarySurface,
                 shadowElevation = 2.dp
@@ -608,7 +602,7 @@ fun BookCard(
 
 /** Linha do Acervo com o botão Filtros, a contagem e os filtros ligados, cada um com um × para tirar. */
 @Composable
-private fun CatalogFilterBar(
+internal fun CatalogFilterBar(
     filter: com.example.data.CatalogFilter,
     shown: Int,
     total: Int,
@@ -735,3 +729,23 @@ private fun CatalogFilterDialog(
 }
 
 private fun <T> Set<T>.toggle(item: T): Set<T> = if (item in this) this - item else this + item
+
+private val DetailsWidth = 360.dp
+
+/** Nenhum livro para mostrar: diz se é o acervo, a busca ou o filtro, e oferece limpar. */
+@Composable
+internal fun CatalogEmpty(filtering: Boolean, searching: Boolean, onClear: () -> Unit) = EducEmptyState(
+    icon = Icons.AutoMirrored.Outlined.MenuBook,
+    title = when {
+        searching -> "Nenhum livro encontrado"
+        filtering -> "Nenhum livro aqui"
+        else -> "Seu acervo está vazio"
+    },
+    message = when {
+        searching -> "Tente outro título ou autor, ou limpe a busca."
+        filtering -> "Nenhum livro se encaixa nestes filtros."
+        else -> "Toque em Adicionar livro para cadastrar o primeiro."
+    },
+    actionLabel = if (filtering) "Limpar busca e filtros" else null,
+    onAction = if (filtering) onClear else null
+)

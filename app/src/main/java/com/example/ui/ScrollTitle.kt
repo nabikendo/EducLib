@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 /** Onde a lista da tela atual está. A barra de título fica fora do conteúdo, para o vidro ter o que mostrar por baixo. */
 class ScrollTitle {
     internal var current by mutableStateOf<Entry?>(null)
+    /** O que um painel ao lado da lista ocupa: o desfoque do topo e o título valem só para a lista. */
+    internal var sidePanel by mutableStateOf(0.dp)
     internal class Entry(val title: String, val grid: LazyGridState)
 }
 

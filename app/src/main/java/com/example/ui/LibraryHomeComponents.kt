@@ -35,7 +35,9 @@ fun LibraryWelcomeHeader(
     onAddBook: (() -> Unit)? = null,
     onOpenShelves: (() -> Unit)? = null,
     onPrintLabels: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Pouco espaço ao lado do título: o botão de adicionar vira só o ícone, como em Leitores. */
+    compact: Boolean = false
 ) {
     val countLabel = when {
         hasSearch && bookCount == 1 -> "1 resultado"
@@ -70,7 +72,13 @@ fun LibraryWelcomeHeader(
                         )
                     }
                 }
-                if (onAddBook != null) {
+                if (onAddBook != null && compact) androidx.compose.material3.FilledIconButton(
+                    onClick = onAddBook,
+                    colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = LibraryForest, contentColor = com.example.ui.theme.LibraryOnAccent),
+                    shape = EducShapes.control,
+                    modifier = Modifier.size(48.dp).testTag("add_book_button_header")
+                ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro") }
+                else if (onAddBook != null) {
                 Button(
                     onClick = onAddBook,
                     shape = EducShapes.control,

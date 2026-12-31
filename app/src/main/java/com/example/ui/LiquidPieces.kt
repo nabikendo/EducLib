@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -94,9 +95,9 @@ internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, onClick: 
 
 /** Com a lista rolada, o que passa por baixo do topo perde o foco aos poucos. Só com o vidro ligado, no Android 13 ou mais novo. */
 @Composable
-internal fun TopEdge(glass: GlassState, title: ScrollTitle, modifier: Modifier = Modifier) {
+internal fun TopEdge(glass: GlassState, title: ScrollTitle, modifier: Modifier = Modifier, tint: Color = Color.Transparent) {
     if (!rememberLiquid()) return
     val strength by animateFloatAsState(if (title.current != null) 1f else 0f, spring(stiffness = 400f), label = "topo")
     val inset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-    Box(modifier.fillMaxWidth().height(inset + 68.dp).progressiveBlur(glass.page(), enabled = true) { strength })
+    Box(modifier.fillMaxWidth().height(inset + 68.dp).progressiveBlur(glass.page(tint), enabled = true) { strength })
 }

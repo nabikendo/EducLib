@@ -2,12 +2,9 @@ package com.example.ui
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,21 +28,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Print
-import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -53,10 +41,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -72,12 +59,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -85,23 +69,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.ImageLoader
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.example.data.BookEntity
 import com.example.data.BookSort
 import com.example.data.CatalogFilter
+import com.example.ui.theme.LibraryForestDeep
+import com.example.ui.theme.LibraryInk
+import com.example.ui.theme.LibrarySage
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
 /*
  * Vitrine do Acervo no tablet: os livros como pôsteres numa biblioteca de filmes.
- * Fundo escuro imersivo cuja cor ambiente acompanha o livro em destaque, carrossel de
- * destaques e fileiras montadas só com dados reais do acervo. Busca, filtros, detalhes,
- * empréstimo, edição e exclusão são os mesmos fluxos do catálogo comum — muda a vitrine,
- * não as regras. No celular o catálogo continua como era.
+ * O fundo é o do tema, com um tom do livro em destaque, carrossel de destaques e fileiras
+ * montadas só com dados reais do acervo. Cabeçalho, busca, filtros e tela vazia são os mesmos
+ * do catálogo comum, para o Acervo combinar com o menu e com as outras abas.
  */
 
 /** O que o "Ver tudo" de uma fileira faz: liga o filtro de verdade e mostra a grade. */
@@ -150,20 +136,11 @@ internal fun showcaseRows(books: List<BookEntity>, loanCounts: Map<Int, Int>): L
     return rows
 }
 
-/** Escurece uma cor até virar fundo: mantém o matiz da capa, garante texto branco legível por cima. */
-internal fun ambientFrom(color: Color): Color {
-    val dark = lerp(color, Color.Black, 0.62f)
-    // Teto de luminosidade: capa clara não pode clarear o fundo a ponto de apagar o texto.
-    val luminance = 0.2126f * dark.red + 0.7152f * dark.green + 0.0722f * dark.blue
-    return if (luminance > 0.16f) lerp(dark, Color.Black, (luminance - 0.16f) / luminance) else dark
-}
-
-private val ShowcaseInk = Color(0xFF0B1512)
-private val ShowcaseText = Color.White
-private val ShowcaseMuted = Color.White.copy(alpha = 0.72f)
-private val ShowcaseGlass = Color.White.copy(alpha = 0.13f)
-private val ShowcaseGlassStrong = Color.White.copy(alpha = 0.22f)
-private val ShowcaseCovers = com.example.tools.CoversColors(ShowcaseGlass, ShowcaseGlass, ShowcaseText, ShowcaseMuted, ShowcaseText, ShowcaseInk)
+/** Sobre as capas o texto é sempre claro: há um degradê escuro por baixo dele, em qualquer tema. */
+private val OnCover = Color.White
+private val OnCoverMuted = Color.White.copy(alpha = 0.72f)
+private val CoverGlass = Color.White.copy(alpha = 0.13f)
+private val CoverGlassStrong = Color.White.copy(alpha = 0.22f)
 
 @Composable
 internal fun TabletCatalogShowcase(
@@ -190,10 +167,10 @@ internal fun TabletCatalogShowcase(
     onDelete: (BookEntity) -> Unit,
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
-    /** A fila de lombadas, com as cores e a letra daqui e o que fazer ao abrir um livro. */
-    spines: (@Composable (Color, Color, TextStyle, (BookEntity) -> Unit) -> Unit)? = null,
+    /** A fila de lombadas, com a letra daqui e o que fazer ao abrir um livro. */
+    spines: (@Composable (TextStyle, (BookEntity) -> Unit) -> Unit)? = null,
     /** O aviso das capas que faltam. */
-    covers: (@Composable (com.example.tools.CoversColors) -> Unit)? = null
+    covers: (@Composable () -> Unit)? = null
 ) {
     val featured = remember(books, loanCounts) { featuredBooks(books, loanCounts) }
     val rows = remember(books, loanCounts) { showcaseRows(books, loanCounts) }
@@ -202,13 +179,16 @@ internal fun TabletCatalogShowcase(
         derivedStateOf { heroState.firstVisibleItemIndex.coerceIn(0, max(0, featured.size - 1)) }
     }
     val heroBook = if (browsing) featured.getOrNull(heroIndex) else orderedBooks.firstOrNull()
-    val ambientTarget = rememberCoverAmbient(heroBook)
-    val ambient by animateColorAsState(ambientTarget, tween(650), label = "cor ambiente da vitrine")
+    val pageTint = LocalPageTint.current
+    val palette = com.example.ui.theme.EducColors.current
+    val cover = heroBook?.let { rememberCoverColor(it) }
+    // Acervo vazio ou busca sem resultado: fundo liso, igual ao das outras abas.
+    LaunchedEffect(cover, palette) { if (cover != null) pageTint.show(coverTint(cover, palette)) else pageTint.clear() }
+    DisposableEffect(pageTint) { onDispose { pageTint.clear() } }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
-            .background(Brush.verticalGradient(listOf(ambient, lerp(ambient, ShowcaseInk, 0.72f), ShowcaseInk)))
             .testTag("catalog_showcase")
     ) {
         val wide = maxWidth >= 850.dp
@@ -218,25 +198,25 @@ internal fun TabletCatalogShowcase(
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(minSize = 168.dp),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ShowcaseHeader(
-                    count = if (browsing) books.size else orderedBooks.size,
-                    browsing = browsing,
+                LibraryWelcomeHeader(
+                    bookCount = if (browsing) books.size else orderedBooks.size,
+                    hasSearch = !browsing,
                     onAddBook = onAddBook,
                     onOpenShelves = onOpenShelves,
                     onPrintLabels = onPrintLabels
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ShowcaseSearch(query = searchQuery, onQueryChange = onQueryChange, onScan = onScan)
+                LibrarySearchToolbar(query = searchQuery, onQueryChange = onQueryChange, onScan = onScan)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ShowcaseFilterBar(
+                CatalogFilterBar(
                     filter = catalogFilter,
                     shown = orderedBooks.size,
                     total = books.size,
@@ -247,18 +227,14 @@ internal fun TabletCatalogShowcase(
                 )
             }
 
-            if (covers != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_covers") { covers(ShowcaseCovers) }
+            if (covers != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_covers") { covers() }
             fun spineRow() { if (spines != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
-                spines(ShowcaseText, ShowcaseMuted, MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
+                spines(MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
             } }
             if (!browsing) spineRow()
             if (orderedBooks.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    ShowcaseEmpty(
-                        filtering = !browsing,
-                        searching = searchQuery.isNotBlank(),
-                        onClearFilters = onClearFilters
-                    )
+                    CatalogEmpty(filtering = !browsing, searching = searchQuery.isNotBlank(), onClear = onClearFilters)
                 }
             } else if (browsing) {
                 if (featured.isNotEmpty()) {
@@ -306,8 +282,8 @@ internal fun TabletCatalogShowcase(
                                             }
                                         },
                                         shape = CircleShape,
-                                        color = ShowcaseGlass,
-                                        contentColor = ShowcaseText,
+                                        color = LibrarySage,
+                                        contentColor = LibraryForestDeep,
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                             .semantics { contentDescription = "Ver tudo de ${row.title}" }
                                     ) {
@@ -361,290 +337,16 @@ internal fun TabletCatalogShowcase(
 }
 
 @Composable
-private fun ShowcaseHeader(
-    count: Int,
-    browsing: Boolean,
-    onAddBook: (() -> Unit)?,
-    onOpenShelves: () -> Unit,
-    onPrintLabels: (() -> Unit)?
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "Acervo",
-                style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
-                color = ShowcaseText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() }
-            )
-            Text(
-                when {
-                    browsing && count == 1 -> "1 livro na biblioteca"
-                    browsing -> "$count livros na biblioteca"
-                    count == 1 -> "1 resultado"
-                    else -> "$count resultados"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = ShowcaseMuted
-            )
-        }
-        GlassIconButton(Icons.Outlined.GridView, "Estantes", onOpenShelves, "open_shelves_button")
-        if (onPrintLabels != null) {
-            Spacer(Modifier.width(8.dp))
-            GlassIconButton(Icons.Outlined.Print, "Imprimir etiquetas", onPrintLabels, "print_labels_button")
-        }
-        if (onAddBook != null) {
-            Spacer(Modifier.width(10.dp))
-            Surface(
-                onClick = onAddBook,
-                shape = CircleShape,
-                color = ShowcaseGlassStrong,
-                contentColor = ShowcaseText,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("add_book_button_header")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Adicionar livro", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    tag: String
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(48.dp).clip(CircleShape).background(ShowcaseGlass).testTag(tag)
-    ) {
-        Icon(icon, contentDescription = description, tint = ShowcaseText)
-    }
-}
-
-@Composable
-private fun ShowcaseSearch(query: String, onQueryChange: (String) -> Unit, onScan: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        TextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = {
-                Text("Título ou autor", style = MaterialTheme.typography.bodyLarge, color = ShowcaseMuted, maxLines = 1)
-            },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = ShowcaseMuted) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Limpar busca", tint = ShowcaseMuted)
-                    }
-                }
-            },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = ShowcaseText),
-            shape = CircleShape,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = ShowcaseGlassStrong,
-                unfocusedContainerColor = ShowcaseGlass,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                cursorColor = ShowcaseText
-            ),
-            modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("search_books_input")
-        )
-        Surface(
-            onClick = onScan,
-            shape = CircleShape,
-            color = ShowcaseGlass,
-            contentColor = ShowcaseText,
-            modifier = Modifier.heightIn(min = 52.dp).testTag("scanner_station_button")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp)
-            ) {
-                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Escanear", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-/** A pílula de vidro com os filtros, no mesmo gesto do catálogo comum, em versão escura. */
-@Composable
-private fun ShowcaseFilterBar(
-    filter: CatalogFilter,
-    shown: Int,
-    total: Int,
-    status: String,
-    onStatus: (String) -> Unit,
-    onOpen: () -> Unit,
-    onChange: (CatalogFilter) -> Unit
-) {
-    val chips = buildList<Pair<String, CatalogFilter>> {
-        filter.audiences.forEach { add(com.example.data.BookAudiences.label(it) to filter.copy(audiences = filter.audiences - it)) }
-        filter.genres.forEach { add(it to filter.copy(genres = filter.genres - it)) }
-        filter.workTypes.forEach { add(it to filter.copy(workTypes = filter.workTypes - it)) }
-        filter.lengths.forEach { add(it.label to filter.copy(lengths = filter.lengths - it)) }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(ShowcaseGlass)
-            .border(0.5.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            onClick = onOpen,
-            shape = CircleShape,
-            color = if (filter.activeCount > 0) ShowcaseGlassStrong else Color.Transparent,
-            contentColor = ShowcaseText,
-            modifier = Modifier.minimumInteractiveComponentSize().testTag("catalog_filters_button")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(
-                    if (filter.activeCount > 0) "Filtros · ${filter.activeCount}" else "Filtros",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-        listOf("Todos", "Disponíveis", "Emprestados", "Atrasados").forEach { option ->
-            val selected = option == status
-            Surface(
-                onClick = { onStatus(option) },
-                shape = CircleShape,
-                color = if (selected) ShowcaseGlassStrong else Color.Transparent,
-                contentColor = if (selected) ShowcaseText else ShowcaseMuted,
-                modifier = Modifier.minimumInteractiveComponentSize()
-                    .semantics { role = Role.Tab; this.selected = selected }
-            ) {
-                Text(
-                    option,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-        }
-        if (filter.sort != BookSort.TITLE) {
-            Text(filter.sort.label, style = MaterialTheme.typography.labelLarge, color = ShowcaseMuted)
-        }
-        chips.forEach { (label, without) ->
-            Surface(
-                onClick = { onChange(without) },
-                shape = CircleShape,
-                color = ShowcaseGlassStrong,
-                contentColor = ShowcaseText,
-                modifier = Modifier.minimumInteractiveComponentSize()
-                    .semantics { contentDescription = "Tirar filtro $label" }
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-        if (filter.activeCount > 0) {
-            Text("$shown de $total livros", style = MaterialTheme.typography.labelLarge, color = ShowcaseMuted)
-        }
-    }
-}
-
-@Composable
 private fun ShowcaseSectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(
         title,
         style = MaterialTheme.typography.titleLarge,
         fontFamily = FontFamily.Serif,
-        color = ShowcaseText,
+        color = LibraryInk,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.semantics { heading() }
     )
-}
-
-@Composable
-private fun ShowcaseEmpty(filtering: Boolean, searching: Boolean, onClearFilters: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(64.dp).clip(CircleShape).background(ShowcaseGlass),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = ShowcaseText, modifier = Modifier.size(30.dp))
-        }
-        Text(
-            when {
-                searching -> "Nenhum livro encontrado"
-                filtering -> "Nenhum livro aqui"
-                else -> "Seu acervo está vazio"
-            },
-            style = MaterialTheme.typography.titleLarge,
-            fontFamily = FontFamily.Serif,
-            color = ShowcaseText,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            when {
-                searching -> "Tente outro título ou autor, ou limpe a busca."
-                filtering -> "Nenhum livro se encaixa nestes filtros."
-                else -> "Toque em Adicionar livro para cadastrar o primeiro."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = ShowcaseMuted,
-            textAlign = TextAlign.Center
-        )
-        if (filtering) {
-            Spacer(Modifier.height(6.dp))
-            Surface(
-                onClick = onClearFilters,
-                shape = CircleShape,
-                color = ShowcaseGlassStrong,
-                contentColor = ShowcaseText,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text(
-                    "Limpar busca e filtros",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
-                )
-            }
-        }
-    }
 }
 
 /** Capa do pôster: a foto real quando existe; senão, capa tipográfica na cor da lombada do livro. */
@@ -776,7 +478,7 @@ private fun HeroPosterCard(
                 style = MaterialTheme.typography.headlineSmall,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
-                color = ShowcaseText,
+                color = OnCover,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -784,7 +486,7 @@ private fun HeroPosterCard(
                 listOf(book.author, book.year.takeIf { it > 0 }?.toString(), book.genre.ifBlank { null })
                     .filterNotNull().joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
-                color = ShowcaseMuted,
+                color = OnCoverMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -799,8 +501,8 @@ private fun HeroPosterCard(
                 Surface(
                     onClick = if (book.availableQuantity > 0) onLoan else onClick,
                     shape = CircleShape,
-                    color = ShowcaseGlassStrong,
-                    contentColor = ShowcaseText,
+                    color = CoverGlassStrong,
+                    contentColor = OnCover,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
                 ) {
@@ -816,9 +518,9 @@ private fun HeroPosterCard(
                 Box {
                     IconButton(
                         onClick = { showActions = true },
-                        modifier = Modifier.size(48.dp).clip(CircleShape).background(ShowcaseGlass)
+                        modifier = Modifier.size(48.dp).clip(CircleShape).background(CoverGlass)
                     ) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "Mais opções para ${book.title}", tint = ShowcaseText)
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Mais opções para ${book.title}", tint = OnCover)
                     }
                     DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
                         DropdownMenuItem(
@@ -875,14 +577,14 @@ private fun PosterCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
-                color = ShowcaseText,
+                color = OnCover,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 book.author,
                 style = MaterialTheme.typography.bodySmall,
-                color = ShowcaseMuted,
+                color = OnCoverMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -897,30 +599,25 @@ private fun PosterCard(
     }
 }
 
-/**
- * Cor ambiente do fundo: média da capa real quando há foto; sem foto (ou se a leitura falhar),
- * a cor da lombada do livro. Sempre escurecida por [ambientFrom] para o texto continuar legível.
- */
+/** A cor do livro: a média da capa real quando há foto; sem foto, ou se a leitura falhar, a da lombada. */
 @Composable
-private fun rememberCoverAmbient(book: BookEntity?): Color {
+private fun rememberCoverColor(book: BookEntity): Color {
     val context = LocalContext.current
-    val fallback = remember(book?.title, book?.author) {
-        if (book == null) ambientFrom(Color(0xFF2F5D50)) else ambientFrom(bookSpineTone(book.title, book.author))
-    }
-    var ambient by remember(book?.id, book?.photoPath) { mutableStateOf(fallback) }
-    LaunchedEffect(book?.id, book?.photoPath) {
-        ambient = fallback
-        val path = book?.photoPath?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    val fallback = remember(book.title, book.author) { bookSpineTone(book.title, book.author) }
+    var color by remember(book.id, book.photoPath) { mutableStateOf(fallback) }
+    LaunchedEffect(book.id, book.photoPath) {
+        color = fallback
+        val path = book.photoPath?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         val model: Any = if (path.startsWith("http")) path else File(path).takeIf { it.exists() } ?: return@LaunchedEffect
         runCatching {
             val result = ImageLoader(context).execute(
                 ImageRequest.Builder(context).data(model).allowHardware(false).size(48, 72).build()
             )
             val bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching
-            ambient = ambientFrom(averageColor(bitmap))
+            color = averageColor(bitmap)
         }
     }
-    return ambient
+    return color
 }
 
 private fun averageColor(bitmap: Bitmap): Color {

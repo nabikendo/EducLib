@@ -866,6 +866,12 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         if (waiting.isEmpty()) waiting else books.mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }.let { here -> waiting.filter { it.isbn !in here } }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Direto do banco: as listas da tela chegam vazias por um instante ao abrir, e isso não quer dizer que acabou. */
+    val nothingToCheck: Flow<Boolean> = combine(repository.booksToFind, repository.allBooks) { waiting, books ->
+        val here = books.mapNotNullTo(HashSet()) { Isbn.toIsbn13(it.isbn) }
+        books.none { it.lacksAuthor } && waiting.all { it.isbn in here }
+    }
+
     private var bookFinder: com.example.network.BulkSearch<BookToFind>? = null
     private val _finding = MutableStateFlow<com.example.network.BulkRun?>(null)
     val finding: StateFlow<com.example.network.BulkRun?> = _finding.asStateFlow()

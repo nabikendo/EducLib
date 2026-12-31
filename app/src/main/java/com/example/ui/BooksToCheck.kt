@@ -18,9 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +38,7 @@ import com.example.tools.CoversColors
 import com.example.tools.bulkProgress
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
+import kotlinx.coroutines.flow.first
 
 private fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
 
@@ -92,9 +91,9 @@ internal fun BooksToCheckDialog(viewModel: LibraryViewModel) {
     val waiting by viewModel.booksToFind.collectAsStateWithLifecycle()
     val books by viewModel.allBooks.collectAsStateWithLifecycle()
     val authorless = remember(books) { books.filter { it.lacksAuthor }.sortedBy { it.title.lowercase() } }
-    // Preenchido o último, não há mais o que mostrar. As duas listas chegam vazias por um instante ao abrir.
-    var had by remember { mutableStateOf(false) }
-    LaunchedEffect(waiting, authorless) { if (waiting.isNotEmpty() || authorless.isNotEmpty()) had = true else if (had) viewModel.checkingBooks = false }
+    // Preenchido o último, não há mais o que mostrar.
+    LaunchedEffect(Unit) { viewModel.nothingToCheck.first { it }; viewModel.checkingBooks = false }
+    if (waiting.isEmpty() && authorless.isEmpty()) return
     EducDialog(
         onDismiss = { viewModel.checkingBooks = false }, title = "Livros para conferir", subtitle = "Toque num livro para completar a ficha.",
         actions = {

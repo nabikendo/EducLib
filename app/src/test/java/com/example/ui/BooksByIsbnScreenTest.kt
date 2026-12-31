@@ -152,6 +152,14 @@ class BooksByIsbnScreenTest {
         assertTrue(shows("Poemas") && shows(nobody))
     }
 
+    /** O último livro pode ser salvo antes de a lista reabrir: ela não pode voltar vazia. */
+    @Test fun withNothingLeft_theListClosesItself() {
+        val m = model { repository.insertBook(BookEntity(title = "Iracema", author = "José de Alencar", isbn = dom, genre = "", year = 0, location = "", photoPath = null, totalQuantity = 1, availableQuantity = 1)) }
+        m.checkingBooks = true
+        rule.setContent { MyApplicationTheme { if (m.checkingBooks) BooksToCheckDialog(m) } }
+        waitFor { !m.checkingBooks }
+    }
+
     @Test fun fromTheListToTheForm_andBackToTheList() {
         val m = withPending()
         rule.setContent { MyApplicationTheme { MainLibraryAppContent(m) } }
@@ -161,7 +169,7 @@ class BooksByIsbnScreenTest {
         assertFalse("a lista sai da frente", shows("Sem título (1)")); assertTrue(shows(nobody))
         rule.onNodeWithTag("book_title_input").performTextInput("Poemas escolhidos"); rule.onNodeWithTag("book_author_input").performTextInput("Cora Coralina")
         rule.onNodeWithText("Salvar").performClick()
-        waitFor { shows("Sem o autor (1)") }; assertFalse(shows("Sem título"))
+        waitFor { shows("Sem o autor (1)") && !shows("Sem título") }
         assertEquals("Cora Coralina", books().first { it.isbn == nobody }.author)
 
         // A capa que chega no meio da edição não apaga o que já foi escrito.

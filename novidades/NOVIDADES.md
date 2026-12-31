@@ -14,6 +14,11 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.12.1
+
+**Publicação automática na Play**
+Esta versão estreia a publicação automática: ao publicar no GitHub, o aplicativo também é enviado para a faixa de teste (alpha) da Play Store. Nenhuma novidade de recurso — o aplicativo é o mesmo da 17.12.0, e o computador continua na 1.17.0.
+
 ## 17.12.0
 
 **Carteirinha que cabe na carteira**

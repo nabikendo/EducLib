@@ -13,8 +13,8 @@ android {
     applicationId = "com.aistudio.biblioteca.vwtpxn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 47
-    versionName = "17.11.0"
+    versionCode = 48
+    versionName = "17.11.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

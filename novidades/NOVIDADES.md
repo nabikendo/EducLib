@@ -14,6 +14,17 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.11.1
+
+**Correções no tablet**
+- O Acervo segue o tema escolhido. Antes ele ficava sempre escuro, mesmo ao lado do menu claro.
+- Com o tablet em pé, o botão de adicionar livro volta a aparecer no Acervo.
+- Com a ficha de um livro aberta ao lado da lista, o título dela não fica mais embaçado.
+
+As correções ainda não foram testadas num tablet real. Se algo ficar estranho no seu, conte em Ajustes › Aparelho e ajuda › Diagnóstico e relato.
+
+O programa de computador não mudou e continua na versão 1.16.0.
+
 ## 17.11.0
 
 **Estantes montadas por categoria**

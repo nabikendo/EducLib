@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Add
@@ -145,7 +146,7 @@ internal enum class SettingsPage(val topic: SettingsTopic, val title: String) {
 internal class SettingsPlace(val label: String, val topic: SettingsTopic, val page: SettingsPage? = null, val tabletOnly: Boolean = false)
 
 internal val settingsPlaces: List<SettingsPlace> = SettingsPage.entries.map { SettingsPlace(it.title, it.topic, it) } + listOf(
-    SettingsPlace("Modo balcão", SettingsTopic.EMPRESTIMOS), SettingsPlace("Lembretes de devolução", SettingsTopic.EMPRESTIMOS),
+    SettingsPlace("Buscar resumos na internet", SettingsTopic.BIBLIOTECA), SettingsPlace("Modo balcão", SettingsTopic.EMPRESTIMOS), SettingsPlace("Lembretes de devolução", SettingsTopic.EMPRESTIMOS),
     SettingsPlace("Exportar acervo (CSV)", SettingsTopic.DADOS), SettingsPlace("Novidades desta versão", SettingsTopic.SOBRE),
     SettingsPlace("Menu do tablet", SettingsTopic.APARENCIA, tabletOnly = true)
 ) + SettingsTopic.entries.filter { t -> SettingsPage.entries.none { it.title == t.title } }.map { SettingsPlace(it.title, it) }
@@ -460,6 +461,12 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 )
                 SettingsDivider()
                 SettingsRow(icon = Icons.Outlined.School, title = "Virada de ano", onClick = { openPage(SettingsPage.ANO) })
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.AutoMirrored.Outlined.Notes, title = "Buscar resumos na internet", subtitle = "Ao abrir um livro que não tem um. Vai só o título e o autor",
+                    trailing = { EducSwitch(checked = AppPrefs.findSummaries, onCheckedChange = { AppPrefs.setFindSummaries(context, it) }) },
+                    modifier = Modifier.clickable { AppPrefs.setFindSummaries(context, !AppPrefs.findSummaries) }.testTag("buscar_resumos")
+                )
             }
             SettingsTopic.EMPRESTIMOS -> SettingsGroup {
                 SettingsRow(

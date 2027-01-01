@@ -29,8 +29,8 @@ class BorrowerLinkMigrationTest {
             val sql = mutableListOf<String>()
             room.openHelper.writableDatabase.query("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' AND name <> 'room_master_table'").use { c -> while (c.moveToNext()) sql += c.getString(0) }
             room.close(); sql
-        }.map { it.replace(Regex(", `(borrowerId|uid|updatedAt)` (INTEGER|TEXT)( NOT NULL)?"), "") }
-        assertTrue(schema.none { "borrowerId" in it || "uid" in it || "updatedAt" in it })
+        }.map { it.replace(Regex(", `(borrowerId|uid|updatedAt|summary|summarySource)` (INTEGER|TEXT)( NOT NULL)?"), "") }
+        assertTrue(schema.none { "borrowerId" in it || "uid" in it || "updatedAt" in it || "summary" in it })
         val old = FrameworkSQLiteOpenHelperFactory().create(SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(object : SupportSQLiteOpenHelper.Callback(13) {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 schema.sortedBy { it.startsWith("CREATE INDEX") }.forEach(db::execSQL)
@@ -44,7 +44,7 @@ class BorrowerLinkMigrationTest {
         }).build())
         old.writableDatabase; old.close()
 
-        val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*AppDatabase.MIGRATIONS).allowMainThreadQueries().build()
         assertEquals(mapOf(1 to 2, 2 to 3, 3 to null, 4 to null), room.loanDao().getAllLoansSnapshot().associate { it.id to it.borrowerId })
         assertEquals(1, room.reservationDao().getAllReservationsSnapshot().single().borrowerId)
 

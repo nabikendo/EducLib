@@ -11,7 +11,7 @@ import com.example.security.DatabaseKey
 import com.example.security.DatabaseKeyException
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 15, exportSchema = true)
+@Database(entities = [BookEntity::class, LoanEntity::class, ConfigEntity::class, BorrowerEntity::class, ReservationEntity::class, ShelfEntity::class, ShelfPositionEntity::class, WeeklySuggestionEntity::class], version = 16, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun loanDao(): LoanDao
@@ -203,13 +203,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** O resumo do livro e de onde ele veio. Fica vazio nos livros antigos. */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `summary` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `summarySource` TEXT DEFAULT NULL")
+            }
+        }
+
         /**
          * Todas as migrações do app, em ordem. Os testes de migração usam esta mesma lista; uma migração nova
          * entra aqui, e o esquema exportado em app/schemas vai junto no commit.
          */
         val MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
-            MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+            MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
         )
 
         const val NAME = "school_library_db"

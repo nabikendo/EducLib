@@ -23,7 +23,7 @@ Se o Windows mostrar um aviso, clique em **Mais informações › Executar assim
 
 ## Começar
 
-1. Em **Acervo**, adicione os livros pelo código de barras ou pelo título. O app busca os dados e a capa na internet.
+1. Em **Acervo**, adicione os livros pelo código de barras ou pelo título. O app busca os dados, a capa e um resumo na internet.
 2. Em **Leitores**, importe os alunos de uma planilha do SGE ou do Excel.
 3. Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros.
 4. Em **Ajustes**, salve uma cópia protegida e **anote a senha**: ninguém consegue recuperá-la.
@@ -40,7 +40,7 @@ Se o Windows mostrar um aviso, clique em **Mais informações › Executar assim
 
 ## Privacidade
 
-Os dados dos alunos ficam cifrados no seu aparelho e não vão para a nuvem. A internet só serve para buscar livros, capas e versões novas. [Leia o texto completo](PRIVACIDADE.md).
+Os dados dos alunos ficam cifrados no seu aparelho e não vão para a nuvem. A internet só serve para buscar livros, capas, resumos e versões novas. [Leia o texto completo](PRIVACIDADE.md).
 
 ## Saiba mais
 

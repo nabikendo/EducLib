@@ -70,7 +70,7 @@ internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, bar: Dp? 
     if (!visible && !present) return
     if (moves && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val colors = EducColors.current
-        val barTint = colors.surface.copy(alpha = BAR_VEIL)
+        val barTint = colors.surface.copy(alpha = barVeil)
         val accent = ThemePurplePrimary.copy(alpha = 0.86f)
         // Só o pescoço entre as duas peças: a barra e o botão são desenhados por cima.
         Box(

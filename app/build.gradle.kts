@@ -88,6 +88,8 @@ android {
       kotlin.srcDir("../shared/src/main/kotlin")
       // Novidades de cada versão (novidades/NOVIDADES.md): o app mostra o trecho da versão instalada.
       assets.srcDir("../novidades")
+      // Resumos prontos dos livros mais comuns (resumos/RESUMOS.txt).
+      resources.srcDir("../resumos")
     }
     getByName("test") { kotlin.srcDir("../shared/src/test/kotlin") }
   }

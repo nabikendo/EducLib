@@ -156,7 +156,7 @@ class BackupMergeRoomTest {
         }
         old.close()
 
-        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*AppDatabase.MIGRATIONS).allowMainThreadQueries().build()
         opened += db
         val data = LibraryRepository(db).createBackupSnapshot()
         assertEquals(listOf("Livro 1", "Livro 2"), data.books.map { it.title })

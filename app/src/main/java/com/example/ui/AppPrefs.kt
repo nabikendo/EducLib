@@ -72,6 +72,9 @@ object AppPrefs {
     /** O tamanho da carteirinha escolhido da última vez. */
     var cardFormat by mutableStateOf(com.example.print.CardFormat.TICKET)
         private set
+    /** Ao abrir um livro que não tem resumo, procura um na internet. */
+    var findSummaries by mutableStateOf(true)
+        private set
     /** No tablet, o menu fica ao lado. O padrão é embaixo, como no celular. */
     var sideMenu by mutableStateOf(false)
         private set
@@ -95,6 +98,7 @@ object AppPrefs {
         loanLabel = prefs.getBoolean("etiqueta_emprestimo", true)
         labelStart = prefs.getInt("etiqueta_posicao", 0).coerceIn(0, com.example.print.SheetKind.LABELS.perPage - 1)
         cardFormat = if (prefs.getBoolean("carteirinha_cartao", false)) com.example.print.CardFormat.BANK else com.example.print.CardFormat.TICKET
+        findSummaries = prefs.getBoolean("buscar_resumos", true)
         sideMenu = prefs.getBoolean("menu_ao_lado", false)
         loaded = true
     }
@@ -115,6 +119,7 @@ object AppPrefs {
             .putBoolean("etiqueta_emprestimo", loanLabel)
             .putInt("etiqueta_posicao", labelStart)
             .putBoolean("carteirinha_cartao", cardFormat == com.example.print.CardFormat.BANK)
+            .putBoolean("buscar_resumos", findSummaries)
             .putBoolean("menu_ao_lado", sideMenu)
             .apply()
     }
@@ -135,6 +140,7 @@ object AppPrefs {
     fun setLoanLabel(context: Context, value: Boolean) { loanLabel = value; save(context) }
     fun setLabelStart(context: Context, value: Int) { labelStart = value; save(context) }
     fun setCardFormat(context: Context, value: com.example.print.CardFormat) { cardFormat = value; save(context) }
+    fun setFindSummaries(context: Context, value: Boolean) { findSummaries = value; save(context) }
     fun setSideMenu(context: Context, value: Boolean) { sideMenu = value; save(context) }
     fun markOnboardingSeen(context: Context) { onboardingSeen = true; save(context) }
 

@@ -97,6 +97,7 @@ internal object SettingsBackup {
         "privacidade_tela" to AppPrefs.privacyScreen.toString(),
         "limitar_60hz" to AppPrefs.cap60Hz.toString(),
         "idioma" to AppPrefs.language.name,
+        "buscar_resumos" to AppPrefs.findSummaries.toString(),
         "menu_ao_lado" to AppPrefs.sideMenu.toString()
     )
 
@@ -137,6 +138,7 @@ internal object SettingsBackup {
         boolValue("privacidade_tela") { AppPrefs.setPrivacyScreen(context, it) }
         boolValue("limitar_60hz") { AppPrefs.setCap60Hz(context, it) }
         enumValue("idioma", AppLanguage.entries.toTypedArray()) { AppPrefs.setLanguage(context, it) }
+        boolValue("buscar_resumos") { AppPrefs.setFindSummaries(context, it) }
         boolValue("menu_ao_lado") { AppPrefs.setSideMenu(context, it) }
         return applied
     }

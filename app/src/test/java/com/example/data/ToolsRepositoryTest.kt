@@ -47,6 +47,27 @@ class ToolsRepositoryTest {
         assertEquals(1, database.borrowerDao().getAllBorrowersSnapshot().size)
     }
 
+    /** O resumo achado na internet não conta como edição, e a ficha que ficou aberta com a cópia antiga não o apaga. */
+    @Test fun aFoundSummaryIsNotAnEdit_andAnOldCopyDoesNotEraseIt() = runBlocking {
+        seed()
+        val old = repository.createBackupSnapshot().books.first { it.id == 1 }
+        suspend fun now() = database.bookDao().getBookById(1)!!
+        now += 5_000; repository.fillSummary(old, "Uma história.")
+        assertEquals(old.copy(summary = "Uma história.", summarySource = "Google Livros"), now())
+        repository.updateBook(old.copy(genre = "Romance"))
+        assertEquals(Triple("Romance", "Uma história.", "Google Livros"), now().let { Triple(it.genre, it.summary, it.summarySource) })
+        // Outro título é outro livro: o resumo que veio da internet não serve mais, e o que ainda chegar para o antigo também não.
+        repository.updateBook(now().copy(title = "Outro")); assertNull(now().summary)
+        repository.fillSummary(old, "Atrasado."); assertNull(now().summary)
+        repository.fillSummary(now().copy(id = 99), "Sem livro."); assertEquals(2, repository.createBackupSnapshot().books.size)
+
+        val before = now().updatedAt; now += 5_000
+        repository.writeSummary(1, "  Escrito aqui. ")
+        assertEquals(Triple("Escrito aqui.", null, true), now().let { Triple(it.summary, it.summarySource, it.updatedAt > before) })
+        repository.fillSummary(now(), "Da internet."); repository.updateBook(now().copy(title = "Terceiro"))
+        assertEquals("o que a pessoa escreveu fica", "Escrito aqui.", now().summary)
+    }
+
     @Test fun limitAndNewYear() = runBlocking {
         seed(); repository.setStudentLimit(1)
         assertNull(repository.lendAll(listOf(DeskItem(1)), 1))

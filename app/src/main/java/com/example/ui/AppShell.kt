@@ -182,7 +182,7 @@ internal fun GlassSidebar(
         }
         Spacer(Modifier.weight(1f))
         Text(
-            "Os dados ficam só neste tablet.",
+            "Os dados ficam só neste aparelho.",
             style = MaterialTheme.typography.bodySmall,
             color = LibraryInk,
             modifier = Modifier.padding(horizontal = 14.dp)
@@ -191,7 +191,10 @@ internal fun GlassSidebar(
 }
 
 /** Vidro da barra de abas: denso o bastante para ler o nome da aba por cima da capa mais escura ou mais clara. */
-internal const val BAR_VEIL = 0.70f
+internal val barVeil: Float @Composable get() = if (com.example.ui.theme.EducColors.current.isDark) 0.80f else 0.72f
+
+/** Na altura do nome, a curva dos dois lados da aba já tomou isto da largura. */
+internal val TAB_ROUNDING = 14.dp
 
 /** Barra de abas de baixo: uma pílula de vidro sobre a lista, que rola por baixo dela. */
 @Composable
@@ -209,17 +212,17 @@ internal fun GlassTabBar(
         modifier = Modifier
             .fillMaxSize()
             .dropletBar(droplet, selectedTab, enabled = rememberLiquidMotion(), onPick = onSelect)
-            .glass(glass, RoundedCornerShape(33.dp), veil = BAR_VEIL)
+            .glass(glass, RoundedCornerShape(33.dp), veil = barVeil)
             .padding(5.dp)
     ) {
         val step = maxWidth / navEntries.size
         // No tablet sobra lugar, e a letra pode ser um pouco maior. Com a letra do aparelho muito grande, os quatro
-        // nomes encolhem juntos até caber: cortado, "Empréstimos" não se lê.
+        // nomes encolhem juntos até caber: cortado, "Empréstimos" não se lê. A folga é a dos cantos redondos da aba.
         val roomy = maxWidth >= 420.dp
         val label = if (roomy) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall.copy(letterSpacing = (-0.3).sp)
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val widest = navEntries.maxOf { measurer.measure(navLabel(it), label.copy(fontWeight = FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width }
-        val fit = (with(androidx.compose.ui.platform.LocalDensity.current) { step.toPx() } / widest).coerceAtMost(1f)
+        val fit = (with(androidx.compose.ui.platform.LocalDensity.current) { (step - TAB_ROUNDING).toPx() } / widest).coerceAtMost(1f)
         val x by androidx.compose.animation.core.animateDpAsState(step * selectedTab, capsuleSpring, label = "aba atual")
         Capsule(Modifier.graphicsLayer { alpha = 1f - droplet.lift }.offset { IntOffset(x.roundToPx(), 0) }.width(step).fillMaxHeight(), RoundedCornerShape(28.dp))
         Row(Modifier.fillMaxSize().selectableGroup()) {

@@ -171,7 +171,7 @@ internal fun TabletCatalogShowcase(
     /** A fila de lombadas, com a letra daqui e o que fazer ao abrir um livro. */
     spines: (@Composable (TextStyle, (BookEntity) -> Unit) -> Unit)? = null,
     /** O aviso das capas que faltam. */
-    covers: (@Composable () -> Unit)? = null
+    notices: @Composable () -> Unit = {}
 ) {
     val featured = remember(books, loanCounts) { featuredBooks(books, loanCounts) }
     val rows = remember(books, loanCounts) { showcaseRows(books, loanCounts) }
@@ -217,22 +217,27 @@ internal fun TabletCatalogShowcase(
                 LibrarySearchToolbar(query = searchQuery, onQueryChange = onQueryChange, onScan = onScan)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                CatalogFilterBar(
-                    filter = catalogFilter,
-                    shown = orderedBooks.size,
-                    total = books.size,
-                    status = status,
-                    onStatus = onStatus,
-                    onOpen = onOpenFilters,
-                    onChange = onCatalogFilterChange
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    CatalogFilterBar(
+                        filter = catalogFilter,
+                        shown = orderedBooks.size,
+                        total = books.size,
+                        status = status,
+                        onStatus = onStatus,
+                        onOpen = onOpenFilters,
+                        onChange = onCatalogFilterChange
+                    )
+                    if (spines == null) notices()
+                }
             }
 
             // A fila abre o Acervo: até o aviso das capas que faltam vem depois dela.
             if (spines != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
-                spines(MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    spines(MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
+                    notices()
+                }
             }
-            if (covers != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_covers") { covers() }
             if (orderedBooks.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     CatalogEmpty(filtering = !browsing, searching = searchQuery.isNotBlank(), onClear = onClearFilters)

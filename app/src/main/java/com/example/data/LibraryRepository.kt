@@ -2,6 +2,9 @@ package com.example.data
 
 import androidx.room.withTransaction
 import com.example.print.justLent
+import com.example.summary.withFoundSummary
+import com.example.summary.withSummaryOf
+import com.example.summary.withWrittenSummary
 import com.example.sync.SyncBase
 import com.example.sync.SyncKey
 import com.example.sync.SyncKind
@@ -100,8 +103,19 @@ class LibraryRepository(
         return bookDao.insertBook(book.touched())
     }
 
+    /** Só [writeSummary] e [fillSummary] mudam o resumo: a cópia que chega aqui pode ser de antes de ele aparecer. */
     suspend fun updateBook(book: BookEntity) {
-        bookDao.updateBook(book.touched())
+        database.withTransaction { bookDao.updateBook((bookDao.getBookById(book.id)?.let(book::withSummaryOf) ?: book).touched()) }
+    }
+
+    /** Guarda o resumo que alguém escreveu; em branco, tira o que havia. */
+    suspend fun writeSummary(bookId: Int, text: String) {
+        database.withTransaction { bookDao.getBookById(bookId)?.let { bookDao.updateBook(it.withWrittenSummary(text).touched()) } }
+    }
+
+    /** Guarda o resumo que a internet trouxe para [searched]. Não conta como edição: ninguém mexeu no cadastro. */
+    suspend fun fillSummary(searched: BookEntity, text: String) {
+        database.withTransaction { bookDao.getBookById(searched.id)?.withFoundSummary(searched, text)?.let { bookDao.updateBook(it) } }
     }
 
     /**

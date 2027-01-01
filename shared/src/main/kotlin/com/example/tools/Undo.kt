@@ -37,15 +37,15 @@ class UndoStep(val message: String, val before: BackupSnapshot, val after: Backu
     /** Só se nada mudou depois: desfazer por cima de outra mudança poderia apagá-la. */
     fun stillApplies(current: BackupSnapshot) = current.sorted() == after.sorted()
 
-    /** A capa que chegou depois da ação fica: nenhuma ação que se desfaz troca a capa de um livro. */
+    /** A capa e o resumo que chegaram depois da ação ficam: nenhuma ação que se desfaz troca os de um livro. */
     private fun List<BookEntity>.withCoversOf(current: List<BookEntity>): List<BookEntity> {
         val here = current.associateBy { it.id }
-        return map { old -> here[old.id]?.let { old.copy(photoPath = it.photoPath) } ?: old }
+        return map { old -> here[old.id]?.let { old.copy(photoPath = it.photoPath, summary = it.summary, summarySource = it.summarySource) } ?: old }
     }
 
     private fun BackupSnapshot.sorted() = copy(
-        // As capas podem estar chegando da internet enquanto o "Desfazer" está na tela.
-        books = books.map { it.copy(photoPath = null) }.sortedBy { it.id }, loans = loans.sortedBy { it.id }, borrowers = borrowers.sortedBy { it.id },
+        // As capas e os resumos podem estar chegando da internet enquanto o "Desfazer" está na tela.
+        books = books.map { it.copy(photoPath = null, summary = null, summarySource = null) }.sortedBy { it.id }, loans = loans.sortedBy { it.id }, borrowers = borrowers.sortedBy { it.id },
         reservations = reservations.sortedBy { it.id }, shelves = shelves.sortedBy { it.id }, shelfPositions = shelfPositions.sortedBy { it.id },
         weeklySuggestions = weeklySuggestions.sortedBy { it.id },
         // A ação não mexe no inventário, e conferir um livro logo depois não pode impedir de desfazê-la.

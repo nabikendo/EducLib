@@ -34,6 +34,8 @@ sourceSets {
         kotlin.srcDir(generatedVersionDir)
         // Novidades de cada versão (novidades/NOVIDADES.md), mostradas depois de atualizar.
         resources.srcDir("../novidades")
+        // Resumos prontos dos livros mais comuns (resumos/RESUMOS.txt).
+        resources.srcDir("../resumos")
     }
     test { kotlin.srcDir("../shared/src/test/kotlin") }
 }

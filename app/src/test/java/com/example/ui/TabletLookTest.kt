@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -174,11 +175,15 @@ class TabletLookTest {
     private fun absent(tag: String) = rule.onNodeWithTag(tag).assertDoesNotExist()
     private fun tab(name: String) { rule.onNode(hasAnyAncestor(hasTestTag("menu_embaixo")) and hasText(name)).performClick(); rule.waitForIdle() }
     private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
-    /** Os nomes das abas têm de caber inteiros. */
+    /** Os nomes das abas têm de caber inteiros, longe da curva que corta os dois lados de cada aba. */
     private fun namesFit() = listOf("Acervo", "Empréstimos", "Leitores", "Ajustes").forEach { name ->
         val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        rule.onNode(hasAnyAncestor(hasTestTag("menu_embaixo")) and hasText(name), useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
+        val node = rule.onNode(hasAnyAncestor(hasTestTag("menu_embaixo")) and hasText(name), useUnmergedTree = true).fetchSemanticsNode()
+        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
         out.single().multiParagraph.let { assertTrue("$name não coube na barra", it.maxIntrinsicWidth <= it.width) }
+        val tab = generateSequence(node.parent) { it.parent }.first { androidx.compose.ui.semantics.SemanticsProperties.Selected in it.config }.boundsInRoot
+        val side = minOf(node.boundsInRoot.left - tab.left, tab.right - node.boundsInRoot.right)
+        assertTrue("$name encosta na curva da aba: $side", side >= with(rule.density) { 6.dp.toPx() })
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-hdpi") fun theBarStaysBelow_withThePlusBesideIt() {

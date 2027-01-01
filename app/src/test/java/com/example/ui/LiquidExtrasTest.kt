@@ -11,13 +11,17 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,10 +31,15 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.example.glass.glassSource
 import com.example.glass.rememberGlassState
+import com.example.ui.theme.AppMode
+import com.example.ui.theme.Appearance
+import com.example.ui.theme.LibraryForestDeep
+import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryPaper
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +66,37 @@ class LiquidExtrasTest {
                 GlassTabBar(glass, tab, { tab = it }, Modifier.align(Alignment.BottomCenter).padding(10.dp).testTag("barra"))
             }
         }
+    }
+
+    /** As capas passam por baixo da barra: os nomes têm de se ler por cima da mais clara e da mais escura. */
+    @Test fun osNomesSeLeemPorCimaDeQualquerCapa() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun contrast(a: Color, b: Color) = (a.luminance() + .05f to b.luminance() + .05f).let { (x, y) -> maxOf(x, y) / minOf(x, y) }
+        var cover by mutableStateOf(Color.White); var chosen = Color.Black; var other = Color.Black
+        rule.setContent {
+            MyApplicationTheme {
+                chosen = LibraryForestDeep; other = LibraryInk
+                val glass = rememberGlassState()
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().glassSource(glass).background(cover))
+                    GlassTabBar(glass, 0, {}, Modifier.align(Alignment.BottomCenter).padding(10.dp))
+                }
+            }
+        }
+        try {
+            for (mode in listOf(AppMode.CLARO, AppMode.ESCURO)) {
+                rule.runOnUiThread { Appearance.setMode(context, mode) }
+                for (color in listOf(Color.White, Color(0xFFF5F0E1), Color(0xFFFFD400), Color(0xFFD32020), Color(0xFF3C78BE), Color(0xFF206C4B), Color.Black)) {
+                    cover = color; rule.waitForIdle()
+                    val image = rule.onRoot().captureToImage().asAndroidBitmap()
+                    for ((name, ink) in listOf("Acervo" to chosen, "Leitores" to other)) {
+                        val text = rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                        val behind = Color(image.getPixel((text.left - 4).toInt(), text.center.y.toInt()))
+                        assertTrue("$name em $mode sobre $color: ${contrast(ink, behind)}", contrast(ink, behind) >= 4.5f)
+                    }
+                }
+            }
+        } finally { rule.runOnUiThread { Appearance.setMode(context, AppMode.SISTEMA) } }
     }
 
     @Test fun toqueCurtoEscolheAAba() {

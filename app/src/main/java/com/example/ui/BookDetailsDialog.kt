@@ -40,6 +40,14 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
+/** O resumo na ficha, com o livro como está agora: quem abriu a ficha pode ter uma cópia de antes de o resumo chegar. */
+@Composable
+internal fun BookSummary(book: BookEntity, viewModel: LibraryViewModel) {
+    val books by viewModel.allBooks.collectAsStateWithLifecycle()
+    val current = remember(books, book) { books.firstOrNull { it.id == book.id } ?: book }
+    com.example.summary.SummarySection(current, AppPrefs.findSummaries, viewModel::findSummary, { viewModel.writeSummary(book.id, it) })
+}
+
 // ============================================
 // NEW FEATURE: RICH BOOK DETAILS DIALOGUE
 // ============================================
@@ -229,6 +237,8 @@ fun BookDetailsDialog(
                 )
             }
         }
+
+        BookSummary(book, viewModel)
 
         if (bookReservations.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

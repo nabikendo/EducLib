@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionContains
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -78,6 +79,8 @@ class CatalogSpinesTest {
 
     @Test fun arrowsTurnTheBooks_andTheCoverOpensTheRecord() {
         open()
+        // As estantes saem do banco à parte dos livros: o lugar aparece um instante depois.
+        rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodesWithContentDescription("Prateleira 2", substring = true).fetchSemanticsNodes().isNotEmpty() }
         row().assertContentDescriptionContains("Livro 6 de 12: Macunaíma, Literatura · Prateleira 2")
         shot("acervo")
         assertEquals("no celular, a fila continua do mesmo tamanho", with(rule.density) { com.example.room.SPINE_ROW_HEIGHT.roundToPx() }, row().fetchSemanticsNode().size.height)

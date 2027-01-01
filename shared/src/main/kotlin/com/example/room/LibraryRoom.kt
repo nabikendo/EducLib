@@ -187,7 +187,7 @@ fun LibraryRoom(
     animate: Boolean = true, state: RoomState = remember { RoomState() }, coverChanged: (BookEntity) -> Any? = { null }
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val art = rememberCoverArt(coverChanged, loadCover)
+    val art = rememberCoverArt(coverChanged, load = loadCover)
     // O que a pessoa acabou de arrastar vale na hora, sem esperar a gravação voltar.
     val moved = remember { mutableStateMapOf<String, Footprint>() }
     LaunchedEffect(shelves, records) { moved.clear() }

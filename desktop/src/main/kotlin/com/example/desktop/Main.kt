@@ -1127,7 +1127,7 @@ internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?
     var opened by remember { mutableStateOf<BookEntity?>(null) }
     val loadCover: suspend (BookEntity, Int) -> androidx.compose.ui.graphics.ImageBitmap? = { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
     val coverChanges by store.coverChanges.collectAsState()
-    val art = com.example.room.rememberCoverArt({ coverChanges[it.id] }, loadCover)
+    val art = com.example.room.rememberCoverArt({ coverChanges[it.id] }, load = loadCover)
     if (roomOpen) com.example.room.LibraryRoomDialog(
         shelves = sorted, positions = data.positions, books = data.books, records = data.records, loadCover = loadCover, coverChanged = { coverChanges[it.id] },
         actions = com.example.room.RoomActions(

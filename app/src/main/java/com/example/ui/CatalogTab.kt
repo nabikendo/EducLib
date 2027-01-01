@@ -102,26 +102,30 @@ fun CatalogTab(
         )
     }
 
-    val spineArt = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
+    SharedTransitionLayout {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val isTablet = maxWidth >= 600.dp
+    val gridCells = if (isTablet) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1)
+    val splitView = isTablet && maxWidth >= 850.dp
+    val sideMenu = LocalSideMenu.current
+    // No tablet, deitado ou em pé, a fila abre o Acervo, com os livros maiores. A altura é a da janela: o teclado aberto não a encolhe.
+    val rowFirst = isTablet || sideMenu
+    val spineHeight = if (rowFirst) (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .36f).dp.coerceIn(com.example.room.SPINE_ROW_HEIGHT, 300.dp) else com.example.room.SPINE_ROW_HEIGHT
+    val spineDetail = with(androidx.compose.ui.platform.LocalDensity.current) { if (rowFirst) (spineHeight.toPx() * com.example.room.SPINE_BOOK_SHARE / com.example.room.CoverArt.Kind.LARGE.height).coerceIn(1f, 1.6f) else 1f }
+    val spineArt = com.example.room.rememberCoverArt(detail = spineDetail) { book, height -> loadShelfCover(context, book, height) }
     // Na busca, os resultados vêm primeiro.
     val showSpines = searchQuery.isBlank() && orderedBooks.size >= com.example.room.CATALOG_SPINES_MIN
     val spines: @Composable (androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { title, open ->
         com.example.room.CatalogSpines(
             books = orderedBooks, shelves = shelves, positions = positions, art = spineArt, order = selectedCatalogFilter to catalogFilter,
             expanded = AppPrefs.spineRow, onExpand = { AppPrefs.setSpineRow(context, it) }, animate = !AppPrefs.motionReduced(context),
-            onOpen = open, ink = LibraryInk, muted = LibraryMuted, titleStyle = title
+            onOpen = open, ink = LibraryInk, muted = LibraryMuted, titleStyle = title,
+            height = spineHeight, arriving = rowFirst && !viewModel.spinesArrived, onArrived = { viewModel.spinesArrived = true }
         )
     }
-
-    SharedTransitionLayout {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val isTablet = maxWidth >= 600.dp
-    val gridCells = if (isTablet) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1)
-    val splitView = isTablet && maxWidth >= 850.dp
     // Vitrine só ao navegar: busca ou filtro ligado mostra a grade de pôsteres com os resultados.
     val browsing = searchQuery.isBlank() && selectedCatalogFilter == "Todos" &&
         catalogFilter.activeCount == 0 && catalogFilter.sort == com.example.data.BookSort.TITLE
-    val sideMenu = LocalSideMenu.current
     val paneWidth = maxWidth
     Row(modifier = Modifier.fillMaxSize()) {
     if (isTablet) {
@@ -211,12 +215,14 @@ fun CatalogTab(
             )
         }
 
+        fun spineRow() { if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
+            spines(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
+        } }
+        if (rowFirst) spineRow()
         // Na busca, os resultados vêm primeiro.
         if (searchQuery.isBlank()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_covers") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }
 
-        if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
-            spines(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
-        }
+        if (!rowFirst) spineRow()
 
         if (orderedBooks.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {

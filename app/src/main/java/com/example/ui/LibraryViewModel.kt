@@ -22,6 +22,8 @@ class BookForm(val draft: BookToFind? = null, val bookId: Int? = null)
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     /** Filtros do Acervo. Ficam aqui para não se perderem ao editar um livro ou trocar de aba. */
     var catalogFilter by androidx.compose.runtime.mutableStateOf(com.example.data.CatalogFilter())
+    /** A fila de livros do tablet entra deslizando uma vez por abertura do app, e não a cada troca de aba. */
+    var spinesArrived = false
 
     private val _studentLoanDays = MutableStateFlow(7L)
     val studentLoanDays: StateFlow<Long> = _studentLoanDays.asStateFlow()

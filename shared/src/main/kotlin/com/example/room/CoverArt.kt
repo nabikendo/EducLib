@@ -51,14 +51,17 @@ import kotlinx.coroutines.yield
 /**
  * As capas dos livros para as telas de estante. [load] devolve a foto, com mais ou menos a altura pedida em pixels.
  * [changed] é o que muda quando a foto troca sem o cadastro mudar, como no computador.
+ *
+ * [detail] é quantas vezes maior que o normal a tela desenha os livros: as figuras saem maiores e são guardadas em menor
+ * número, para ocupar a mesma memória.
  */
 @Composable
-fun rememberCoverArt(changed: (BookEntity) -> Any? = { null }, load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt {
+fun rememberCoverArt(changed: (BookEntity) -> Any? = { null }, detail: Float = 1f, load: suspend (BookEntity, Int) -> ImageBitmap?): CoverArt {
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val scope = rememberCoroutineScope()
     val loader by rememberUpdatedState(load)
     val stamp by rememberUpdatedState(changed)
-    return remember { CoverArt(measurer, scope, { stamp(it) }) { book, height -> loader(book, height) } }
+    return remember(detail) { CoverArt(measurer, scope, { stamp(it) }, detail) { book, height -> loader(book, height) } }
 }
 
 /**
@@ -71,6 +74,7 @@ class CoverArt(
     private val measurer: TextMeasurer,
     private val scope: CoroutineScope,
     private val changed: (BookEntity) -> Any? = { null },
+    private val detail: Float = 1f,
     /** A foto do livro com mais ou menos essa altura em pixels; null se não houver. */
     private val load: suspend (BookEntity, Int) -> ImageBitmap?
 ) {
@@ -78,12 +82,16 @@ class CoverArt(
         SMALL(132, 90, 700), LARGE(380, 258, 70), SPINE(380, 42, 260)
     }
 
+    private fun tall(kind: Kind) = (kind.height * detail).roundToInt()
+    private fun wide(kind: Kind) = (kind.width * detail).roundToInt()
+    private fun keep(kind: Kind) = (kind.keep / (detail * detail)).roundToInt()
+
     /** Uma figura pronta e do que ela foi feita. Sem figura, é porque não deu para fazer: não adianta tentar de novo. */
     private class Art(val stamp: String, val image: ImageBitmap?)
     private class Drawer(val max: Int) : LinkedHashMap<Int, Art>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Art>?) = size > max
     }
-    private val ready = Kind.entries.associateWith { Drawer(it.keep) }
+    private val ready = Kind.entries.associateWith { Drawer(keep(it)) }
     private val asked = Kind.entries.associateWith { HashSet<Int>() }
     private val tones = HashMap<Int, Color>()
     private val queue = LinkedHashMap<Pair<Kind, Int>, BookEntity>()
@@ -104,7 +112,7 @@ class CoverArt(
 
     fun get(book: BookEntity, kind: Kind): ImageBitmap? = synchronized(lock) {
         val had = ready.getValue(kind)[book.id]
-        if (had?.stamp != stamp(book) && asked.getValue(kind).let { it.size < kind.keep * 9 / 10 && it.add(book.id) || book.id in it }) {
+        if (had?.stamp != stamp(book) && asked.getValue(kind).let { it.size < keep(kind) * 9 / 10 && it.add(book.id) || book.id in it }) {
             if ((kind to book.id) !in queue) { queue[kind to book.id] = book; start() }
         } else asked.getValue(kind).add(book.id)
         // Enquanto a nova não chega, vale a antiga: mudar o livro de lugar não faz a capa piscar.
@@ -122,7 +130,7 @@ class CoverArt(
                 // O que está na frente dos olhos vem antes das miniaturas do resto da sala.
                 val batch = synchronized(lock) { queue.entries.sortedBy { it.key.first == Kind.SMALL }.take(10).map { it.key to it.value } }
                 // As fotos abrem juntas; a pintura é uma de cada vez, nesta thread.
-                val photos = coroutineScope { batch.map { (name, book) -> async(Dispatchers.Default) { runCatching { load(book, name.first.height) }.getOrNull() } }.awaitAll() }
+                val photos = coroutineScope { batch.map { (name, book) -> async(Dispatchers.Default) { runCatching { load(book, tall(name.first)) }.getOrNull() } }.awaitAll() }
                 batch.forEachIndexed { i, (name, book) ->
                     val kind = name.first; val photo = photos[i]
                     val art = runCatching {
@@ -197,8 +205,8 @@ class CoverArt(
     }
 
     private fun paint(book: BookEntity, kind: Kind, photo: ImageBitmap?): ImageBitmap {
-        val art = ImageBitmap(kind.width, kind.height)
-        val size = Size(kind.width.toFloat(), kind.height.toFloat())
+        val art = ImageBitmap(wide(kind), tall(kind))
+        val size = Size(art.width.toFloat(), art.height.toFloat())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(art), size) {
             when {
                 kind == Kind.SPINE -> spine(book, tone(book), photo)

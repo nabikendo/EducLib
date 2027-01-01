@@ -31,6 +31,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -79,6 +80,7 @@ class CatalogSpinesTest {
         open()
         row().assertContentDescriptionContains("Livro 6 de 12: Macunaíma, Literatura · Prateleira 2")
         shot("acervo")
+        assertEquals("no celular, a fila continua do mesmo tamanho", with(rule.density) { com.example.room.SPINE_ROW_HEIGHT.roundToPx() }, row().fetchSemanticsNode().size.height)
         rule.onNodeWithContentDescription("Próximo livro").performClick()
         rule.onNodeWithContentDescription("Próximo livro").performClick()
         rule.waitForIdle()

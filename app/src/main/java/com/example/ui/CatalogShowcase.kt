@@ -59,10 +59,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -227,11 +228,11 @@ internal fun TabletCatalogShowcase(
                 )
             }
 
-            if (covers != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_covers") { covers() }
-            fun spineRow() { if (spines != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
+            // A fila abre o Acervo: até o aviso das capas que faltam vem depois dela.
+            if (spines != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
                 spines(MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), onBookClick)
-            } }
-            if (!browsing) spineRow()
+            }
+            if (covers != null) item(span = { GridItemSpan(maxLineSpan) }, key = "catalog_covers") { covers() }
             if (orderedBooks.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     CatalogEmpty(filtering = !browsing, searching = searchQuery.isNotBlank(), onClear = onClearFilters)
@@ -262,7 +263,6 @@ internal fun TabletCatalogShowcase(
                         }
                     }
                 }
-                spineRow()
                 rows.forEach { row ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "row_${row.title}") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -349,18 +349,21 @@ private fun ShowcaseSectionTitle(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Capa do pôster: a foto real quando existe; senão, capa tipográfica na cor da lombada do livro. */
+/** A foto da capa, ou null quando o livro não tem uma que abra. */
 @Composable
-private fun PosterCover(book: BookEntity, modifier: Modifier = Modifier, large: Boolean = false) {
-    val tone = remember(book.title, book.author) { bookSpineTone(book.title, book.author) }
-    val photoModel: Any? = remember(book.photoPath) {
-        val path = book.photoPath
-        when {
-            path.isNullOrBlank() -> null
-            path.startsWith("http") -> path
-            else -> File(path).takeIf { it.exists() }
-        }
+private fun rememberPhoto(book: BookEntity): Any? = remember(book.photoPath) {
+    val path = book.photoPath
+    when {
+        path.isNullOrBlank() -> null
+        path.startsWith("http") -> path
+        else -> File(path).takeIf { it.exists() }
     }
+}
+
+/** Capa do pôster: a foto real quando existe; senão, a cor da lombada do livro, e o cartão escreve o título em [CoverText]. */
+@Composable
+private fun PosterCover(book: BookEntity, photoModel: Any?, modifier: Modifier = Modifier, large: Boolean = false) {
+    val tone = remember(book.title, book.author) { bookSpineTone(book.title, book.author) }
     Box(modifier = modifier.background(Brush.verticalGradient(listOf(lerp(tone, Color.White, 0.14f), tone, lerp(tone, Color.Black, 0.3f))))) {
         if (photoModel != null) {
             AsyncImage(
@@ -370,45 +373,63 @@ private fun PosterCover(book: BookEntity, modifier: Modifier = Modifier, large: 
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            // Lombada à esquerda e título serifado: a capa sem foto continua sendo uma capa.
+            // Lombada à esquerda: a capa sem foto continua sendo uma capa.
             Box(
                 modifier = Modifier.align(Alignment.CenterStart).width(if (large) 10.dp else 7.dp)
                     .fillMaxHeight().background(Color.Black.copy(alpha = 0.22f))
             )
-            Column(
-                modifier = Modifier.fillMaxSize()
-                    .padding(start = if (large) 26.dp else 18.dp, end = 14.dp, top = if (large) 24.dp else 16.dp, bottom = 14.dp)
-                    .clearAndSetSemantics {}
-            ) {
-                if (book.genre.isNotBlank()) {
-                    Text(
-                        book.genre.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.75f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                Text(
-                    book.title,
-                    style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = if (large) 5 else 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    book.author,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
         }
+    }
+}
+
+/** O título sobre a capa. Uma palavra mais larga que o cartão diminui a letra, em vez de quebrar no meio. */
+@Composable
+private fun CoverTitle(title: String, style: TextStyle, maxLines: Int, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
+    val bold = style.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val fit = remember(title, bold, maxWidth, LocalDensity.current) {
+        val widest = title.split(' ').maxOf { measurer.measure(it, bold, softWrap = false, maxLines = 1).size.width }
+        (constraints.maxWidth * 0.99f / widest.coerceAtLeast(1)).coerceIn(0.6f, 1f)
+    }
+    Text(
+        title,
+        style = if (fit < 1f) bold.copy(fontSize = bold.fontSize * fit, lineHeight = bold.lineHeight * fit) else bold,
+        color = OnCover,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/**
+ * O que a capa sem foto traz escrito: gênero, título e autor. Ocupa o espaço que sobra acima do rodapé do cartão, e o
+ * título encurta antes de encostar nele, mesmo com a letra do aparelho grande. [genre] é false quando o selo de atraso
+ * está naquele canto.
+ */
+@Composable
+private fun CoverText(book: BookEntity, byline: String, genre: Boolean, modifier: Modifier = Modifier, large: Boolean = false) {
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            if (genre) book.genre.uppercase() else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(8.dp))
+        CoverTitle(
+            book.title,
+            style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+            maxLines = if (large) 5 else 4,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            byline,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = if (large) 2 else 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -449,6 +470,7 @@ private fun HeroPosterCard(
     onDelete: () -> Unit
 ) {
     var showActions by remember(book.id) { mutableStateOf(false) }
+    val photo = rememberPhoto(book)
     Box(
         modifier = Modifier
             .width(width)
@@ -457,7 +479,7 @@ private fun HeroPosterCard(
             .clickable(onClickLabel = "Ver detalhes de ${book.title}") { onClick() }
             .testTag("book_card_${book.title}")
     ) {
-        PosterCover(book, modifier = Modifier.fillMaxSize(), large = true)
+        PosterCover(book, photo, modifier = Modifier.fillMaxSize(), large = true)
         // Gradiente sob o texto: título legível sobre qualquer capa, clara ou escura.
         Box(
             modifier = Modifier.fillMaxSize().background(
@@ -473,23 +495,20 @@ private fun HeroPosterCard(
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                book.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = OnCover,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                listOf(book.author, book.year.takeIf { it > 0 }?.toString(), book.genre.ifBlank { null })
-                    .filterNotNull().joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = OnCoverMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (photo == null) CoverText(
+                book, listOfNotNull(book.author, book.year.takeIf { it > 0 }?.toString()).joinToString(" · "), genre = !isOverdue,
+                Modifier.weight(1f).padding(top = 6.dp), large = true
+            ) else {
+                CoverTitle(book.title, MaterialTheme.typography.headlineSmall, maxLines = 2)
+                Text(
+                    listOf(book.author, book.year.takeIf { it > 0 }?.toString(), book.genre.ifBlank { null })
+                        .filterNotNull().joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnCoverMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 availabilityLabel(book),
                 style = MaterialTheme.typography.labelLarge,
@@ -549,6 +568,7 @@ private fun PosterCard(
     shelfText: String? = null,
     onClick: () -> Unit
 ) {
+    val photo = rememberPhoto(book)
     Box(
         modifier = Modifier
             .then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
@@ -557,7 +577,7 @@ private fun PosterCard(
             .clickable(onClickLabel = "Ver detalhes de ${book.title}") { onClick() }
             .testTag("book_card_${book.title}")
     ) {
-        PosterCover(book, modifier = Modifier.fillMaxSize())
+        PosterCover(book, photo, modifier = Modifier.fillMaxSize())
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -572,22 +592,16 @@ private fun PosterCard(
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                book.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = OnCover,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                book.author,
-                style = MaterialTheme.typography.bodySmall,
-                color = OnCoverMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (photo == null) CoverText(book, book.author, genre = !isOverdue, Modifier.weight(1f).padding(top = 4.dp)) else {
+                CoverTitle(book.title, MaterialTheme.typography.titleSmall, maxLines = 2)
+                Text(
+                    book.author,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnCoverMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 listOf(availabilityLabel(book), shelfText).filterNotNull().joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,

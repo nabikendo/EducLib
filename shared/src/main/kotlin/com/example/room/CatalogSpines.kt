@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.BookEntity
 import com.example.data.ShelfEntity
@@ -38,7 +39,8 @@ const val CATALOG_SPINES_MIN = 4
 fun CatalogSpines(
     books: List<BookEntity>, shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>, art: CoverArt, order: Any,
     expanded: Boolean, onExpand: (Boolean) -> Unit, animate: Boolean, onOpen: (BookEntity) -> Unit, modifier: Modifier = Modifier,
-    ink: Color = LibraryInk, muted: Color = LibraryMuted, titleStyle: TextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+    ink: Color = LibraryInk, muted: Color = LibraryMuted, titleStyle: TextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    height: Dp = SPINE_ROW_HEIGHT, arriving: Boolean = false, onArrived: () -> Unit = {}
 ) = Column(modifier.fillMaxWidth()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Fila de livros", Modifier.weight(1f).semantics { heading() }, style = titleStyle, color = ink)
@@ -50,6 +52,6 @@ fun CatalogSpines(
         val items = remember(books, shelves, positions) {
             books.map { book -> SpineItem(book) { shelfPlaceText(book, shelves, positions) ?: book.location.trim() } }
         }
-        SpineRow(items, art, startAt = null, animate = animate, onOpen = onOpen, alone = true, ink = ink, muted = muted)
+        SpineRow(items, art, startAt = null, animate = animate, onOpen = onOpen, alone = true, ink = ink, muted = muted, height = height, arriving = arriving, onArrived = onArrived)
     }
 }

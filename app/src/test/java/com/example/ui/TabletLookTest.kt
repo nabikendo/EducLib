@@ -3,6 +3,8 @@ package com.example.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.captureToImage
@@ -104,6 +106,32 @@ class TabletLookTest {
         open(AppMode.CLARO, 10)
         rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(5); rule.waitForIdle(); shot("rolado")
         rule.onAllNodesWithTag("book_card_Dom Casmurro").onFirst().performClick(); rule.waitForIdle(); shot("detalhes")
+    }
+
+    /** A fila abre o Acervo, inteira e grande, antes dos destaques. É a tela do tablet de quem pediu: 1920 × 1200, com a letra grande. */
+    private fun rowFirst(name: String) {
+        open(AppMode.CLARO, 10); shot(name)
+        val row = rule.onNodeWithTag("spine_row").fetchSemanticsNode()
+        assertTrue("a fila do tablet é maior que a do celular", row.size.height > 1.35f * with(rule.density) { com.example.room.SPINE_ROW_HEIGHT.toPx() })
+        assertTrue("cabe inteira sem rolar, com o título embaixo", row.boundsInRoot.height >= row.size.height - 1 && row.boundsInRoot.bottom < rule.onRoot().fetchSemanticsNode().size.height)
+        rule.onNodeWithContentDescription("Próximo livro").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Destaques").fetchSemanticsNodes().all { it.boundsInRoot.top > row.boundsInRoot.bottom })
+    }
+    @Test @Config(qualifiers = "w1280dp-h800dp-hdpi") fun theBookRowComesFirst_andIsBig() = rowFirst("fila-primeiro")
+    @Test @Config(qualifiers = "w1280dp-h800dp-hdpi", fontScale = 1.3f) fun theBookRowComesFirst_withLargeText() = rowFirst("fila-letra-grande")
+    @Test @Config(qualifiers = "w800dp-h1280dp-hdpi") fun theBookRowComesFirst_upright() = rowFirst("fila-em-pe")
+
+    /** Sem foto, o título é a capa; o cartão não pode escrevê-lo de novo por cima. */
+    @Test @Config(qualifiers = "w1280dp-h800dp-hdpi", fontScale = 1.3f) fun aBookWithoutAPhoto_saysItsTitleOnce() {
+        open(AppMode.CLARO, 10)
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(5); rule.waitForIdle(); shot("sem-foto")
+        val card = rule.onAllNodesWithTag("book_card_Dom Casmurro", useUnmergedTree = true).onFirst()
+        val texts = card.fetchSemanticsNode().let { n -> generateSequence(listOf(n)) { l -> l.flatMap { it.children }.ifEmpty { null } }.flatten().toList() }
+            .mapNotNull { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()?.let { it to n.boundsInRoot } }
+        assertEquals(1, texts.count { it.first == "Dom Casmurro" })
+        // Nenhum texto do cartão encosta em outro.
+        val lines = texts.filter { it.first.isNotBlank() }.sortedBy { it.second.top }
+        lines.zipWithNext().forEach { (a, b) -> assertTrue("${a.first} por cima de ${b.first}", a.second.bottom <= b.second.top + 1f) }
     }
 
     /** Em pé, o menu deixa o Acervo estreito, e o botão de adicionar sumia. */

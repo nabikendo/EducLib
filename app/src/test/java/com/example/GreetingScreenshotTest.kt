@@ -63,6 +63,11 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
 
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    /** A aparência é uma só para o aplicativo inteiro: sem isto, o teste seguinte abriria com o último tema daqui. */
+    @org.junit.After fun restore() {
+        Appearance.setStyle(rule.activity, AppStyle.VIDRO); Appearance.setMode(rule.activity, AppMode.SISTEMA); Appearance.setAccent(rule.activity, EducAccent.VERDE)
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/telas/$style-$mode-$name.png")

@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryForestDeep
 import com.example.ui.theme.LibraryInk
+import com.example.ui.theme.readableWith
 
 
 /** As quatro áreas do app. Os mesmos nomes no tablet e no celular. O ícone cheio marca a atual. */
@@ -118,9 +120,10 @@ private val capsuleSpring = androidx.compose.animation.core.spring<androidx.comp
 /** A gota que marca o item atual e escorrega até o próximo. Um só objeto se movendo, não dois piscando. */
 @Composable
 private fun Capsule(modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
-    val dark = com.example.ui.theme.EducColors.current.isDark
-    Box(modifier.clip(shape).background(if (dark) Color.White.copy(alpha = 0.13f) else LibraryInk.copy(alpha = 0.08f)))
+    Box(modifier.clip(shape).background(capsuleTint(com.example.ui.theme.EducColors.current)))
 }
+
+private fun capsuleTint(colors: com.example.ui.theme.EducPalette) = if (colors.isDark) Color.White.copy(alpha = 0.13f) else colors.ink.copy(alpha = 0.08f)
 
 /**
  * Barra lateral do tablet: um painel de vidro que flutua sobre o conteúdo. Texto e ícones em tinta,
@@ -193,6 +196,20 @@ internal fun GlassSidebar(
 /** Vidro da barra de abas: denso o bastante para ler o nome da aba por cima da capa mais escura ou mais clara. */
 internal val barVeil: Float @Composable get() = if (com.example.ui.theme.EducColors.current.isDark) 0.80f else 0.72f
 
+/**
+ * [color] mudada só o necessário para ter contraste [min] na aba escolhida, com uma capa branca ou uma preta passando por baixo do vidro.
+ * O destaque foi feito para o fundo dele, e nem toda cor que a pessoa escolhe se lê sobre o vidro, ainda mais as do papel de parede.
+ * O [min] fica um pouco acima do pedido, 4,5 na letra e 3 no ícone, porque a tela arredonda as cores.
+ */
+@Composable
+private fun onLitTab(color: Color, min: Double): Color {
+    val colors = com.example.ui.theme.EducColors.current
+    val veil = barVeil
+    return androidx.compose.runtime.remember(color, colors, veil) {
+        color.readableWith(listOf(Color.White, Color.Black).map { cover -> capsuleTint(colors).compositeOver(colors.surface.copy(alpha = veil).compositeOver(cover)) }, min)
+    }
+}
+
 /** Na altura do nome, a curva dos dois lados da aba já tomou isto da largura. */
 internal val TAB_ROUNDING = 14.dp
 
@@ -224,6 +241,8 @@ internal fun GlassTabBar(
         val widest = navEntries.maxOf { measurer.measure(navLabel(it), label.copy(fontWeight = FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width }
         val fit = (with(androidx.compose.ui.platform.LocalDensity.current) { (step - TAB_ROUNDING).toPx() } / widest).coerceAtMost(1f)
         val x by androidx.compose.animation.core.animateDpAsState(step * selectedTab, capsuleSpring, label = "aba atual")
+        val litName = onLitTab(LibraryForestDeep, 4.6)
+        val litIcon = onLitTab(LibraryForest, 3.1)
         Capsule(Modifier.graphicsLayer { alpha = 1f - droplet.lift }.offset { IntOffset(x.roundToPx(), 0) }.width(step).fillMaxHeight(), RoundedCornerShape(28.dp))
         Row(Modifier.fillMaxSize().selectableGroup()) {
             navEntries.forEach { entry ->
@@ -241,14 +260,14 @@ internal fun GlassTabBar(
                 ) {
                     Icon(
                         if (shown) entry.selectedIcon else entry.icon, contentDescription = null,
-                        tint = if (shown) LibraryForest else LibraryInk, modifier = Modifier.size(24.dp)
+                        tint = if (shown) litIcon else LibraryInk, modifier = Modifier.size(24.dp)
                     )
                     Text(
                         navLabel(entry),
                         style = label,
                         fontSize = label.fontSize * fit,
                         fontWeight = if (shown) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (shown) LibraryForestDeep else LibraryInk,
+                        color = if (shown) litName else LibraryInk,
                         maxLines = 1,
                         softWrap = false,
                         textAlign = TextAlign.Center

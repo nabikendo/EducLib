@@ -94,48 +94,77 @@ class DeskRulesTest {
         assertTrue(s.reader.isEmpty() && s.note!!.contains("202400"))
     }
 
-    @Test fun lendCamera_goesOnUntilSomethingNeedsThePerson() {
+    private fun ScanReply.says() = listOf(title, detail, next, tally)
+
+    @Test fun lendCamera_staysOpen_andSaysWhatHappenedAndWhatIsNext() {
         val people = listOf(ana, rui)
         val s = LendState()
-        assertTrue(s.scanNext("2024001", people, books, emptyList(), now)!!.startsWith("Ana Conceição"))
-        assertTrue(s.scanNext("9788535914061", people, books, emptyList(), now)!!.contains("1 livro"))
-        assertNotNull("a câmera ainda apontada para o mesmo livro", s.scanNext("9788535914061", people, books, emptyList(), now))
+        fun read(code: String) = s.scanNext(code, people, books, emptyList(), now).also { assertFalse("quem empresta é que diz quando acabou", it.done) }
+        read("2024001").let { assertEquals(ScanReply.Kind.OK, it.kind); assertEquals(listOf("Ana Conceição", "Agora leia os livros", null), listOf(it.title, it.next, it.tally)); assertNull(it.book) }
+        read("9788535914061").let { assertEquals(listOf("Capitães da Areia", "Para Ana Conceição", "Leia outro livro ou toque em Concluir", "1 livro"), it.says()); assertEquals(areia, it.book) }
+        read("9788535914061").let { assertEquals("a câmera ainda apontada para o mesmo livro", ScanReply.Kind.AGAIN, it.kind); assertEquals("Já está na lista", it.detail) }
         assertNull(s.note)
-        assertTrue(s.scanNext("Memorias Postumas de", people, books, emptyList(), now)!!.contains("2 livros"))
-        assertNull("livro sem exemplar volta para a janela", s.scanNext("Iracema", people, books, emptyList(), now))
-        assertNotNull(s.note)
-        assertEquals(listOf(DeskItem(1), DeskItem(2)), s.items)
+        assertEquals("2 livros", read("Memorias Postumas de").tally)
+        read("Iracema").let { assertEquals(ScanReply.Kind.PROBLEM, it.kind); assertEquals(listOf("Iracema", "Não tem exemplar disponível", "Leia outro livro ou toque em Concluir", "2 livros"), it.says()) }
+        assertNotNull("quem fecha a câmera ainda vê o motivo", s.note)
+        read("xyz").let { assertEquals(ScanReply.Kind.PROBLEM, it.kind); assertEquals("Código sem cadastro", it.title); assertTrue(it.detail.contains("xyz")) }
+        read("9788535902778").let { assertEquals("ISBN de um livro que falta cadastrar", "Livro fora do acervo", it.title); assertEquals("ISBN 9788535902778", it.detail) }
+        assertEquals("nenhum problema tira o que já estava na lista", listOf(DeskItem(1), DeskItem(2)), s.items)
 
-        assertNull("leitor bloqueado", LendState().scanNext("2024001", listOf(ana.copy(blockedUntil = now + day)), books, emptyList(), now))
-        assertNull("acima do limite", LendState(areia).scanNext("2024001", people, books, listOf(loan(1, memorias, ana, now + day)), now, studentLimit = 1))
-        assertNull(LendState().scanNext("xyz", people, books, emptyList(), now))
-        assertTrue("livro antes da carteirinha", LendState().scanNext("9788535914061", people, books, emptyList(), now)!!.contains("carteirinha"))
+        val first = LendState().scanNext("9788535914061", people, books, emptyList(), now)
+        assertEquals("livro antes da carteirinha", listOf("Capitães da Areia", "Na lista", "Leia a carteirinha ou outro livro", "1 livro"), first.says())
+        val twins = LendState().scanNext("2024001", listOf(ana, ana.copy(id = 5, name = "Outra")), books, emptyList(), now)
+        assertEquals(ScanReply.Kind.PROBLEM, twins.kind); assertTrue(twins.title.isNotBlank() && twins.detail.isNotBlank())
+    }
+
+    @Test fun lendCamera_tellsWhenTheReaderCannotBorrow() {
+        val blocked = LendState().scanNext("2024001", listOf(ana.copy(blockedUntil = now + day)), books, emptyList(), now)
+        assertEquals(ScanReply.Kind.PROBLEM, blocked.kind)
+        assertEquals(listOf("Não dá para emprestar", "Ana Conceição está bloqueado(a) por atraso.", "Leia outra carteirinha ou feche a câmera", null), blocked.says())
+        val full = LendState(areia).scanNext("2024001", listOf(ana, rui), books, listOf(loan(1, memorias, ana, now + day)), now, studentLimit = 1)
+        assertEquals("acima do limite", ScanReply.Kind.PROBLEM, full.kind)
+        assertEquals("Toque em Concluir para resolver na lista", full.next)
     }
 
     @Test fun returnCard_marksTheOnlyBook_andSettlesWhoseCopyItIs() {
         val people = listOf(ana, rui)
         val loans = listOf(loan(1, areia, ana, now + day), loan(2, areia, rui, now + day), loan(3, memorias, rui, now - day))
         val one = ReturnState()
-        assertNull("tudo marcado: falta só confirmar", one.scanNext("2024001", people, books, loans, now))
+        one.scanNext("2024001", people, books, loans, now).let { assertTrue("tudo marcado: falta só confirmar", it.done); assertEquals(listOf("Ana Conceição", "1 livro marcado"), listOf(it.title, it.detail)) }
         assertEquals(listOf(1), one.chosen.map { it.id })
 
         val two = ReturnState()
-        assertTrue(two.scanNext("Rui Costa", people, books, loans, now)!!.contains("2 livros"))
+        two.scanNext("Rui Costa", people, books, loans, now).let { assertFalse(it.done); assertEquals(listOf("Rui Costa", "Está com 2 livros", "Leia os livros devolvidos", null), it.says()) }
         assertTrue("com dois livros, só o que voltou é marcado", two.chosen.isEmpty())
-        assertTrue(two.scanNext("Memorias Postumas de", people, books, loans, now)!!.contains("1 livro marcado"))
-        assertNotNull(two.scanNext("Memorias Postumas de", people, books, loans, now))
-        assertNull(two.scanNext("9788535914061", people, books, loans, now))
+        two.scanNext("Memorias Postumas de", people, books, loans, now).let { assertFalse(it.done); assertEquals(listOf("Falta 1 livro de Rui Costa", "1 livro"), listOf(it.detail, it.tally)) }
+        assertEquals(ScanReply.Kind.AGAIN, two.scanNext("Memorias Postumas de", people, books, loans, now).kind)
+        two.scanNext("9788535914061", people, books, loans, now).let { assertTrue("era o último", it.done); assertEquals("2 livros", it.tally) }
         assertEquals(listOf(3, 2), two.chosen.map { it.id })
 
         val bookFirst = ReturnState()
-        assertTrue(bookFirst.scanNext("9788535914061", people, books, loans, now)!!.contains("carteirinha"))
+        bookFirst.scanNext("9788535914061", people, books, loans, now).let { assertEquals(ScanReply.Kind.AGAIN, it.kind); assertEquals("Leia a carteirinha de quem devolve", it.next); assertNull(it.tally) }
         assertNull(bookFirst.note)
-        bookFirst.scanNext("Rui Costa", people, books, loans, now)
+        bookFirst.scanNext("Rui Costa", people, books, loans, now).let { assertFalse(it.done); assertEquals("1 livro marcado, falta 1", it.detail) }
         assertEquals("o livro lido antes entra com a carteirinha", listOf(2), bookFirst.chosen.map { it.id })
 
         val nobody = ReturnState()
-        assertNull(nobody.scanNext("2024001", people, books, emptyList(), now))
+        nobody.scanNext("2024001", people, books, emptyList(), now).let { assertEquals(ScanReply.Kind.PROBLEM, it.kind); assertEquals(listOf("Ana Conceição", "Não está com nenhum livro"), listOf(it.title, it.detail)) }
         assertTrue(nobody.note!!.contains("não está com nenhum livro"))
+    }
+
+    @Test fun returnCamera_withoutCards_readsAPileFromSeveralPeople() {
+        val people = listOf(ana, rui)
+        val loans = listOf(loan(1, areia, ana, now + day), loan(3, memorias, rui, now - day))
+        val s = ReturnState()
+        fun read(code: String) = s.scanNext(code, people, books, loans, now).also { assertFalse(it.done) }
+        assertEquals(listOf("Capitães da Areia", "De Ana Conceição", "Leia o próximo ou toque em Concluir", "1 livro"), read("9788535914061").says())
+        assertEquals(listOf("Memórias Póstumas de Brás Cubas", "De Rui Costa", "Leia o próximo ou toque em Concluir", "2 livros"), read("Memorias Postumas de").says())
+        read("Iracema").let { assertEquals(ScanReply.Kind.PROBLEM, it.kind); assertEquals("Não está emprestado", it.detail); assertEquals("2 livros", it.tally) }
+        assertEquals(listOf(1, 3), s.chosen.map { it.id })
+        // Com o exemplar de um aluno já escolhido na lista, ler outro igual marca o do segundo: não é repetição.
+        val same = listOf(loan(1, areia, ana, now + day), loan(2, areia, rui, now + day))
+        val t = ReturnState().apply { chosen = loanOptions(same.take(1), now) }
+        t.scanNext("9788535914061", people, books, same, now).let { assertEquals(ScanReply.Kind.OK, it.kind); assertEquals("De Rui Costa", it.detail) }
     }
 
     @Test fun search_ignoresAccents_ranksStarts_andMarksTheMatch() {

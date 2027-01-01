@@ -120,7 +120,8 @@ internal fun DeskModePage(viewModel: LibraryViewModel) {
         },
         modifier = Modifier.background(LibraryPaper).safeDrawingPadding(), calendar = records.calendar,
         camera = { onCode ->
-            val scan = rememberSequentialScan(onCode)
+            // As fotos do aparelho são de quem cuida dele, e não do monitor que está no balcão.
+            val scan = rememberLiveScanner(ScanTarget.DESK.copy(gallery = false), onCode)
             // Mesa vazia: ler é o que vem agora, então o botão leva a cor. Depois ele cede a vez ao de confirmar.
             Button(
                 onClick = scan, enabled = !state.saving, shape = EducShapes.control,

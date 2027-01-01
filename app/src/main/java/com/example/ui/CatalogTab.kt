@@ -70,7 +70,6 @@ fun CatalogTab(
     var printingLabels by remember { mutableStateOf(false) }
     val loanCounts = remember(loans) { loans.groupingBy { it.bookId }.eachCount() }
 
-    val scan = rememberCodeScanner { code -> viewModel.searchBooks(code) }
     val activeLoanBookIds = remember(loans) { loans.filter { it.returnDate == null }.map { it.bookId }.toSet() }
     val overdueBookIds = remember(loans) {
         loans.filter { it.returnDate == null && it.calculatedIsOverdue() }.map { it.bookId }.toSet()
@@ -90,6 +89,16 @@ fun CatalogTab(
         )
     }
     var selectedDetailBookId by rememberSaveable { mutableStateOf<Int?>(null) }
+    // A lista da tela pode estar filtrada; a câmera procura no acervo inteiro.
+    val allBooks by viewModel.allBooks.collectAsStateWithLifecycle()
+    val allBorrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    val scan = rememberLiveScanner(ScanTarget.CATALOG) { code ->
+        catalogReply(
+            code, allBorrowers, allBooks,
+            onLend = { showDialogForLoanBook = it }, onOpen = { showBookDetailsDialog = it },
+            onRegister = { viewModel.bookForm = BookForm(com.example.data.BookToFind(it), search = true) }, onSearch = viewModel::searchBooks
+        )
+    }
     val selectedDetailBook = books.firstOrNull { it.id == selectedDetailBookId }
 
     if (printingLabels) PrintLabelsDialog(orderedBooks) { printingLabels = false }
@@ -137,7 +146,7 @@ fun CatalogTab(
             browsing = browsing,
             searchQuery = searchQuery,
             onQueryChange = { viewModel.searchBooks(it) },
-            onScan = { scan(ScanTarget("Aponte a câmera para o código do livro")) },
+            onScan = scan,
             status = selectedCatalogFilter,
             onStatus = { selectedCatalogFilter = it },
             catalogFilter = catalogFilter,
@@ -202,7 +211,7 @@ fun CatalogTab(
             LibrarySearchToolbar(
                 query = searchQuery,
                 onQueryChange = { viewModel.searchBooks(it) },
-                onScan = { scan(ScanTarget("Aponte a câmera para o código do livro")) }
+                onScan = scan
             )
         }
 
@@ -353,12 +362,7 @@ fun CatalogTab(
                         Text(book.author, style = MaterialTheme.typography.bodyLarge, color = ThemeSecondaryText)
                     }
                     Text(
-                        text = when {
-                            book.totalQuantity == 0 -> "Sem exemplares"
-                            book.availableQuantity <= 0 -> "Esgotado"
-                            book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
-                            else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
-                        }.replace("1 disponíveis", "1 disponível"),
+                        text = availabilityText(book),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (book.availableQuantity > 0) StatusAvailableGreenText else StatusOverdueRedText
                     )
@@ -587,12 +591,7 @@ fun BookCard(
                 // Estado em texto e cor juntos: a cor sozinha não pode carregar a informação.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = when {
-                            book.totalQuantity == 0 -> "Sem exemplares"
-                            book.availableQuantity <= 0 -> "Esgotado"
-                            book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
-                            else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
-                        }.replace("1 disponíveis", "1 disponível"),
+                        text = availabilityText(book),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (book.availableQuantity > 0) StatusAvailableGreenText else StatusOverdueRedText,
                         maxLines = 1,

@@ -149,7 +149,7 @@ private const val CLOCK_MS = 30_000L
  * não há cadastro, busca do acervo, relatórios nem ajustes. Quem chama protege a saída em [onExit].
  *
  * [onLend], [onReturn] e [onUndo] gravam e devolvem o motivo se não deu certo, ou null.
- * [camera] desenha o botão da câmera, onde houver uma; ele recebe o que fazer com cada código lido.
+ * [camera] desenha o botão da câmera, onde houver uma; ele recebe o que fazer com cada código lido e o que mostrar em seguida.
  */
 @Composable
 fun DeskModeScreen(
@@ -169,7 +169,7 @@ fun DeskModeScreen(
     modifier: Modifier = Modifier,
     startFocused: Boolean = false,
     calendar: SchoolCalendar = SchoolCalendar.ALWAYS_OPEN,
-    camera: (@Composable (onCode: (String) -> String?) -> Unit)? = null
+    camera: (@Composable (onCode: (String) -> ScanReply) -> Unit)? = null
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(CLOCK_MS); now = System.currentTimeMillis() } }

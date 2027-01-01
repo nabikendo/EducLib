@@ -80,6 +80,7 @@
 - [x] Computador: no campo ISBN do cadastro, o leitor de código de barras USB (que digita o código e tecla Enter) preenche o livro do mesmo jeito. Em "Buscar livro", Enter busca na hora e, se o ISBN for achado, escolhe o livro sozinho.
 - [x] Regras em `shared/.../network/IsbnLookup.kt` (`isbnFrom` aceita ISBN-10, hífens, prefixo "ISBN" e o add-on de preço que alguns leitores USB digitam junto), com testes em `IsbnLookupTest`. O balcão e o inventário (`readCode`) também aceitam o add-on.
 - [x] Câmera num componente só (`app/.../ui/CodeScanner.kt`, `rememberCodeScanner` + `ScanTarget`), usado no cadastro, na busca do acervo, no balcão, no inventário e na busca de livro. Carteirinha com QR e inventário pela câmera usam o mesmo.
+- [x] Câmera em pílula (`app/.../camera`), no lugar da tela pronta da biblioteca: vidro, resposta no alto com capa e botão Emprestar, vários livros sem fechar, lanterna, zoom, código digitado e código de uma foto.
 - [ ] Testar num aparelho com livros de verdade (código de barras gasto, luz fraca) e com um leitor USB no computador.
 - [ ] Computador sem webcam: a câmera do computador não é usada; só o leitor USB ou a digitação.
 

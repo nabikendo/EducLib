@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.camera.CodeCamera
+import com.example.desk.ScanReply
 import com.example.data.SharedFiles
 import com.example.tools.InventoryView
 import com.example.catalog.CatalogView
@@ -180,18 +182,20 @@ internal fun InventoryPage(viewModel: LibraryViewModel) {
     InventoryView(
         books, shelves, positions, inventory.state, viewModel::setInventory,
         onExport = { name, csv -> shareCsv(context, name, csv) }, onExportPdf = { name, pdf -> sharePdf(context, name, pdf) },
-        scanButton = { prompt, onPrompted, onCode -> ContinuousScan(prompt, onPrompted, onCode) }
+        scanButton = { reply, waiting, onCode -> InventoryCamera(reply, waiting, onCode) }
     )
 }
 
-/** Lê um livro atrás do outro: a câmera reabre a cada [prompt] novo, até a pessoa voltar. */
+/** A câmera do inventário, aberta de um livro ao outro. Quando há vários exemplares, a pergunta aparece por cima dela. */
 @Composable
-private fun ContinuousScan(prompt: String?, onPrompted: () -> Unit, onCode: (String) -> Unit) {
-    val scan = rememberCodeScanner(onCode)
-    LaunchedEffect(prompt) { prompt?.let { onPrompted(); scan(ScanTarget("$it\nLeia o próximo ou volte para terminar.", beep = true)) } }
-    IconButton(onClick = { scan(ScanTarget("Aponte para o código do livro", beep = true)) }, modifier = Modifier.padding(start = 6.dp).size(56.dp)) {
+internal fun InventoryCamera(reply: ScanReply?, waiting: Boolean, onCode: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    // A resposta da vez passada não vale para a câmera que acabou de abrir.
+    var old by remember { mutableStateOf<ScanReply?>(null) }
+    IconButton(onClick = { old = reply; open = true }, modifier = Modifier.padding(start = 6.dp).size(56.dp)) {
         Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler com a câmera", tint = LibraryForest)
     }
+    if (open) CodeCamera(ScanTarget.INVENTORY, reply.takeIf { it !== old }, onCode, onClose = { open = false }, waiting = waiting)
 }
 
 /** Grava no arquivo que a pessoa escolheu. Só devolve true com tudo escrito e o arquivo fechado sem erro. */

@@ -104,31 +104,47 @@ class LendState(initialBook: BookEntity? = null) {
     }
 
     /**
-     * O mesmo que [scan], para a câmera que lê em sequência: devolve o que mostrar na próxima leitura, ou
-     * null quando é hora de voltar à janela (código desconhecido, leitor bloqueado, livro sem exemplar).
+     * O mesmo que [scan], para a câmera: devolve o que ela mostra enquanto continua aberta. Quando há um problema, o motivo
+     * inteiro fica em [note], para quem fecha a câmera ainda ver.
      */
     fun scanNext(
         code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, now: Long,
         studentLimit: Int = 0, reservations: List<ReservationEntity> = emptyList(),
         overdueBlockDays: Int = com.example.data.DEFAULT_OVERDUE_BLOCK_DAYS
-    ): String? {
-        // A câmera reabre ainda apontada para o mesmo livro: ler de novo o que já está na lista não é erro.
+    ): ScanReply {
         val before = chosen
-        if (!scan(code, borrowers, books, loans, now, overdueBlockDays)) return null
-        if (note != null) {
-            val again = (readCode(code, borrowers, books) as? Scanned.Title)?.let { t -> before.any { it.id == t.book.id } } == true
-            if (!again) return null
-            note = null
+        scan(code, borrowers, books, loans, now, overdueBlockDays)
+        val read = readCode(code, borrowers, books)
+        val book = (read as? Scanned.Title)?.book
+        val who = this.borrower(borrowers)
+        val next = when {
+            who == null -> if (chosen.isEmpty()) null else "Leia a carteirinha ou outro livro"
+            chosen.isEmpty() -> "Agora leia os livros"
+            else -> "Leia outro livro ou toque em Concluir"
         }
-        val who = this.borrower(borrowers) ?: return "“${chosen.last().title}” está na lista.\nLeia a carteirinha ou outro livro."
-        if (refusal(who, books, loans, now, studentLimit, reservations, overdueBlockDays) != null) return null
-        return when (chosen.size) {
-            0 -> "${who.name}\nAgora leia os livros."
-            1 -> "${who.name}: 1 livro\nLeia o próximo ou volte para emprestar."
-            else -> "${who.name}: ${chosen.size} livros\nLeia o próximo ou volte para emprestar."
+        val tally = howManyBooks(chosen.size)
+        fun reply(title: String, detail: String, kind: ScanReply.Kind = ScanReply.Kind.OK, then: String? = next) = ScanReply(title, detail, kind, book, then, tally)
+        if (read is Scanned.Ambiguous) return problemReply(read.what, next, tally)
+        if (read == Scanned.Unknown) return unknownReply(code, next, tally)
+        // A câmera continua apontada para o mesmo livro: ler de novo o que já está na lista não é erro.
+        val again = book != null && before.any { it.id == book.id }
+        if (again) note = null
+        if (note != null) return reply(book?.title.orEmpty(), "Não tem exemplar disponível", ScanReply.Kind.PROBLEM)
+        // Isto não se resolve lendo mais livros.
+        who?.let { refusal(it, books, loans, now, studentLimit, reservations, overdueBlockDays) }?.let { why ->
+            return reply("Não dá para emprestar", why, ScanReply.Kind.PROBLEM, then = if (tally == null) "Leia outra carteirinha ou feche a câmera" else "Toque em Concluir para resolver na lista")
+        }
+        return when {
+            again -> reply(book!!.title, "Já está na lista", ScanReply.Kind.AGAIN)
+            book != null -> reply(book.title, if (who == null) "Na lista" else "Para ${who.name}")
+            else -> reply(who!!.name, tally?.let { "$it na lista" } ?: readerOptions(listOf(who), loans, now, overdueBlockDays).single().detail)
         }
     }
 }
+
+/** "Mais de um livro tem este ISBN. Escolha pelo título." vira o título e a linha de baixo. */
+private fun problemReply(text: String, next: String?, tally: String?): ScanReply =
+    ScanReply(text.substringBefore(". ").removeSuffix("."), text.substringAfter(". ", ""), ScanReply.Kind.PROBLEM, next = next, tally = tally)
 
 @Composable
 fun LendForm(
@@ -255,26 +271,42 @@ class ReturnState {
         return false
     }
 
-    /** Como em [LendState.scanNext]: o que mostrar na próxima leitura, ou null para voltar à janela. */
-    fun scanNext(code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, now: Long): String? {
+    /** Como em [LendState.scanNext]. Com tudo o que a pessoa tinha já marcado, a resposta encerra a câmera: falta só confirmar. */
+    fun scanNext(code: String, borrowers: List<BorrowerEntity>, books: List<BookEntity>, loans: List<LoanEntity>, now: Long): ScanReply {
         val before = chosen
-        if (!scan(code, borrowers, books, loans, now)) return null
-        val title = (readCode(code, borrowers, books) as? Scanned.Title)?.book
-        if (note != null) {
-            if (title != null && waitingBook == title.id) { note = null; return "Mais de um leitor está com “${title.title}”.\nLeia a carteirinha de quem devolve." }
-            val again = title != null && before.any { c -> loans.any { it.id == c.id && it.bookId == title.id } }
-            if (!again) return null
-            note = null
-        }
+        val open = scan(code, borrowers, books, loans, now)
+        val read = readCode(code, borrowers, books)
+        val book = (read as? Scanned.Title)?.book
         val who = reader.firstOrNull()
         val left = if (who == null) -1 else loans.count { it.returnDate == null && it.belongsTo(who.id, borrowers) && chosen.none { c -> c.id == it.id } }
-        val marked = when (chosen.size) { 0 -> null; 1 -> "1 livro marcado"; else -> "${chosen.size} livros marcados" }
+        val tally = howManyBooks(chosen.size)
+        val next = when {
+            who != null && left > 0 -> if (chosen.isEmpty()) "Leia os livros devolvidos" else "Leia os livros devolvidos ou toque em Concluir"
+            chosen.isNotEmpty() -> "Leia o próximo ou toque em Concluir"
+            else -> null
+        }
+        fun reply(title: String, detail: String, kind: ScanReply.Kind = ScanReply.Kind.OK, then: String? = next, done: Boolean = false) =
+            ScanReply(title, detail, kind, book, then, tally, done)
+        if (read is Scanned.Ambiguous) return problemReply(read.what, next, tally)
+        if (read == Scanned.Unknown) return unknownReply(code, next, tally)
+        if (book != null && !open) return reply(book.title, if (who == null) "Não está emprestado" else "Não está emprestado para ${who.title}", ScanReply.Kind.PROBLEM)
+        if (book != null && waitingBook == book.id && note != null) {
+            note = null
+            return reply(book.title, "Mais de um leitor está com este livro.", ScanReply.Kind.AGAIN, then = "Leia a carteirinha de quem devolve")
+        }
+        val again = book != null && chosen.size == before.size && before.any { c -> loans.any { it.id == c.id && it.bookId == book.id } }
+        if (again) note = null
+        if (note != null) return reply(who?.title.orEmpty(), "Não está com nenhum livro", ScanReply.Kind.PROBLEM)
         return when {
-            left == 0 -> null // Tudo o que a pessoa tinha já está marcado: falta só confirmar.
-            who != null -> "${who.title}: " + (marked ?: if (left == 1) "1 livro" else "$left livros") + "\nLeia os livros devolvidos ou volte para terminar."
-            else -> "$marked\nLeia o próximo ou volte para devolver."
+            book == null -> reply(who!!.title, if (left == 0) marked(chosen.size) else if (chosen.isEmpty()) "Está com ${howManyBooks(left)}" else "${marked(chosen.size)}, ${if (left == 1) "falta 1" else "faltam $left"}", done = left == 0)
+            again -> reply(book.title, "Já está marcado", ScanReply.Kind.AGAIN, done = left == 0)
+            who == null -> reply(book.title, "De " + loans.first { it.id == chosen.last().id }.borrowerName)
+            left == 0 -> reply(book.title, "Era o último livro de ${who.title}", done = true)
+            else -> reply(book.title, (if (left == 1) "Falta 1 livro" else "Faltam $left livros") + " de ${who.title}")
         }
     }
+
+    private fun marked(count: Int) = if (count == 1) "1 livro marcado" else "$count livros marcados"
 
     /** Trocar o leitor tira da lista o que não é dele, para não devolver o livro de outra pessoa. */
     fun pickReader(option: List<TokenOption>, loans: List<LoanEntity>, borrowers: List<BorrowerEntity>) {

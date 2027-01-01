@@ -264,7 +264,7 @@ object AppPrefs {
     // Sons e vibração de confirmação
     // -----------------------------------------------------------------------------------------
 
-    /** Só vibração (o bipe da leitura de códigos já é do próprio scanner). */
+    /** Só vibração, para quem está lendo um código só e vê o resultado na hora. */
     fun vibrateOnly(context: Context) {
         if (vibration) vibrate(context)
     }
@@ -296,12 +296,20 @@ object AppPrefs {
                 vibrate(context)
             }
         }
-        if (sounds) {
-            runCatching {
-                val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 90)
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, 300)
-            }
+        if (sounds) beep(ToneGenerator.TONE_PROP_BEEP2, 90)
+    }
+
+    /** A leitura não valeu. Soa diferente da confirmação: quem lê uma pilha de livros olha para eles, e não para a tela. */
+    fun problemFeedback(view: View) {
+        if (vibration) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        if (sounds) beep(ToneGenerator.TONE_PROP_NACK, 220)
+    }
+
+    private fun beep(kind: Int, millis: Int) {
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
+            tone.startTone(kind, millis)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, millis + 210L)
         }
     }
 }

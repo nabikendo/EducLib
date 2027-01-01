@@ -17,7 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-class BookForm(val draft: BookToFind? = null, val bookId: Int? = null)
+/** A ficha para abrir. [search]: a busca pelo ISBN do rascunho já começa sozinha. */
+class BookForm(val draft: BookToFind? = null, val bookId: Int? = null, val search: Boolean = false)
 
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     /** Filtros do Acervo. Ficam aqui para não se perderem ao editar um livro ou trocar de aba. */

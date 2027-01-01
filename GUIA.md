@@ -36,13 +36,13 @@ O Android avisa quando sai uma versão nova. Quem instalou pela Play Store atual
 
 1. **Cadastre os livros.** Em **Acervo**, toque em **+** (no computador, **Novo livro**). Leia o código de barras ou busque pelo título, e o app preenche os dados e a capa pela internet. Também dá para digitar tudo. No Android, se os livros já estão numa planilha, use **Ajustes → Segurança e dados → Importar planilha**; uma lista só com o ISBN já serve.
 2. **Traga os alunos.** Em **Leitores**, importe uma planilha do SGE ou do Excel (.xlsx ou .csv). No Android, é o ícone de arquivo com uma seta, no alto da tela; no computador, o botão **Importar planilha**. O app mostra uma prévia antes de cadastrar. Se você usa o **SGE Diário**, ele gera um arquivo pronto com todas as suas turmas: no computador, em **Relatórios → Salvar lista**; no celular, no fim de **Lançar aula**. Não abra e salve esse arquivo no Excel antes, porque ele pode trocar `13.01` por uma data.
-3. **Empreste.** Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros, ou leia os códigos com a câmera (Android) ou com um leitor USB (computador).
+3. **Empreste.** Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros, ou leia os códigos com a câmera (Android) ou com um leitor USB (computador). No Android há um caminho mais curto: no **Acervo**, toque no ícone de código, aponte para o livro e toque em **Emprestar**.
 4. **Salve uma cópia de segurança.** Os dados ficam só no seu aparelho. Se ele quebrar, é a cópia que salva a biblioteca.
 
 ## O que dá para fazer
 
 **No dia a dia**
-- Emprestar, renovar e receber vários livros de uma vez.
+- Emprestar, renovar e receber vários livros de uma vez. No Android, a câmera lê um atrás do outro sem fechar, e lê também o código de uma foto.
 - Ver quem está com atraso e abrir a mensagem pronta no WhatsApp. Quem envia é você.
 - Fazer fila de reserva e saber para quem separar o livro que voltou.
 - Impedir que quem está com atraso pegue outro livro. Você escolhe depois de quantos dias, ou desliga.

@@ -34,29 +34,18 @@ import com.example.desk.LendForm
 import com.example.desk.LendState
 import com.example.desk.ReturnForm
 import com.example.desk.ReturnState
+import com.example.desk.ScanReply
 import com.example.desk.canLend
 import com.example.desk.itemsFor
 import com.example.ui.theme.LibraryForest
 import com.example.ui.theme.LibraryInk
 import com.example.ui.theme.LibraryMuted
 
-/**
- * A câmera do balcão: lê a carteirinha do leitor e os livros, um atrás do outro. [onCode] devolve o que
- * mostrar na próxima leitura; com null a câmera não reabre e a tela mostra o resultado.
- */
+/** O botão da câmera dentro do campo. Ela lê a carteirinha do leitor e os livros, um atrás do outro, sem fechar. */
 @Composable
-internal fun rememberSequentialScan(onCode: (String) -> String?): () -> Unit {
-    var next by remember { mutableStateOf<String?>(null) }
-    val scan = rememberCodeScanner { next = onCode(it) }
-    LaunchedEffect(next) { next?.let { next = null; scan(ScanTarget(it, beep = true)) } }
-    return { scan(ScanTarget.ANY_CODE.copy(beep = true)) }
-}
-
-/** O botão da câmera dentro do campo. */
-@Composable
-private fun ScanButton(onCode: (String) -> String?) {
+private fun ScanButton(onCode: (String) -> ScanReply) {
     IconButton(
-        onClick = rememberSequentialScan(onCode),
+        onClick = rememberLiveScanner(ScanTarget.DESK, onCode),
         modifier = Modifier.size(48.dp)
     ) { Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Ler carteirinha ou livro", tint = LibraryForest) }
 }

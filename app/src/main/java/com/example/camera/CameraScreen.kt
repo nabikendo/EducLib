@@ -301,7 +301,7 @@ private fun CameraStage(
             Box(Modifier.offset(y = layout.pill.bottom + GAP).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.TopCenter) {
                 Crossfade(if (readingPhoto) "Lendo a foto…" else reply?.next ?: target.prompt, label = "dica") { text ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (readingPhoto) EducLoading(size = 20.dp)
+                        if (readingPhoto) EducLoading(size = 20.dp, color = Color.White)
                         Text(text, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, modifier = Modifier.widthIn(max = 440.dp).testTag("camera_dica"))
                     }
                 }

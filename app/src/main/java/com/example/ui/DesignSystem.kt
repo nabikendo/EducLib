@@ -106,9 +106,9 @@ internal val isExpressive: Boolean get() = com.example.ui.theme.Appearance.style
 /** Espera curta: no Expressive, a forma que se transforma; no Liquid Glass, o anel fino. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun EducLoading(modifier: Modifier = Modifier, size: Dp = 24.dp) {
-    if (isExpressive) androidx.compose.material3.LoadingIndicator(modifier = modifier.size(size * 1.4f))
-    else androidx.compose.material3.CircularProgressIndicator(modifier = modifier.size(size), strokeWidth = 2.dp)
+fun EducLoading(modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = MaterialTheme.colorScheme.primary) {
+    if (isExpressive) androidx.compose.material3.LoadingIndicator(modifier = modifier.size(size * 1.4f), color = color)
+    else androidx.compose.material3.CircularProgressIndicator(modifier = modifier.size(size), color = color, strokeWidth = 2.dp)
 }
 
 /** Download sem porcentagem conhecida: a onda que corre no Expressive, a linha no Liquid Glass. */

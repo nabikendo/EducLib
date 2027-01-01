@@ -41,7 +41,10 @@ import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.google.zxing.BarcodeFormat
 import java.io.File
+import java.io.InputStream
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,6 +219,17 @@ class CameraScreenTest {
         camera.read(dom.isbn, BarcodeFormat.EAN_13)
         assertEquals("o livro da foto na frente da câmera não conta outra vez", listOf(dom.isbn), codes)
         photo = null; tap("camera_foto"); assertEquals("voltar da galeria sem escolher não muda nada", 1, codes.size)
+    }
+
+    @Test fun whileAPhotoIsRead_theCameraWaits() {
+        rule.activity.equip(); open(ScanTarget.CATALOG)
+        val ready = CountDownLatch(1)
+        photo = Uri.parse("content://fotos/da-nuvem").also { slow ->
+            shadowOf(rule.activity.contentResolver).registerInputStreamSupplier(slow) { object : InputStream() { override fun read(): Int { ready.await(20, TimeUnit.SECONDS); return -1 } } }
+        }
+        tap("camera_foto"); waitFor { says("Lendo a foto…") }; shot("foto")
+        camera.read(dom.isbn, BarcodeFormat.EAN_13); rule.waitForIdle(); assertTrue(codes.isEmpty())
+        ready.countDown(); waitFor { says("Não achei um código nesta foto") }
     }
 
     @Test fun oneShot_waitsForABook_andClosesWithIt() {

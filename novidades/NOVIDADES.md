@@ -14,6 +14,34 @@ Como escrever:
 - A versão mais nova fica em cima.
 -->
 
+## 17.13.0
+
+**Câmera em pílula**
+O visor virou uma pílula nítida, com o resto da imagem desfocado. A resposta aparece no alto, com a capa e o título do livro.
+
+- No **Acervo**, leia o código e toque em **Emprestar**. Se o livro ainda não está no acervo, toque em **Cadastrar**.
+- Nos empréstimos, no balcão e no inventário, leia um livro atrás do outro, sem fechar a câmera, e no fim toque em **Concluir**.
+- Embaixo ficam a lanterna, o zoom, a leitura do código por uma foto e o código digitado.
+
+Em aparelhos com Android 11 ou mais antigo, o fundo só escurece, sem desfoque.
+
+**Resumo de cada livro**
+A ficha do livro mostra um resumo curto. Mais de 1.200 livros conhecidos já vêm com ele. Os outros são procurados no Google Livros, que não tem todos.
+
+- Se achar um erro, toque no lápis e escreva o seu.
+- A busca manda só o título e o autor. Para desligar, vá em **Ajustes › Biblioteca**.
+
+**No tablet**
+- As abas ficam embaixo, como no celular. Para voltar ao menu ao lado, vá em **Ajustes › Aparência › Menu do tablet**.
+- A fila de livros abre o Acervo e ficou maior.
+
+A câmera nova foi testada num Android virtual. Se ela não ler bem no seu aparelho, toque em **Digitar** e conte em Ajustes › Aparelho e ajuda › Diagnóstico e relato.
+
+### Computador 1.18.0
+
+- A ficha de cada livro mostra um resumo curto. Para corrigir, clique no lápis.
+- Quando o livro não vem com um resumo pronto, o programa procura no Google Livros. Dá para desligar em **Ajustes**.
+
 ## 17.12.1
 
 **Publicação automática na Play**

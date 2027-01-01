@@ -37,6 +37,8 @@ class DesktopPreferences(private val dataDir: Path) {
             runCatching { store("carteirinha_cartao", if (bankCard) "sim" else "nao") }
         }
 
+    /** Não procurar na internet o resumo de um livro que não tem um. */
+    var summarySearchOff by flag("resumos_sem_busca")
     /** Ao emprestar, não abrir a etiqueta para imprimir. */
     var loanLabelOff by flag("etiqueta_emprestimo_desligada")
     /** A primeira etiqueta livre da folha adesiva, a partir de 0. Se não der para gravar, a próxima folha começa do mesmo lugar. */

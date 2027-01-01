@@ -64,6 +64,8 @@ class DatabaseMigrationTest(private val startVersion: Int) {
             "shelves.layoutSource" to "",
             "reservations.status" to ReservationEntity.STATUS_WAITING,
             "books.pageCount" to null,
+            "books.summary" to null,
+            "books.summarySource" to null,
             // O leitor "Leitor N" é único, então a migração 13 -> 14 liga o registro N ao leitor N.
             "loans.borrowerId" to SameAsRowId,
             "reservations.borrowerId" to SameAsRowId,

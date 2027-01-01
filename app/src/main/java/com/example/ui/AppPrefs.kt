@@ -72,6 +72,12 @@ object AppPrefs {
     /** O tamanho da carteirinha escolhido da última vez. */
     var cardFormat by mutableStateOf(com.example.print.CardFormat.TICKET)
         private set
+    /** Ao abrir um livro que não tem resumo, procura um na internet. */
+    var findSummaries by mutableStateOf(true)
+        private set
+    /** No tablet, o menu fica ao lado. O padrão é embaixo, como no celular. */
+    var sideMenu by mutableStateOf(false)
+        private set
 
     private var loaded = false
 
@@ -92,6 +98,8 @@ object AppPrefs {
         loanLabel = prefs.getBoolean("etiqueta_emprestimo", true)
         labelStart = prefs.getInt("etiqueta_posicao", 0).coerceIn(0, com.example.print.SheetKind.LABELS.perPage - 1)
         cardFormat = if (prefs.getBoolean("carteirinha_cartao", false)) com.example.print.CardFormat.BANK else com.example.print.CardFormat.TICKET
+        findSummaries = prefs.getBoolean("buscar_resumos", true)
+        sideMenu = prefs.getBoolean("menu_ao_lado", false)
         loaded = true
     }
 
@@ -111,6 +119,8 @@ object AppPrefs {
             .putBoolean("etiqueta_emprestimo", loanLabel)
             .putInt("etiqueta_posicao", labelStart)
             .putBoolean("carteirinha_cartao", cardFormat == com.example.print.CardFormat.BANK)
+            .putBoolean("buscar_resumos", findSummaries)
+            .putBoolean("menu_ao_lado", sideMenu)
             .apply()
     }
 
@@ -130,6 +140,8 @@ object AppPrefs {
     fun setLoanLabel(context: Context, value: Boolean) { loanLabel = value; save(context) }
     fun setLabelStart(context: Context, value: Int) { labelStart = value; save(context) }
     fun setCardFormat(context: Context, value: com.example.print.CardFormat) { cardFormat = value; save(context) }
+    fun setFindSummaries(context: Context, value: Boolean) { findSummaries = value; save(context) }
+    fun setSideMenu(context: Context, value: Boolean) { sideMenu = value; save(context) }
     fun markOnboardingSeen(context: Context) { onboardingSeen = true; save(context) }
 
     /** Movimento reduzido por escolha, por economia ou porque o Android está sem animações. */
@@ -252,7 +264,7 @@ object AppPrefs {
     // Sons e vibração de confirmação
     // -----------------------------------------------------------------------------------------
 
-    /** Só vibração (o bipe da leitura de códigos já é do próprio scanner). */
+    /** Só vibração, para quem está lendo um código só e vê o resultado na hora. */
     fun vibrateOnly(context: Context) {
         if (vibration) vibrate(context)
     }
@@ -284,12 +296,20 @@ object AppPrefs {
                 vibrate(context)
             }
         }
-        if (sounds) {
-            runCatching {
-                val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 90)
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, 300)
-            }
+        if (sounds) beep(ToneGenerator.TONE_PROP_BEEP2, 90)
+    }
+
+    /** A leitura não valeu. Soa diferente da confirmação: quem lê uma pilha de livros olha para eles, e não para a tela. */
+    fun problemFeedback(view: View) {
+        if (vibration) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        if (sounds) beep(ToneGenerator.TONE_PROP_NACK, 220)
+    }
+
+    private fun beep(kind: Int, millis: Int) {
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
+            tone.startTone(kind, millis)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tone.release() }, millis + 210L)
         }
     }
 }

@@ -46,8 +46,8 @@ object AppLock {
     fun onBackground(now: Long = SystemClock.elapsedRealtime()) { leftAt = now }
 
     fun onForeground(now: Long = SystemClock.elapsedRealtime()) {
-        // No modo balcão quem está com o app é o monitor, que não tem o PIN: ler códigos com a câmera por mais
-        // de um minuto trancaria a tela. O balcão já não abre o resto do app, e abrir do zero continua pedindo.
+        // No modo balcão quem está com o app é o monitor, que não tem o PIN: sair do app por mais de um minuto
+        // trancaria a tela. O balcão já não abre o resto do app, e abrir do zero continua pedindo.
         if (!DeskMode.active && shouldLock(enabled, leftAt, now)) locked = true
         leftAt = null
     }

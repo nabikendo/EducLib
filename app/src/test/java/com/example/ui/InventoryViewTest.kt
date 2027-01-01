@@ -9,7 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,7 +43,7 @@ class InventoryViewTest {
     private val iracema = dom.copy(id = 3, title = "Iracema", author = "Alencar", isbn = "", uid = "u3")
     private var state by mutableStateOf<InventoryState?>(null)
     private var nextCode = ""
-    private val prompts = mutableListOf<String>()
+    private val replies = mutableListOf<List<String?>>()
     private val files = mutableListOf<String>()
 
     private fun show() = rule.setContent {
@@ -52,8 +52,8 @@ class InventoryViewTest {
                 listOf(dom, quimica, iracema), listOf(ShelfEntity(1, "Norte", uid = "n1")), listOf(ShelfPositionEntity(1, 1, 2, "A")),
                 state, { state = it }, onExport = { name, _ -> files += name }, onExportPdf = { name, pdf -> assertTrue(String(pdf, Charsets.ISO_8859_1).startsWith("%PDF-")); files += name },
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                scanButton = { prompt, onPrompted, onCode ->
-                    LaunchedEffect(prompt) { prompt?.let { prompts += it; onPrompted() } }
+                scanButton = { reply, _, onCode ->
+                    LaunchedEffect(reply) { reply?.let { replies += listOf("${it.kind}", it.title, it.detail, it.tally) } }
                     Button(onClick = { onCode(nextCode) }) { Text("CAM") }
                 }
             )
@@ -66,8 +66,11 @@ class InventoryViewTest {
         show()
         tap("comecar_inventario")
         camera("9788535914061")
-        assertEquals("a câmera reabre com o aviso do livro lido", listOf("“Dom Casmurro” conferido."), prompts)
+        assertEquals("a câmera continua aberta e mostra o livro lido", listOf("OK", "Dom Casmurro", "Conferido", "1 de 3"), replies.single())
+        camera("9788535914061")
+        assertEquals(listOf("AGAIN", "Dom Casmurro", "Já tinha sido conferido", "1 de 3"), replies.last())
         camera("zzz")
+        assertEquals(listOf("PROBLEM", "O código zzz não é de nenhum livro cadastrado.", "1 de 3"), listOf(replies.last()[0], replies.last()[2], replies.last()[3]))
         rule.onNodeWithText("O código zzz não é de nenhum livro cadastrado.").assertExists()
         assertEquals("código desconhecido não conta nada", setOf("u1"), state!!.counts.keys)
         tap("concluir_inventario")

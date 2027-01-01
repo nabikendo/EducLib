@@ -163,10 +163,12 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(ThemeBackground)) {
         val isTablet = maxWidth > 600.dp
         val isWideTablet = maxWidth >= 900.dp
+        // No tablet a barra fica embaixo, como no celular, ou ao lado, conforme a escolha em Ajustes.
+        val sideMenu = isTablet && menuGoesAside()
 
         if (expressive) {
-            // Material 3 Expressive: trilho lateral no tablet, barra inferior no celular, superfícies opacas.
-            if (isTablet) {
+            // Material 3 Expressive: barra inferior ou trilho ao lado, superfícies opacas.
+            if (sideMenu) {
                 Row(modifier = Modifier.fillMaxSize().pageTint(pageTint).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     ExpressiveRail(
                         expanded = isWideTablet,
@@ -177,24 +179,25 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) { screen(true) }
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().pageTint(pageTint)) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .aboveTheBar(isTablet, if (showingForm) 0.dp else ExpressiveBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
                     ) {
                         screen(false)
                         if (!showingForm && selectedTab == 0) {
-                            DeskFabMenu({ goToTab(0); isAddingBookRoute = true }, { quickLend = true }, { quickReturn = true }, Modifier.align(Alignment.BottomEnd))
+                            DeskFabMenu({ goToTab(0); isAddingBookRoute = true }, { quickLend = true }, { quickReturn = true }, Modifier.align(Alignment.BottomEnd).padding(end = scrollTitle.sidePanel))
                         }
                     }
                     if (!showingForm) {
-                        ExpressiveTabBar(selectedTab = selectedTab, onSelect = goToTab)
+                        val letter = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                        ExpressiveTabBar(selectedTab = selectedTab, onSelect = goToTab, wide = isTablet && this@BoxWithConstraints.maxWidth >= 600.dp * letter)
                     }
                 }
             }
-        } else if (isTablet) {
+        } else if (sideMenu) {
             // O conteúdo ocupa a tela toda, com margem para a barra lateral; a barra é vidro e
             // flutua por cima, sobre um fundo de luz suave que aparece desfocado através dela.
             val sidebarWidth = if (isWideTablet) 228.dp else 200.dp
@@ -227,31 +230,43 @@ fun MainLibraryAppContent(viewModel: LibraryViewModel, shortcut: String? = null,
                         .fillMaxSize()
                         .glassSource(glass)
                         .background(ThemeBackground)
-                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .pageTint(pageTint)
+                        .aboveTheBar(isTablet)
                 ) { screen(false) }
-                if (!showingForm) TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter))
                 if (!showingForm) {
-                    AddBookDrop(glass, visible = selectedTab == 0) { isAddingBookRoute = true }
-                    GlassTabBar(
-                        glass = glass,
-                        selectedTab = selectedTab,
-                        onSelect = goToTab,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                    TopEdge(glass, scrollTitle, Modifier.align(Alignment.TopCenter).padding(end = scrollTitle.sidePanel), pageTint.color)
+                    // No tablet a barra não se estica: fica no meio da lista, e dá lugar à ficha aberta ao lado.
+                    val still = AppPrefs.motionReduced(androidx.compose.ui.platform.LocalContext.current)
+                    val panel by androidx.compose.animation.core.animateDpAsState(
+                        scrollTitle.sidePanel,
+                        if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(com.example.ui.ipad.IpadMotion.PanelMillis),
+                        label = "barra ao lado da ficha"
                     )
+                    val bar = if (isTablet) (this@BoxWithConstraints.maxWidth - panel - AddButtonRoom * 2).coerceIn(320.dp, 560.dp) else null
+                    Box(Modifier.fillMaxSize().padding(end = panel)) {
+                        AddBookDrop(glass, visible = selectedTab == 0, bar = bar) { isAddingBookRoute = true }
+                        GlassTabBar(
+                            glass = glass,
+                            selectedTab = selectedTab,
+                            onSelect = goToTab,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(vertical = 10.dp)
+                                .then(if (bar != null) Modifier.width(bar) else Modifier.padding(horizontal = 10.dp))
+                        )
+                    }
                 }
             }
         }
         ScrollTitleBar(
             scrollTitle, glass,
-            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = if (isWideTablet) 228.dp else if (isTablet) 200.dp else 0.dp, top = 8.dp, end = scrollTitle.sidePanel)
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = if (!sideMenu) 0.dp else if (isWideTablet) 228.dp else 200.dp, top = 8.dp, end = scrollTitle.sidePanel)
         )
         UndoBar(
             viewModel, glass,
             Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = if (isTablet) 220.dp else 0.dp, bottom = if (isTablet) 20.dp else 94.dp)
+                .padding(start = if (sideMenu) 220.dp else 0.dp, end = if (sideMenu) 0.dp else scrollTitle.sidePanel, bottom = if (sideMenu) 20.dp else 94.dp)
         )
     }
 }

@@ -7,7 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -62,6 +63,11 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
 
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    /** A aparência é uma só para o aplicativo inteiro: sem isto, o teste seguinte abriria com o último tema daqui. */
+    @org.junit.After fun restore() {
+        Appearance.setStyle(rule.activity, AppStyle.VIDRO); Appearance.setMode(rule.activity, AppMode.SISTEMA); Appearance.setAccent(rule.activity, EducAccent.VERDE)
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/telas/$style-$mode-$name.png")
@@ -90,7 +96,8 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
         }
         val model = LibraryViewModel(repository)
         rule.setContent { MyApplicationTheme { MainLibraryAppContent(model) } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("A Hora da Estrela", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // No tablet a fila abre o Acervo, e a tela pode acabar antes do primeiro cartão.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("A Hora da Estrela", substring = true).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithTag("spine_row").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun phone() {

@@ -70,7 +70,6 @@ fun CatalogTab(
     var printingLabels by remember { mutableStateOf(false) }
     val loanCounts = remember(loans) { loans.groupingBy { it.bookId }.eachCount() }
 
-    val scan = rememberCodeScanner { code -> viewModel.searchBooks(code) }
     val activeLoanBookIds = remember(loans) { loans.filter { it.returnDate == null }.map { it.bookId }.toSet() }
     val overdueBookIds = remember(loans) {
         loans.filter { it.returnDate == null && it.calculatedIsOverdue() }.map { it.bookId }.toSet()
@@ -90,6 +89,16 @@ fun CatalogTab(
         )
     }
     var selectedDetailBookId by rememberSaveable { mutableStateOf<Int?>(null) }
+    // A lista da tela pode estar filtrada; a câmera procura no acervo inteiro.
+    val allBooks by viewModel.allBooks.collectAsStateWithLifecycle()
+    val allBorrowers by viewModel.allBorrowers.collectAsStateWithLifecycle()
+    val scan = rememberLiveScanner(ScanTarget.CATALOG) { code ->
+        catalogReply(
+            code, allBorrowers, allBooks,
+            onLend = { showDialogForLoanBook = it }, onOpen = { showBookDetailsDialog = it },
+            onRegister = { viewModel.bookForm = BookForm(com.example.data.BookToFind(it), search = true) }, onSearch = viewModel::searchBooks
+        )
+    }
     val selectedDetailBook = books.firstOrNull { it.id == selectedDetailBookId }
 
     if (printingLabels) PrintLabelsDialog(orderedBooks) { printingLabels = false }
@@ -102,26 +111,32 @@ fun CatalogTab(
         )
     }
 
-    val spineArt = com.example.room.rememberCoverArt { book, height -> loadShelfCover(context, book, height) }
-    // Na busca, os resultados vêm primeiro.
-    val showSpines = searchQuery.isBlank() && orderedBooks.size >= com.example.room.CATALOG_SPINES_MIN
-    val spines: @Composable (androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { title, open ->
-        com.example.room.CatalogSpines(
-            books = orderedBooks, shelves = shelves, positions = positions, art = spineArt, order = selectedCatalogFilter to catalogFilter,
-            expanded = AppPrefs.spineRow, onExpand = { AppPrefs.setSpineRow(context, it) }, animate = !AppPrefs.motionReduced(context),
-            onOpen = open, ink = LibraryInk, muted = LibraryMuted, titleStyle = title
-        )
-    }
-
     SharedTransitionLayout {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val isTablet = maxWidth >= 600.dp
     val gridCells = if (isTablet) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1)
     val splitView = isTablet && maxWidth >= 850.dp
+    val sideMenu = LocalSideMenu.current
+    // No tablet, deitado ou em pé, a fila abre o Acervo, com os livros maiores. A altura é a da janela: o teclado aberto não a encolhe.
+    val rowFirst = isTablet || sideMenu
+    val spineHeight = if (rowFirst) (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .36f).dp.coerceIn(com.example.room.SPINE_ROW_HEIGHT, 300.dp) else com.example.room.SPINE_ROW_HEIGHT
+    val spineDetail = with(androidx.compose.ui.platform.LocalDensity.current) { if (rowFirst) (spineHeight.toPx() * com.example.room.SPINE_BOOK_SHARE / com.example.room.CoverArt.Kind.LARGE.height).coerceIn(1f, 1.6f) else 1f }
+    val spineArt = com.example.room.rememberCoverArt(detail = spineDetail) { book, height -> loadShelfCover(context, book, height) }
+    // Na busca, os resultados vêm primeiro.
+    val showSpines = searchQuery.isBlank() && orderedBooks.size >= com.example.room.CATALOG_SPINES_MIN
+    // Os avisos ficam no mesmo item do que vem antes deles: quando não há aviso, não sobra um vão na tela.
+    val notices: @Composable () -> Unit = { if (searchQuery.isBlank()) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }
+    val spines: @Composable (androidx.compose.ui.text.TextStyle, (BookEntity) -> Unit) -> Unit = { title, open ->
+        com.example.room.CatalogSpines(
+            books = orderedBooks, shelves = shelves, positions = positions, art = spineArt, order = selectedCatalogFilter to catalogFilter,
+            expanded = AppPrefs.spineRow, onExpand = { AppPrefs.setSpineRow(context, it) }, animate = !AppPrefs.motionReduced(context),
+            onOpen = open, ink = LibraryInk, muted = LibraryMuted, titleStyle = title,
+            height = spineHeight, arriving = rowFirst && !viewModel.spinesArrived, onArrived = { viewModel.spinesArrived = true }
+        )
+    }
     // Vitrine só ao navegar: busca ou filtro ligado mostra a grade de pôsteres com os resultados.
     val browsing = searchQuery.isBlank() && selectedCatalogFilter == "Todos" &&
         catalogFilter.activeCount == 0 && catalogFilter.sort == com.example.data.BookSort.TITLE
-    val sideMenu = LocalSideMenu.current
     val paneWidth = maxWidth
     Row(modifier = Modifier.fillMaxSize()) {
     if (isTablet) {
@@ -131,13 +146,14 @@ fun CatalogTab(
             browsing = browsing,
             searchQuery = searchQuery,
             onQueryChange = { viewModel.searchBooks(it) },
-            onScan = { scan(ScanTarget("Aponte a câmera para o código do livro")) },
+            onScan = scan,
             status = selectedCatalogFilter,
             onStatus = { selectedCatalogFilter = it },
             catalogFilter = catalogFilter,
             onOpenFilters = { showCatalogFilters = true },
             onCatalogFilterChange = { catalogFilter = it },
-            onAddBook = if (!isExpressive) onAddBookClick else null,
+            // Com a barra embaixo quem adiciona é o + junto dela; no estilo Expressive, o botão do trilho ou o menu de ações.
+            onAddBook = if (sideMenu && !isExpressive) onAddBookClick else null,
             onOpenShelves = onOpenShelves,
             onPrintLabels = if (orderedBooks.isEmpty()) null else ({ printingLabels = true }),
             loanCounts = loanCounts,
@@ -154,7 +170,7 @@ fun CatalogTab(
                 else showBookDetailsDialog = book
             },
             spines = if (showSpines) spines else null,
-            covers = if (searchQuery.isBlank()) ({ Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }) else null,
+            notices = notices,
             onLoan = { showDialogForLoanBook = it },
             onEdit = onEditBookClick,
             onDelete = { viewModel.deleteBook(context, it) },
@@ -171,7 +187,7 @@ fun CatalogTab(
     LazyVerticalGrid(
         state = grid,
         columns = gridCells,
-        contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = barRoom()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
@@ -195,27 +211,30 @@ fun CatalogTab(
             LibrarySearchToolbar(
                 query = searchQuery,
                 onQueryChange = { viewModel.searchBooks(it) },
-                onScan = { scan(ScanTarget("Aponte a câmera para o código do livro")) }
+                onScan = scan
             )
         }
 
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            CatalogFilterBar(
-                filter = catalogFilter,
-                shown = orderedBooks.size,
-                total = books.size,
-                onOpen = { showCatalogFilters = true },
-                onChange = { catalogFilter = it },
-                status = selectedCatalogFilter,
-                onStatus = { selectedCatalogFilter = it }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                CatalogFilterBar(
+                    filter = catalogFilter,
+                    shown = orderedBooks.size,
+                    total = books.size,
+                    onOpen = { showCatalogFilters = true },
+                    onChange = { catalogFilter = it },
+                    status = selectedCatalogFilter,
+                    onStatus = { selectedCatalogFilter = it }
+                )
+                if (!rowFirst || !showSpines) notices()
+            }
         }
 
-        // Na busca, os resultados vêm primeiro.
-        if (searchQuery.isBlank()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_covers") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PhoneBooksCard(viewModel); PhoneCoversCard(viewModel) } }
-
         if (showSpines) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "catalog_spines") {
-            spines(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                spines(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) { showBookDetailsDialog = it }
+                if (rowFirst) notices()
+            }
         }
 
         if (orderedBooks.isEmpty()) {
@@ -280,13 +299,17 @@ fun CatalogTab(
     ) {
         selectedDetailBook?.let { book ->
             Surface(
-                modifier = Modifier.width(DetailsWidth).fillMaxHeight().padding(12.dp),
+                // Com a barra embaixo a tela vai até o fim da janela, e a ficha precisa parar antes dos botões do Android.
+                modifier = Modifier.width(DetailsWidth).fillMaxHeight().then(if (sideMenu || isExpressive) Modifier else Modifier.navigationBarsPadding()).padding(12.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = LibrarySurface,
                 shadowElevation = 2.dp
             ) {
+                // Outro livro começa do alto.
+                val scroll = rememberSaveable(book.id, saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }
+                Column(Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,7 +325,8 @@ fun CatalogTab(
                         modifier = with(this@SharedTransitionLayout) {
                             Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .width(180.dp)
+                                // Num tablet baixo, a capa cede lugar para o resumo caber sem rolar.
+                                .width(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 900) 150.dp else 180.dp)
                                 .aspectRatio(3f / 4f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(bookSpineTone(book.title, book.author))
@@ -338,12 +362,7 @@ fun CatalogTab(
                         Text(book.author, style = MaterialTheme.typography.bodyLarge, color = ThemeSecondaryText)
                     }
                     Text(
-                        text = when {
-                            book.totalQuantity == 0 -> "Sem exemplares"
-                            book.availableQuantity <= 0 -> "Esgotado"
-                            book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
-                            else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
-                        }.replace("1 disponíveis", "1 disponível"),
+                        text = availabilityText(book),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (book.availableQuantity > 0) StatusAvailableGreenText else StatusOverdueRedText
                     )
@@ -352,13 +371,7 @@ fun CatalogTab(
                         Spacer(Modifier.width(6.dp))
                         Text(listOfNotNull(com.example.map.bookPlaceText(book, shelves, positions), book.year.takeIf { it > 0 }).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = ThemeSecondaryText)
                     }
-                    Button(
-                        onClick = { showDialogForLoanBook = book },
-                        enabled = book.availableQuantity > 0,
-                        shape = EducShapes.control,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
-                    ) { Text("Emprestar") }
+                    BookSummary(book, viewModel)
                     OutlinedButton(
                         onClick = { onEditBookClick(book) },
                         shape = EducShapes.control,
@@ -369,6 +382,16 @@ fun CatalogTab(
                         onClick = { showBookDetailsDialog = book },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) { Text("Ver histórico e reservas") }
+                }
+                // Fora da parte que rola: um resumo comprido não pode empurrar o empréstimo para fora da tela.
+                if (scroll.canScrollForward) androidx.compose.material3.HorizontalDivider(color = ThemeBorder)
+                Button(
+                    onClick = { showDialogForLoanBook = book },
+                    enabled = book.availableQuantity > 0,
+                    shape = EducShapes.control,
+                    modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 16.dp).heightIn(min = 50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ThemePurplePrimary)
+                ) { Text("Emprestar") }
                 }
             }
         }
@@ -568,12 +591,7 @@ fun BookCard(
                 // Estado em texto e cor juntos: a cor sozinha não pode carregar a informação.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = when {
-                            book.totalQuantity == 0 -> "Sem exemplares"
-                            book.availableQuantity <= 0 -> "Esgotado"
-                            book.availableQuantity == book.totalQuantity -> "${book.availableQuantity} disponíveis"
-                            else -> "${book.availableQuantity} de ${book.totalQuantity} disponíveis"
-                        }.replace("1 disponíveis", "1 disponível"),
+                        text = availabilityText(book),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (book.availableQuantity > 0) StatusAvailableGreenText else StatusOverdueRedText,
                         maxLines = 1,
@@ -744,7 +762,7 @@ internal fun CatalogEmpty(filtering: Boolean, searching: Boolean, onClear: () ->
     message = when {
         searching -> "Tente outro título ou autor, ou limpe a busca."
         filtering -> "Nenhum livro se encaixa nestes filtros."
-        else -> "Toque em Adicionar livro para cadastrar o primeiro."
+        else -> "Toque em + para cadastrar o primeiro."
     },
     actionLabel = if (filtering) "Limpar busca e filtros" else null,
     onAction = if (filtering) onClear else null

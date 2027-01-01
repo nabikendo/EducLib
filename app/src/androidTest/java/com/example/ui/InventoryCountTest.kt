@@ -37,7 +37,8 @@ class InventoryCountTest {
 
     private val quimica = BookEntity(id = 2, title = "Química", author = "Brown", isbn = "9788535902778", genre = "", year = 2005, location = "", photoPath = null, totalQuantity = 5, availableQuantity = 4, uid = "u2")
     private var state by mutableStateOf<InventoryState?>(InventoryState(startedAt = 1_796_000_000_000))
-    private val prompts = mutableListOf<String>()
+    private val replies = mutableListOf<List<String?>>()
+    private var waiting = false
 
     @Test fun camera_waitsForTheAnswer_andOnlyThenCounts() {
         rule.setContent {
@@ -45,8 +46,9 @@ class InventoryCountTest {
                 InventoryView(
                     listOf(quimica), emptyList(), emptyList(), state, { state = it }, onExport = { _, _ -> }, onExportPdf = { _, _ -> },
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    scanButton = { prompt, onPrompted, onCode ->
-                        LaunchedEffect(prompt) { prompt?.let { prompts += it; onPrompted() } }
+                    scanButton = { reply, asking, onCode ->
+                        waiting = asking
+                        LaunchedEffect(reply) { reply?.let { replies += listOf("${it.kind}", it.title, it.detail, it.tally) } }
                         Button(onClick = { onCode("9788535902778") }) { Text("CAM") }
                     }
                 )
@@ -54,13 +56,14 @@ class InventoryCountTest {
         }
         rule.onNodeWithText("CAM").performScrollTo().performClick()
         rule.waitForIdle()
-        assertTrue("com a pergunta aberta, a câmera espera e nada é contado", prompts.isEmpty() && state!!.counts.isEmpty())
+        assertTrue("com a pergunta aberta, a câmera espera e nada é contado", waiting && replies.isEmpty() && state!!.counts.isEmpty())
         rule.onNodeWithTag("contagem").performTextReplacement("9")
         rule.onNodeWithText("O cadastro tem só 5.").assertExists()
         rule.onNodeWithTag("contagem").performTextReplacement("3")
         rule.onNodeWithTag("confirmar_contagem").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("“Química”: 3 de 4 exemplares."), prompts)
+        assertTrue("respondida a pergunta, a câmera volta a ler", !waiting)
+        assertEquals(listOf(listOf<String?>("PROBLEM", "Química", "3 de 4 exemplares", "1 de 1")), replies)
         assertEquals(BookCount(3, 4), state!!.counts["u2"])
         rule.onNodeWithText("Falta 1 de 4 · Brown").assertExists()
     }

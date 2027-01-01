@@ -51,6 +51,7 @@ object BookSearch {
     internal const val GOOGLE = "Google Books"
     internal const val BRASIL = "BrasilAPI"
     internal const val AMAZON = "Amazon"
+    internal const val GOOGLE_FEED = "https://www.google.com/books/feeds/volumes"
 
     internal val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -136,14 +137,14 @@ object BookSearch {
 
     // --- pedidos ---
 
-    private fun url(base: String, vararg query: Pair<String, String>): HttpUrl =
+    internal fun url(base: String, vararg query: Pair<String, String>): HttpUrl =
         base.toHttpUrl().newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
 
     private fun brasilUrl(isbn: String, provider: String? = null) =
         "https://brasilapi.com.br/api/isbn/v1".toHttpUrl().newBuilder().addPathSegment(isbn).apply { if (provider != null) addQueryParameter("providers", provider) }.build()
 
     /** O catálogo do Google no formato antigo, que não divide com o mundo todo a cota diária da API nova. */
-    private fun googleFeedUrl(isbn: String) = url("https://www.google.com/books/feeds/volumes", "q" to "isbn:$isbn", "alt" to "json")
+    private fun googleFeedUrl(isbn: String) = url(GOOGLE_FEED, "q" to "isbn:$isbn", "alt" to "json")
 
     private fun googleUrl(q: String, max: Int) = url(
         "https://www.googleapis.com/books/v1/volumes",
@@ -158,12 +159,12 @@ object BookSearch {
             "editions,editions.title,editions.cover_i,editions.isbn,editions.language,editions.publisher,editions.publish_date"
     )
 
+    /** O que uma base respondeu, ou null quando ela não respondeu. */
+    internal suspend fun fetch(url: HttpUrl): String? =
+        http.newCall(Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", "EducLib-Android").build()).body()
+
     /** null quando a base não respondeu ou respondeu algo que não dá para ler. */
-    private suspend fun ask(url: HttpUrl, parse: (String) -> List<BookMatch>): List<BookMatch>? {
-        val request = Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", "EducLib-Android").build()
-        val body = http.newCall(request).body() ?: return null
-        return runCatching { parse(body) }.getOrNull()
-    }
+    private suspend fun ask(url: HttpUrl, parse: (String) -> List<BookMatch>): List<BookMatch>? = fetch(url)?.let { runCatching { parse(it) }.getOrNull() }
 
     /** Numa lista comprida, uma base às vezes falha por um instante; sem outra tentativa o livro ficaria sem o autor à toa. */
     private suspend fun askTwice(url: HttpUrl, parse: (String) -> List<BookMatch>): List<BookMatch>? = ask(url, parse) ?: run { delay(1_500); ask(url, parse) }
@@ -261,10 +262,14 @@ object BookSearch {
 
     // --- juntar e ordenar ---
 
+    /** No catálogo antigo do Google cada campo é uma lista de textos. */
+    internal fun feedValues(entry: JSONObject, name: String): List<String> = entry.optJSONArray("dc$$name").objects().map { it.text("\$t") }.filter { it.isNotBlank() }
+    internal fun feedEntries(json: String): List<JSONObject> = (JSONObject(json).optJSONObject("feed") ?: JSONObject()).optJSONArray("entry").objects()
+
     /** [isbn] confere cada resposta: a que traz só outros ISBNs é de outro livro. */
     internal fun parseGoogleFeed(json: String, isbn: String): List<BookMatch> =
-        (JSONObject(json).optJSONObject("feed") ?: JSONObject()).optJSONArray("entry").objects().mapNotNull { e ->
-            fun values(name: String) = e.optJSONArray("dc$$name").objects().map { it.text("\$t") }.filter { it.isNotBlank() }
+        feedEntries(json).mapNotNull { e ->
+            fun values(name: String) = feedValues(e, name)
             val title = values("title").joinToString(": ").ifBlank { return@mapNotNull null }
             val isbns = values("identifier").filter { it.startsWith("ISBN:") }.map { Isbn.toIsbn13(it.removePrefix("ISBN:")) }
             if (isbns.isNotEmpty() && isbn !in isbns) return@mapNotNull null

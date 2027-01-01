@@ -77,6 +77,9 @@ class ToolsTest {
         assertTrue(u.stillApplies(withCover))
         assertEquals(listOf("/capa.jpg", b.photoPath), u.undone(withCover, emptyList(), 9).books.map { it.photoPath })
         assertFalse(u.stillApplies(withCover.copy(books = listOf(a.copy(title = "Outro")))))
+        // O resumo também chega da internet sem ninguém mexer no livro.
+        val withSummary = after.copy(books = listOf(a.copy(summary = "Uma história.", summarySource = "Google Livros")))
+        assertTrue(u.stillApplies(withSummary)); assertEquals(listOf("Uma história.", b.summary), u.undone(withSummary, emptyList(), 9).books.map { it.summary })
     }
 
     @Test fun limit_countsWhatTheStudentAlreadyHas_andIgnoresTeachers() {

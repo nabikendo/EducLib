@@ -28,7 +28,7 @@ class PageTint {
 
 val LocalPageTint = staticCompositionLocalOf { PageTint() }
 
-/** true quando há menu ao lado (tablet). Aí não existe o botão + flutuante do celular, e a tela precisa trazer o dela. */
+/** true quando o menu está ao lado. Aí não existe o botão + junto da barra de baixo, e a tela precisa trazer o dela. */
 val LocalSideMenu = staticCompositionLocalOf { false }
 
 /** O tom de uma capa sobre o fundo do tema: o mais forte em que o texto secundário ainda se lê bem. */

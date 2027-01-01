@@ -55,6 +55,10 @@ import com.example.data.promotionRefusal
 import com.example.data.renewalRefusal
 import com.example.data.reservationRefusal
 import com.example.notice.reachedReservations
+import com.example.summary.SummaryFinder
+import com.example.summary.withFoundSummary
+import com.example.summary.withSummaryOf
+import com.example.summary.withWrittenSummary
 import com.example.tools.InventoryMerge
 import com.example.tools.InventoryState
 import com.example.tools.SchoolRecords
@@ -63,10 +67,12 @@ import com.example.tools.afterRecovery
 import com.example.tools.afterWriteOff
 import com.example.tools.newWriteOff
 import com.example.tools.writeOffRefusal
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -329,11 +335,25 @@ class LibraryStore(
                 savedId = nextBookId(d)
                 d.copy(books = d.books + book.copy(id = savedId, title = title, author = author))
             } else {
-                d.copy(books = d.books.map { if (it.id == book.id) book.copy(title = title, author = author) else it })
+                // A ficha aberta guarda o livro de antes: o resumo que chegou no meio fica.
+                d.copy(books = d.books.map { if (it.id == book.id) book.copy(title = title, author = author).withSummaryOf(it) else it })
             }
         }
         if (book.id == 0) covers.remove(savedId)
         return savedId
+    }
+
+    /** As buscas de resumo pedidas pela ficha do livro. Trocado nos testes, para não ir à internet. */
+    internal var summaries = SummaryFinder { book, text -> withContext(Dispatchers.IO) { fillSummary(book, text) } }
+
+    /** Guarda o resumo que alguém escreveu; em branco, tira o que havia. */
+    fun writeSummary(bookId: Int, text: String) = commit { d -> d.copy(books = d.books.map { if (it.id == bookId) it.withWrittenSummary(text) else it }) }
+
+    /** Guarda o resumo que a internet trouxe para [searched]. Não conta como edição: ninguém mexeu no cadastro. */
+    @Synchronized
+    fun fillSummary(searched: BookEntity, text: String) {
+        val found = _data.value.books.firstOrNull { it.id == searched.id }?.withFoundSummary(searched, text) ?: return
+        replaceWith { d -> d.copy(books = d.books.map { if (it.id == found.id) found else it }) }
     }
 
     /** Ajusta o total de exemplares mantendo os emprestados (disponível = total − emprestados). */

@@ -4,12 +4,15 @@ O EducLib não pede conta e não tem nuvem. Livros, leitores, empréstimos e fot
 cifrados no próprio aparelho (banco SQLCipher, chave protegida pelo Android Keystore no
 celular/tablet). Nada é enviado para servidor do desenvolvedor — não existe um.
 
-## O que sai do aparelho, e só quando você pede
+## O que sai do aparelho
 
 - **Buscar dados e capas de livros** na internet: vai o título, o autor ou o ISBN
   procurado. Nome, turma, telefone e foto de aluno nunca vão nessas buscas.
   Depois de importar uma planilha, a busca do título e do autor pelo ISBN começa sozinha e,
   no Wi-Fi, a das capas também; dá para parar.
+- **Procurar o resumo de um livro** no Google Livros: acontece sozinho quando você abre a
+  ficha de um livro que ainda não tem resumo. Vão só o título e o autor. Dá para desligar em
+  Ajustes → Biblioteca → Buscar resumos na internet (no computador, direto em Ajustes).
 - **Procurar versão nova** no GitHub, só na versão instalada fora da Play Store.
   Na versão da Play Store, quem atualiza é a loja.
 - **Sincronizar com o computador** e a **consulta pelo celular**: direto pelo Wi-Fi da

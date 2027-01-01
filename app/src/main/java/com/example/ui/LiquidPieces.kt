@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.EducColors
@@ -44,12 +45,21 @@ import com.example.ui.theme.ThemePurplePrimary
 /** Do lugar do botão + até o meio da barra de abas, de onde ele sai. */
 private val DropTravel = 82.dp
 
+/** O mesmo no tablet, onde ele sai pela ponta da barra e para ao lado dela. */
+private val SideTravel = 74.dp
+private val ButtonSize = 58.dp
+private val SideGap = 12.dp
+
+/** O que o botão ao lado da barra pede de cada lado dela, com a margem da tela. */
+internal val AddButtonRoom = SideGap + ButtonSize + 10.dp
+
 /**
  * Botão de adicionar livro. Vidro com a cor do destaque: a única peça tingida, porque é a ação principal.
  * Ao entrar no Acervo ele se separa da barra de abas como uma gota; ao sair, volta para dentro dela.
+ * No celular ele sobe. No tablet, com uma barra de largura [bar] no meio da tela, ele sai para o lado.
  */
 @Composable
-internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, onClick: () -> Unit) {
+internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, bar: Dp? = null, onClick: () -> Unit) {
     val moves = rememberLiquidMotion()
     val rise = remember { Animatable(if (visible) 1f else 0f) }
     LaunchedEffect(visible) {
@@ -60,7 +70,7 @@ internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, onClick: 
     if (!visible && !present) return
     if (moves && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val colors = EducColors.current
-        val bar = colors.surface.copy(alpha = if (colors.isDark) 0.62f else 0.64f)
+        val barTint = colors.surface.copy(alpha = barVeil)
         val accent = ThemePurplePrimary.copy(alpha = 0.86f)
         // Só o pescoço entre as duas peças: a barra e o botão são desenhados por cima.
         Box(
@@ -68,10 +78,12 @@ internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, onClick: 
                 .liquidBodies(glass.page(), light = !colors.isDark, reach = { (110.dp * (1f - rise.value)).coerceIn(0.dp, 44.dp) }) {
                     val p = rise.value
                     if (p <= 0.01f || p >= 0.985f) emptyList() else {
-                        val radius = 29.dp.toPx()
-                        val center = Offset(size.width - 49.dp.toPx(), size.height - 125.dp.toPx() + DropTravel.toPx() * (1f - p))
+                        val radius = ButtonSize.toPx() / 2
+                        val width = bar?.toPx() ?: (size.width - 20.dp.toPx())
+                        val center = if (bar == null) Offset(size.width - 49.dp.toPx(), size.height - 125.dp.toPx() + DropTravel.toPx() * (1f - p))
+                        else Offset(size.width / 2 + besideBar(bar, p).toPx(), size.height - 43.dp.toPx())
                         listOf(
-                            GlassBody(Rect(Offset(10.dp.toPx(), size.height - 76.dp.toPx()), Size(size.width - 20.dp.toPx(), 66.dp.toPx())), 33.dp.toPx(), bar),
+                            GlassBody(Rect(Offset((size.width - width) / 2, size.height - 76.dp.toPx()), Size(width, 66.dp.toPx())), 33.dp.toPx(), barTint),
                             GlassBody(Rect(center, radius), radius, accent),
                         )
                     }
@@ -80,11 +92,11 @@ internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, onClick: 
     }
     Box(
         Modifier
-            .align(Alignment.BottomEnd)
+            .align(if (bar == null) Alignment.BottomEnd else Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(end = 20.dp, bottom = 96.dp)
-            .offset { IntOffset(0, (DropTravel.toPx() * (1f - rise.value)).toInt()) }
-            .size(58.dp)
+            .then(if (bar == null) Modifier.padding(end = 20.dp, bottom = 96.dp) else Modifier.padding(bottom = 14.dp))
+            .offset { if (bar == null) IntOffset(0, (DropTravel.toPx() * (1f - rise.value)).toInt()) else IntOffset(besideBar(bar, rise.value).roundToPx(), 0) }
+            .size(ButtonSize)
             .glass(glass, CircleShape, tint = ThemePurplePrimary)
             .clip(CircleShape)
             .clickable(enabled = visible, onClickLabel = "Adicionar livro", role = Role.Button, onClick = onClick)
@@ -92,6 +104,9 @@ internal fun BoxScope.AddBookDrop(glass: GlassState, visible: Boolean, onClick: 
         contentAlignment = Alignment.Center
     ) { Icon(Icons.Outlined.Add, contentDescription = "Adicionar livro", tint = LibraryOnAccent) }
 }
+
+/** Quanto o meio do botão fica à direita do meio da barra: 0 em [p] é dentro dela, 1 é no lugar dele. */
+private fun besideBar(bar: Dp, p: Float): Dp = bar / 2 + SideGap + ButtonSize / 2 - SideTravel * (1f - p)
 
 /** Com a lista rolada, o que passa por baixo do topo perde o foco aos poucos. Só com o vidro ligado, no Android 13 ou mais novo. */
 @Composable

@@ -24,6 +24,8 @@ import com.example.glass.GLASS_LENS
 import com.example.glass.GlassEffects
 import com.example.glass.liquidGlass
 import com.example.ui.theme.Appearance
+import com.example.ui.theme.EducColors
+import com.example.ui.theme.EducPalette
 
 typealias GlassState = com.example.glass.GlassState
 
@@ -47,8 +49,10 @@ private val AndroidGlass = GlassEffects { s ->
 }
 
 @Composable
-fun Modifier.glass(state: GlassState, shape: Shape, elevation: Dp = 14.dp, tint: Color = Color.Unspecified): Modifier =
-    liquidGlass(state, shape, rememberOpaqueGlass(), AndroidGlass, elevation, tint)
+fun Modifier.glass(
+    state: GlassState, shape: Shape, elevation: Dp = 14.dp, tint: Color = Color.Unspecified, veil: Float? = null,
+    palette: EducPalette = EducColors.current, opaque: Boolean = rememberOpaqueGlass()
+): Modifier = liquidGlass(state, shape, opaque, AndroidGlass, elevation, tint, veil, palette)
 
 /** true quando a barra deve ser opaca, por escolha da pessoa ou por condição do aparelho. */
 @Composable
@@ -77,7 +81,7 @@ internal fun rememberOpaqueGlass(): Boolean {
 /** A mesma tela por baixo do vidro, no formato dos efeitos de LiquidExtras. */
 @Composable
 internal fun GlassState.page(tint: Color = Color.Transparent): GlassPage {
-    val paper = tint.compositeOver(com.example.ui.theme.EducColors.current.paper)
+    val paper = tint.compositeOver(EducColors.current.paper)
     return remember(this, paper) { GlassPage(sourceLayer, paper) { sourceOrigin } }
 }
 

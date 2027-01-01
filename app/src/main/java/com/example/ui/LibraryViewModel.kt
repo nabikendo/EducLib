@@ -17,11 +17,14 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-class BookForm(val draft: BookToFind? = null, val bookId: Int? = null)
+/** A ficha para abrir. [search]: a busca pelo ISBN do rascunho já começa sozinha. */
+class BookForm(val draft: BookToFind? = null, val bookId: Int? = null, val search: Boolean = false)
 
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     /** Filtros do Acervo. Ficam aqui para não se perderem ao editar um livro ou trocar de aba. */
     var catalogFilter by androidx.compose.runtime.mutableStateOf(com.example.data.CatalogFilter())
+    /** A fila de livros do tablet entra deslizando uma vez por abertura do app, e não a cada troca de aba. */
+    var spinesArrived = false
 
     private val _studentLoanDays = MutableStateFlow(7L)
     val studentLoanDays: StateFlow<Long> = _studentLoanDays.asStateFlow()
@@ -935,6 +938,13 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     var checkingBooks by androidx.compose.runtime.mutableStateOf(false)
     /** Uma ficha pedida por essa lista: um livro novo já com o que se sabe dele, ou um do acervo. */
     var bookForm by androidx.compose.runtime.mutableStateOf<BookForm?>(null)
+
+    // --- Resumos ---
+
+    /** Trocado nos testes, para não ir à internet. */
+    internal var summaries = com.example.summary.SummaryFinder { book, text -> repository.fillSummary(book, text) }
+    suspend fun findSummary(book: BookEntity): com.example.summary.SummaryAnswer = summaries.find(book)
+    fun writeSummary(bookId: Int, text: String) { viewModelScope.launch { repository.writeSummary(bookId, text) } }
 
     // --- Capas que faltam ---
 

@@ -34,15 +34,15 @@ O Android avisa quando sai uma versão nova. Quem instalou pela Play Store atual
 
 ## Primeiros passos
 
-1. **Cadastre os livros.** Em **Acervo**, toque em **+** (no computador, **Novo livro**; no tablet, **Adicionar livro** ou **Novo livro**, conforme o estilo). Leia o código de barras ou busque pelo título, e o app preenche os dados e a capa pela internet. Também dá para digitar tudo. No Android, se os livros já estão numa planilha, use **Ajustes → Segurança e dados → Importar planilha**; uma lista só com o ISBN já serve.
+1. **Cadastre os livros.** Em **Acervo**, toque em **+** (no computador, **Novo livro**). Leia o código de barras ou busque pelo título, e o app preenche os dados e a capa pela internet. Também dá para digitar tudo. No Android, se os livros já estão numa planilha, use **Ajustes → Segurança e dados → Importar planilha**; uma lista só com o ISBN já serve.
 2. **Traga os alunos.** Em **Leitores**, importe uma planilha do SGE ou do Excel (.xlsx ou .csv). No Android, é o ícone de arquivo com uma seta, no alto da tela; no computador, o botão **Importar planilha**. O app mostra uma prévia antes de cadastrar. Se você usa o **SGE Diário**, ele gera um arquivo pronto com todas as suas turmas: no computador, em **Relatórios → Salvar lista**; no celular, no fim de **Lançar aula**. Não abra e salve esse arquivo no Excel antes, porque ele pode trocar `13.01` por uma data.
-3. **Empreste.** Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros, ou leia os códigos com a câmera (Android) ou com um leitor USB (computador).
+3. **Empreste.** Em **Empréstimos**, toque em **Emprestar** e escolha o leitor e os livros, ou leia os códigos com a câmera (Android) ou com um leitor USB (computador). No Android há um caminho mais curto: no **Acervo**, toque no ícone de código, aponte para o livro e toque em **Emprestar**.
 4. **Salve uma cópia de segurança.** Os dados ficam só no seu aparelho. Se ele quebrar, é a cópia que salva a biblioteca.
 
 ## O que dá para fazer
 
 **No dia a dia**
-- Emprestar, renovar e receber vários livros de uma vez.
+- Emprestar, renovar e receber vários livros de uma vez. No Android, a câmera lê um atrás do outro sem fechar, e lê também o código de uma foto.
 - Ver quem está com atraso e abrir a mensagem pronta no WhatsApp. Quem envia é você.
 - Fazer fila de reserva e saber para quem separar o livro que voltou.
 - Impedir que quem está com atraso pegue outro livro. Você escolhe depois de quantos dias, ou desliga.
@@ -51,6 +51,7 @@ O Android avisa quando sai uma versão nova. Quem instalou pela Play Store atual
 
 **Para organizar**
 - Imprimir [carteirinhas](#fazer-as-carteirinhas) com QR code e etiquetas para os livros.
+- Ler na ficha de cada livro um resumo curto, e escrever ou corrigir o seu.
 - Achar o livro na estante com o mapa 3D da biblioteca.
 - Montar as estantes por categoria: o app propõe, e você confere antes de valer.
 - Ver a biblioteca numa sala virtual, com as capas dos livros nas estantes.
@@ -115,7 +116,7 @@ A página mostra só os livros: nenhum nome, turma ou reserva aparece nela. Qual
 Texto completo em [PRIVACIDADE.md](PRIVACIDADE.md) e dentro do app, em **Ajustes → Sobre → Privacidade** (Android).
 
 - Os dados dos alunos ficam cifrados no seu aparelho e não vão para a nuvem.
-- O app só usa a internet para buscar dados e capas de livros e para procurar versões novas. Nomes, turmas e telefones de alunos nunca vão nessas buscas.
+- O app só usa a internet para buscar dados, capas e resumos de livros e para procurar versões novas. Nomes, turmas e telefones de alunos nunca vão nessas buscas.
 - As fotos dos leitores também ficam cifradas, a partir da 17.5.0 (Android) e da 1.10.0 (computador).
 - No Android, dá para bloquear o app com a digital, o rosto ou o PIN.
 
@@ -129,6 +130,12 @@ Veja se os dois estão no mesmo Wi-Fi. Redes de visitantes costumam impedir a co
 
 **A consulta não abre no celular do aluno.**
 Veja se ele está no mesmo Wi-Fi e não nos dados móveis. Algumas redes de escola não deixam um aparelho falar com o outro; aí só quem cuida da rede pode liberar. No Windows, permita o EducLib em redes privadas.
+
+**O resumo de um livro está errado, ou não apareceu.**
+Toque no lápis ao lado de **Resumo** e escreva o seu: ele vale mais que os outros e vai na cópia de segurança. Os livros mais conhecidos já vêm com um resumo; os outros são procurados no Google Livros, que não tem todos. Para não procurar, desligue **Buscar resumos na internet** em **Ajustes → Biblioteca** (no computador, direto em **Ajustes**).
+
+**No tablet, prefiro o menu ao lado.**
+Em **Ajustes → Aparência → Menu do tablet**, escolha **Ao lado**. O normal é embaixo, como no celular.
 
 **Esqueci a senha da cópia protegida.**
 Não dá para recuperar. Se os dados ainda estão no aparelho, salve outra cópia com uma senha nova.

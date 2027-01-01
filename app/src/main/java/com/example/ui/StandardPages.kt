@@ -284,8 +284,8 @@ internal fun PrivacyPage() {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Paragraph("O EducLib não pede conta e não tem nuvem. Livros, leitores, empréstimos e fotos ficam cifrados neste aparelho (banco SQLCipher, chave no Android Keystore).")
-        SectionTitle("O que sai do aparelho, e só quando você pede")
-        Paragraph("• Buscar dados e capas de livros na internet (título, autor ou ISBN — nunca nome de aluno). Depois de importar uma planilha, a busca do título e do autor pelo ISBN começa sozinha e, no Wi-Fi, a das capas também; dá para parar.\n• Procurar versão nova no GitHub (só na versão fora da Play Store).\n• Sincronizar com o computador e a consulta pelo celular, direto pelo Wi-Fi da escola.\n• O que você mesmo compartilhar: cópias de segurança, relatórios, diagnóstico e mensagens.\n• A carteirinha que você enviar: a imagem leva nome, foto, turma e matrícula, nunca o telefone. Se a pessoa guardar a imagem na Carteira do Google ou na Samsung Wallet, vale a política daquela empresa.")
+        SectionTitle("O que sai do aparelho")
+        Paragraph("• Buscar dados e capas de livros na internet (título, autor ou ISBN — nunca nome de aluno). Depois de importar uma planilha, a busca do título e do autor pelo ISBN começa sozinha e, no Wi-Fi, a das capas também; dá para parar.\n• Procurar o resumo de um livro no Google Livros, quando você abre a ficha de um que ainda não tem. Vão só o título e o autor. Dá para desligar em Ajustes › Biblioteca.\n• Procurar versão nova no GitHub (só na versão fora da Play Store).\n• Sincronizar com o computador e a consulta pelo celular, direto pelo Wi-Fi da escola.\n• O que você mesmo compartilhar: cópias de segurança, relatórios, diagnóstico e mensagens.\n• A carteirinha que você enviar: a imagem leva nome, foto, turma e matrícula, nunca o telefone. Se a pessoa guardar a imagem na Carteira do Google ou na Samsung Wallet, vale a política daquela empresa.")
         SectionTitle("Alunos e leitores")
         Paragraph("Nomes, turmas, telefones e fotos nunca vão para buscas na internet, diagnóstico ou relato de problema. A consulta pelo celular mostra só livros. As cópias sem senha (.json/.zip) levam esses dados: guarde-as em local privado; a cópia protegida só abre com a sua senha.")
         SectionTitle("Proteções no aparelho")
@@ -652,7 +652,8 @@ internal fun GlobalSearchDialog(
     val foundBorrowers = remember(query, borrowers) {
         borrowers.filter { globalSearchMatches(query, it.name, it.classRoom, it.identifier, it.type) }.take(20)
     }
-    val settingsEntries = settingsPlaces.filter { globalSearchMatches(query, it.label, it.topic.title) }
+    val menuMoves = menuHasTwoPlaces()
+    val settingsEntries = settingsPlaces.filter { (menuMoves || !it.tabletOnly) && globalSearchMatches(query, it.label, it.topic.title) }
 
     EducDialog(
         onDismiss = onDismiss,

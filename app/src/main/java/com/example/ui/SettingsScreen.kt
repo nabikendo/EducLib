@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Add
@@ -142,11 +143,12 @@ internal enum class SettingsPage(val topic: SettingsTopic, val title: String) {
 }
 
 /** Um lugar de Ajustes que a busca global encontra: uma tela, ou uma linha dentro de um assunto. */
-internal class SettingsPlace(val label: String, val topic: SettingsTopic, val page: SettingsPage? = null)
+internal class SettingsPlace(val label: String, val topic: SettingsTopic, val page: SettingsPage? = null, val tabletOnly: Boolean = false)
 
 internal val settingsPlaces: List<SettingsPlace> = SettingsPage.entries.map { SettingsPlace(it.title, it.topic, it) } + listOf(
-    SettingsPlace("Modo balcão", SettingsTopic.EMPRESTIMOS), SettingsPlace("Lembretes de devolução", SettingsTopic.EMPRESTIMOS),
-    SettingsPlace("Exportar acervo (CSV)", SettingsTopic.DADOS), SettingsPlace("Novidades desta versão", SettingsTopic.SOBRE)
+    SettingsPlace("Buscar resumos na internet", SettingsTopic.BIBLIOTECA), SettingsPlace("Modo balcão", SettingsTopic.EMPRESTIMOS), SettingsPlace("Lembretes de devolução", SettingsTopic.EMPRESTIMOS),
+    SettingsPlace("Exportar acervo (CSV)", SettingsTopic.DADOS), SettingsPlace("Novidades desta versão", SettingsTopic.SOBRE),
+    SettingsPlace("Menu do tablet", SettingsTopic.APARENCIA, tabletOnly = true)
 ) + SettingsTopic.entries.filter { t -> SettingsPage.entries.none { it.title == t.title } }.map { SettingsPlace(it.title, it) }
 
 /** O lugar que alguém de fora pediu para abrir; a tela de Ajustes o consome. */
@@ -459,6 +461,12 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 )
                 SettingsDivider()
                 SettingsRow(icon = Icons.Outlined.School, title = "Virada de ano", onClick = { openPage(SettingsPage.ANO) })
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.AutoMirrored.Outlined.Notes, title = "Buscar resumos na internet", subtitle = "Ao abrir um livro que não tem um. Vai só o título e o autor",
+                    trailing = { EducSwitch(checked = AppPrefs.findSummaries, onCheckedChange = { AppPrefs.setFindSummaries(context, it) }) },
+                    modifier = Modifier.clickable { AppPrefs.setFindSummaries(context, !AppPrefs.findSummaries) }.testTag("buscar_resumos")
+                )
             }
             SettingsTopic.EMPRESTIMOS -> SettingsGroup {
                 SettingsRow(
@@ -500,48 +508,51 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                     )
                 }
             }
-            SettingsTopic.APARENCIA -> SettingsGroup {
-                SettingsRow(
-                    icon = Icons.Outlined.Palette,
-                    title = "Tema",
-                    value = com.example.ui.theme.Appearance.style.label,
-                    onClick = { openPage(SettingsPage.APARENCIA) }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.Keyboard,
-                    title = "Teclado",
-                    value = KeyboardSettings.theme.label,
-                    onClick = { openPage(SettingsPage.TECLADO) }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.AppShortcut,
-                    title = "Ícone do app",
-                    value = iconChoice.titulo,
-                    onClick = { openPage(SettingsPage.ICONE) }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.Accessibility,
-                    title = "Acessibilidade",
-                    subtitle = "Letra, movimento e transparência",
-                    onClick = { openPage(SettingsPage.ACESSIBILIDADE) }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.Language,
-                    title = "Idioma / Language",
-                    value = AppPrefs.language.label,
-                    onClick = { openPage(SettingsPage.IDIOMA) }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.ScreenRotation,
-                    title = "Orientação",
-                    value = orientationLabels.first { it.first == orientation }.second,
-                    onClick = { openPage(SettingsPage.ORIENTACAO) }
-                )
+            SettingsTopic.APARENCIA -> Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                SettingsGroup {
+                    SettingsRow(
+                        icon = Icons.Outlined.Palette,
+                        title = "Tema",
+                        value = com.example.ui.theme.Appearance.style.label,
+                        onClick = { openPage(SettingsPage.APARENCIA) }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Keyboard,
+                        title = "Teclado",
+                        value = KeyboardSettings.theme.label,
+                        onClick = { openPage(SettingsPage.TECLADO) }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.AppShortcut,
+                        title = "Ícone do app",
+                        value = iconChoice.titulo,
+                        onClick = { openPage(SettingsPage.ICONE) }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Accessibility,
+                        title = "Acessibilidade",
+                        subtitle = "Letra, movimento e transparência",
+                        onClick = { openPage(SettingsPage.ACESSIBILIDADE) }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Language,
+                        title = "Idioma / Language",
+                        value = AppPrefs.language.label,
+                        onClick = { openPage(SettingsPage.IDIOMA) }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.ScreenRotation,
+                        title = "Orientação",
+                        value = orientationLabels.first { it.first == orientation }.second,
+                        onClick = { openPage(SettingsPage.ORIENTACAO) }
+                    )
+                }
+                if (menuHasTwoPlaces()) MenuPlaceGroup()
             }
             SettingsTopic.DADOS -> SettingsGroup(
                 footer = "Tudo fica neste aparelho, sem conta e sem nuvem. A sincronização vai direto ao computador pelo Wi-Fi."
@@ -741,7 +752,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                         .width(400.dp)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 96.dp)
+                        .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = barRoom())
                 ) {
                     ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))
                     topicList(current)
@@ -753,7 +764,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                             .weight(1f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState())
-                            .padding(start = 12.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)
+                            .padding(start = 12.dp, end = 20.dp, top = 20.dp, bottom = barRoom())
                     ) { shown(current, null) }
                 }
             }
@@ -762,7 +773,7 @@ fun SettingsTab(viewModel: LibraryViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = if (topic == null) 20.dp else 12.dp, bottom = 112.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = if (topic == null) 20.dp else 12.dp, bottom = barRoom())
             ) {
                 if (topic == null) {
                     ScreenHeader(title = "Ajustes", modifier = Modifier.padding(bottom = 16.dp))

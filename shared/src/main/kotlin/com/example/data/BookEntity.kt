@@ -28,6 +28,10 @@ data class BookEntity(
     val posicaoEstanteId: Int? = null,
     /** Número de páginas; nulo quando não informado. */
     val pageCount: Int? = null,
+    /** O resumo deste livro. Nulo, vale o que já vem com o app ou o que a internet trouxer; vazio, a pessoa tirou. */
+    val summary: String? = null,
+    /** De onde [summary] veio; nulo quando foi uma pessoa que escreveu. */
+    val summarySource: String? = null,
     override val uid: String = "",
     override val updatedAt: Long = 0
 ) : Tracked

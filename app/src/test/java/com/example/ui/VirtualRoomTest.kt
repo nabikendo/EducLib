@@ -9,7 +9,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -57,7 +57,8 @@ class VirtualRoomTest {
     private fun open(seed: suspend () -> Unit = {}): LibraryViewModel {
         repository = LibraryRepository(androidx.room.Room.inMemoryDatabaseBuilder(rule.activity, AppDatabase::class.java).build())
         runBlocking { seed() }
-        return LibraryViewModel(repository)
+        // Sem internet: a ficha aberta aqui não pode sair procurando o resumo de um livro inventado.
+        return LibraryViewModel(repository).apply { summaries = com.example.summary.SummaryFinder({ _, _ -> com.example.summary.SummaryAnswer.Nothing }) { _, _ -> } }
     }
     private fun waitFor(condition: () -> Boolean) = rule.waitUntil(5_000) { rule.waitForIdle(); condition() }
     private fun shows(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()

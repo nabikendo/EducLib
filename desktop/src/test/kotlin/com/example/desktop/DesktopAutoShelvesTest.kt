@@ -2,6 +2,7 @@ package com.example.desktop
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -40,7 +41,8 @@ class DesktopAutoShelvesTest {
         add("Romance", 12); add("fantasia", 100); add("História", 3, location = "Corredor B")
         val before = store.data.value
         rule.setContent {
-            DesktopTheme(DesktopPreferences(dir)) { val data by store.data.collectAsState(); ShelvesScreen(data, store, { _, block -> block() }, offered::add, onOpenMap = {}) }
+            val prefs = remember { DesktopPreferences(dir) }
+            DesktopTheme(prefs) { val data by store.data.collectAsState(); ShelvesScreen(data, store, prefs, { _, block -> block() }, offered::add, onOpenMap = {}) }
         }
         waitFor("115 livros ainda estão fora das estantes.")
         rule.onNodeWithText("Abrir").performClick()
@@ -66,7 +68,8 @@ class DesktopAutoShelvesTest {
     @Test fun joinsAndRenames() {
         add("Romance", 130); add("História", 120); add("Poesia", 110)
         rule.setContent {
-            DesktopTheme(DesktopPreferences(dir)) { val data by store.data.collectAsState(); ShelvesScreen(data, store, { _, block -> block() }, offered::add, onOpenMap = {}) }
+            val prefs = remember { DesktopPreferences(dir) }
+            DesktopTheme(prefs) { val data by store.data.collectAsState(); ShelvesScreen(data, store, prefs, { _, block -> block() }, offered::add, onOpenMap = {}) }
         }
         rule.onNodeWithText("Montar").performClick()
         waitFor("3 estantes novas para 360 livros")

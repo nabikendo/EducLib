@@ -8,7 +8,7 @@ import com.example.ui.theme.Appearance
 import com.example.ui.theme.TextSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.example.ui.theme.AppMode
 import com.example.ui.theme.EducColors
 import com.example.ui.theme.MyApplicationTheme

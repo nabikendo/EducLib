@@ -3,7 +3,7 @@ package com.example.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -59,8 +59,10 @@ class SettingsTopicsTest {
         shot("ajustes_assuntos")
 
         topic(SettingsTopic.BIBLIOTECA)
-        listOf("Relatórios", "Inventário", "Baixas", "Consulta pelo celular", "Virada de ano").forEach(::there)
+        listOf("Relatórios", "Inventário", "Baixas", "Consulta pelo celular", "Virada de ano", "Buscar resumos na internet").forEach(::there)
         gone("Tema"); shot("ajustes_biblioteca")
+        rule.onNodeWithTag("buscar_resumos").performClick(); assertEquals(false, AppPrefs.findSummaries)
+        rule.onNodeWithTag("buscar_resumos").performClick(); assertTrue(AppPrefs.findSummaries)
         rule.onNodeWithText("Baixas").performClick(); rule.waitForIdle()
         gone("Inventário"); there("Biblioteca") // o botão de voltar diz para onde vai
         rule.onNodeWithTag("ajustes_voltar").performClick(); rule.waitForIdle()

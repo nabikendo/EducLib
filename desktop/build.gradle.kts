@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.example"
-version = "1.17.0"
+version = "1.18.0"
 
 
 // Versão do app gerada a partir de `version`, para o atualizador comparar com as releases.
@@ -34,6 +34,8 @@ sourceSets {
         kotlin.srcDir(generatedVersionDir)
         // Novidades de cada versão (novidades/NOVIDADES.md), mostradas depois de atualizar.
         resources.srcDir("../novidades")
+        // Resumos prontos dos livros mais comuns (resumos/RESUMOS.txt).
+        resources.srcDir("../resumos")
     }
     test { kotlin.srcDir("../shared/src/test/kotlin") }
 }

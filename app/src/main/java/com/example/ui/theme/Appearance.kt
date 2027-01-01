@@ -9,6 +9,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * Preferências de aparência, guardadas no aparelho. Mudar qualquer uma reaplica a paleta na hora.
@@ -91,11 +92,13 @@ object Appearance {
             Configuration.UI_MODE_NIGHT_YES
     }
 
-    fun apply(context: Context) {
-        val dark = isDark(context)
+    fun apply(context: Context) { EducColors.current = palette(context, isDark(context)) }
+
+    /** As cores escolhidas pela pessoa, no claro ou no escuro. Sobre a câmera é sempre o escuro. */
+    fun palette(context: Context, dark: Boolean): EducPalette {
         val amoled = mode == AppMode.AMOLED
         val base = EducColors.palette(accent, dark, expressive = style == AppStyle.EXPRESSIVE, amoled = amoled)
-        EducColors.current = if (systemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        return if (systemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val dynamic = fromScheme(base, if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
             // Cores do sistema com fundo preto puro: o AMOLED continua valendo.
             if (amoled) EducColors.amoledPalette(dynamic) else dynamic
@@ -108,12 +111,17 @@ object Appearance {
         val surface = if (base.isDark) s.surfaceContainerHigh else s.surfaceContainerLowest
         val surfaceAlt = s.surfaceContainerHighest
         val accent = s.primary.readableWith(listOf(s.onPrimary, surface, paper))
+        // Alguns aparelhos entregam um fundo de destaque forte, com letra branca. Aqui a mesma letra também aparece fora dele, sobre a tela,
+        // onde sumiria: nesse caso o fundo vira um tom da tela, e a letra, a cor principal.
+        val strong = listOf(s.secondaryContainer, s.primaryContainer).any { contrastRatio(it, surface) > 2.5 }
+        val soft = if (strong) accent.copy(alpha = 0.18f).compositeOver(surface) else s.secondaryContainer
+        val softStrong = if (strong) accent.copy(alpha = 0.28f).compositeOver(surface) else s.primaryContainer
         return base.copy(
             accent = accent,
             onAccent = s.onPrimary,
-            accentDeep = s.onSecondaryContainer.readableWith(listOf(s.secondaryContainer, s.primaryContainer)),
-            accentSoft = s.secondaryContainer,
-            accentSoftStrong = s.primaryContainer,
+            accentDeep = (if (strong) accent else s.onSecondaryContainer).readableWith(listOf(soft, softStrong, surface, paper)),
+            accentSoft = soft,
+            accentSoftStrong = softStrong,
             paper = paper,
             surface = surface,
             surfaceAlt = surfaceAlt,

@@ -404,7 +404,12 @@ private class Merger(
                 )
             ) { x, u, t -> x.copy(uid = u, updatedAt = t) }
             if (incoming) fromCopy += mine.id
-            changed[mine.id] = kept.copy(photoPath = if (incoming) item.photoPath ?: mine.photoPath else mine.photoPath ?: item.photoPath)
+            // O resumo tem regra própria: as versões de antes dele não o mandam, e isso não é uma diferença.
+            val summary = com.example.summary.mergedSummary(mine, item)
+            changed[mine.id] = kept.copy(
+                photoPath = if (incoming) item.photoPath ?: mine.photoPath else mine.photoPath ?: item.photoPath,
+                summary = summary.summary, summarySource = summary.summarySource
+            )
         }
         return local.books.replacing(changed) + added
     }

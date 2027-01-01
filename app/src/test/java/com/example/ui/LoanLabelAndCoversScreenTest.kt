@@ -5,9 +5,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,9 +81,12 @@ class LoanLabelAndCoversScreenTest {
         }
         rule.setContent { MyApplicationTheme { LoansTab(model) } }
         waitFor { shows("Ana Souza") && shows("Bia Lima") && shows("BI") }
-        // A foto chega por outra thread; a cor dela no meio do cartão mostra que não é um círculo vazio.
+        // Os empréstimos podem chegar antes dos leitores, e até lá o cartão mostra as iniciais. Depois a foto é aberta em
+        // outra thread; a cor dela no meio do cartão mostra que não é um círculo vazio.
         fun orange(): Boolean {
-            val shot = rule.onNodeWithContentDescription("Foto do Leitor", useUnmergedTree = true).captureToImage().asAndroidBitmap()
+            val face = rule.onAllNodesWithContentDescription("Foto do Leitor", useUnmergedTree = true)
+            if (face.fetchSemanticsNodes().isEmpty()) return false
+            val shot = face.onFirst().captureToImage().asAndroidBitmap()
             val c = shot.getPixel(shot.width / 2, shot.height / 2)
             return android.graphics.Color.red(c) > 170 && android.graphics.Color.blue(c) < 90
         }

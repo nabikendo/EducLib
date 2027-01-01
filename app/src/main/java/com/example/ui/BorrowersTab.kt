@@ -122,7 +122,7 @@ fun BorrowersTab(viewModel: LibraryViewModel) {
     LazyVerticalGrid(
         state = grid,
         columns = gridCells,
-        contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = barRoom()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier

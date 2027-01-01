@@ -386,7 +386,7 @@ fun App(store: LibraryStore, dataDir: Path, prefs: DesktopPreferences, catalog: 
                     Section.BOOKS -> BooksScreen(data, store, prefs, ::act, ::undoable, catalog, covers, onShowOnMap = { mapBookId = it; showMap = true })
                     Section.READERS -> ReadersScreen(data, store, prefs, ::act, ::undoable)
                     Section.LOANS -> LoansScreen(data, store, prefs, ::act, ::undoable, startOverdue = openOverdue, onOpenDesk = { openingDesk = true })
-                    Section.SHELVES -> ShelvesScreen(data, store, ::act, ::offerUndo, onOpenMap = { mapBookId = null; showMap = true })
+                    Section.SHELVES -> ShelvesScreen(data, store, prefs, ::act, ::offerUndo, onOpenMap = { mapBookId = null; showMap = true })
                     Section.REPORTS -> ToolScreen("Relatórios", "Leitura por turma, livros e leitores") { ReportsView(
                         data.loans, data.borrowers, { name, csv -> saveCsv(name, csv, ::act) },
                         onExportPdf = { name, pdf -> savePdf(name, pdf, ::act) }, terms = prefs.terms, onTermsChange = { t -> act(null) { prefs.terms = t } },
@@ -617,7 +617,7 @@ internal fun BooksScreen(data: LibraryData, store: LibraryStore, prefs: DesktopP
         }
     }
 
-    editing?.let { book -> BookEditor(book, data, store, act) { editing = null } }
+    editing?.let { book -> BookEditor(book, data, store, prefs, act) { editing = null } }
     labeling?.let { LabelDialog(it) { labeling = null } }
     if (printingAll) PrintAllDialog(cards = false, emptyList(), filtered, prefs) { printingAll = false }
     lending?.let { book -> LendDialog(book, data, store, prefs, act) { lending = null } }
@@ -661,7 +661,7 @@ private fun CatalogDialog(catalog: CatalogHost, onClose: () -> Unit) {
 }
 
 @Composable
-private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore, act: Act, onClose: () -> Unit) {
+internal fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: Act, onClose: () -> Unit) {
     var title by remember { mutableStateOf(book.title) }
     var author by remember { mutableStateOf(book.author) }
     var isbn by remember { mutableStateOf(book.isbn) }
@@ -732,6 +732,12 @@ private fun BookEditor(book: BookEntity, data: LibraryData, store: LibraryStore,
                         if (cover != null) TextButton(onClick = { cover = null }) { Text("Tirar a capa") }
                     }
                 }
+                // Gravado na hora, à parte do "Salvar": não depende dos outros campos.
+                if (book.id != 0) com.example.summary.SummarySection(
+                    data.books.firstOrNull { it.id == book.id } ?: book, !prefs.summarySearchOff, store.summaries::find,
+                    onSave = { text -> act(if (text.isBlank()) "Resumo retirado." else "Resumo salvo.") { store.writeSummary(book.id, text) } },
+                    dialogModifier = Modifier.padding(bottom = LocalKeyboardSpace.current)
+                )
                 OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(author, { author = it }, label = { Text("Autoria") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1115,7 +1121,7 @@ internal fun LoansScreen(data: LibraryData, store: LibraryStore, prefs: DesktopP
 // ==================================================================== Estantes
 
 @Composable
-internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?, () -> Unit) -> Unit, offerUndo: (com.example.tools.UndoStep) -> Unit, onOpenMap: () -> Unit) {
+internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, prefs: DesktopPreferences, act: (String?, () -> Unit) -> Unit, offerUndo: (com.example.tools.UndoStep) -> Unit, onOpenMap: () -> Unit) {
     var newShelf by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<ShelfEntity?>(null) }
     var query by remember { mutableStateOf("") }
@@ -1127,7 +1133,7 @@ internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?
     var opened by remember { mutableStateOf<BookEntity?>(null) }
     val loadCover: suspend (BookEntity, Int) -> androidx.compose.ui.graphics.ImageBitmap? = { book, _ -> withContext(Dispatchers.IO) { store.covers.read(book.id)?.toBitmap() } }
     val coverChanges by store.coverChanges.collectAsState()
-    val art = com.example.room.rememberCoverArt({ coverChanges[it.id] }, loadCover)
+    val art = com.example.room.rememberCoverArt({ coverChanges[it.id] }, load = loadCover)
     if (roomOpen) com.example.room.LibraryRoomDialog(
         shelves = sorted, positions = data.positions, books = data.books, records = data.records, loadCover = loadCover, coverChanged = { coverChanges[it.id] },
         actions = com.example.room.RoomActions(
@@ -1138,7 +1144,7 @@ internal fun ShelvesScreen(data: LibraryData, store: LibraryStore, act: (String?
         ),
         onDismiss = { roomOpen = false }
     )
-    opened?.let { book -> BookEditor(book, data, store, act) { opened = null } }
+    opened?.let { book -> BookEditor(book, data, store, prefs, act) { opened = null } }
     var autoOpen by remember { mutableStateOf(false) }
     // O "Desfazer" fica no aviso de baixo, que uma janela aberta esconderia: ele espera a montagem e a sala fecharem.
     var built by remember { mutableStateOf<com.example.tools.UndoStep?>(null) }
@@ -1306,6 +1312,7 @@ private fun SettingsScreen(store: LibraryStore, dataDir: Path, act: Act, prefs: 
                 TextButton(onClick = { act(null) { prefs.welcomeDone = false } }) { Text("Rever apresentação") }
             }
         }
+        RowCard { PreferenceRow("Buscar resumos na internet", "Ao abrir um livro que não tem um. Vai só o título e o autor.", !prefs.summarySearchOff) { act(null) { prefs.summarySearchOff = !it } } }
         RowCard { ThemeSettings(prefs) }
         UpdateCard(dataDir)
         RowCard {

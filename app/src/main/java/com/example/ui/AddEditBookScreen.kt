@@ -172,6 +172,9 @@ fun AddEditBookScreen(
         }
     }
     val scanIsbn = rememberCodeScanner(fillFromCode)
+    // O livro lido pela câmera do Acervo e que falta cadastrar: o ISBN já veio, então a busca começa sozinha.
+    var searched by rememberSaveable { mutableStateOf(viewModel.bookForm?.search != true) }
+    LaunchedEffect(Unit) { if (!searched) { searched = true; draft?.isbn?.let(fillFromCode) } }
 
     val saveBook: () -> Unit = {
                     val parsedYear = year.toIntOrNull() ?: 0 // 0 é "não informado"

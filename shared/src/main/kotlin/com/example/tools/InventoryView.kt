@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.BookEntity
 import com.example.data.ShelfEntity
 import com.example.data.ShelfPositionEntity
+import com.example.desk.ScanReply
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -44,15 +45,15 @@ private fun day(time: Long) = SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageT
  * Inventário do acervo ou de uma estante. [state] é o que está guardado no aparelho (nulo: nenhum inventário);
  * cada leitura chama [onChange], então dá para fechar o app e continuar outro dia.
  *
- * [scanButton] é a câmera, onde houver. Ela recebe um aviso e abre de novo sozinha quando ele não é nulo
- * (chamando `onPrompted`), e devolve cada código lido. No computador, o leitor USB digita direto no campo.
+ * [scanButton] é a câmera, onde houver. Ela fica aberta e devolve cada código lido; recebe de volta a resposta para mostrar, e
+ * espera enquanto a tela pergunta quantos exemplares há. No computador, o leitor USB digita direto no campo.
  */
 @Composable
 fun InventoryView(
     books: List<BookEntity>, shelves: List<ShelfEntity>, positions: List<ShelfPositionEntity>,
     state: InventoryState?, onChange: (InventoryState?) -> Unit,
     onExport: (String, String) -> Unit, onExportPdf: (String, ByteArray) -> Unit, modifier: Modifier = Modifier,
-    scanButton: (@Composable (prompt: String?, onPrompted: () -> Unit, onCode: (String) -> Unit) -> Unit)? = null
+    scanButton: (@Composable (reply: ScanReply?, waiting: Boolean, onCode: (String) -> Unit) -> Unit)? = null
 ) {
     if (state == null) { InventoryStart(books, shelves, positions, modifier) { onChange(InventoryState(shelf = it, startedAt = System.currentTimeMillis())) }; return }
     val inventory = remember(state, books, shelves, positions) { Inventory(state, books, shelves, positions) }
@@ -64,7 +65,7 @@ fun InventoryView(
     // Título que espera a pessoa dizer quantos exemplares há, e se a pergunta veio da câmera.
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     var fromCamera by rememberSaveable { mutableStateOf(false) }
-    var prompt by remember { mutableStateOf<String?>(null) }
+    var reply by remember { mutableStateOf<ScanReply?>(null) }
     var discarding by rememberSaveable { mutableStateOf(false) }
 
     fun keep(next: InventoryState, text: String, good: Boolean) {
@@ -86,7 +87,8 @@ fun InventoryView(
         }
         keep(result.first, text, good)
         val many = result.second as? InventoryHit.HowMany
-        if (many != null) { fromCamera = camera; asking = many.book.inventoryKey } else if (camera) prompt = text
+        if (many != null) { fromCamera = camera; asking = many.book.inventoryKey }
+        else if (camera) reply = result.second.reply(Inventory(result.first, books, shelves, positions).progress())
     }
 
     asking?.let { key ->
@@ -96,9 +98,12 @@ fun InventoryView(
             val expected = if (finished) state.counts[key]?.expected ?: 0 else book.availableQuantity.coerceAtLeast(0)
             CountDialog(book, expected, state.counts[key]?.found?.takeIf { it > 0 } ?: expected, onDismiss = { asking = null }) { n ->
                 asking = null
-                val text = "“${book.title}”: $n de $expected exemplares."
-                keep(inventory.setCount(book, n), text, n >= expected)
-                if (fromCamera) prompt = text
+                val counted = inventory.setCount(book, n)
+                keep(counted, "“${book.title}”: $n de $expected exemplares.", n >= expected)
+                if (fromCamera) reply = ScanReply(
+                    book.title, "$n de $expected exemplares", if (n >= expected) ScanReply.Kind.OK else ScanReply.Kind.PROBLEM, book,
+                    next = NEXT_BOOK, tally = Inventory(counted, books, shelves, positions).progress()
+                )
             }
         }
     }
@@ -133,7 +138,7 @@ fun InventoryView(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }),
                     modifier = Modifier.weight(1f).testTag("codigo_inventario").onEnterKey(::submit)
                 )
-                scanButton?.invoke(prompt, { prompt = null }) { apply(inventory.scanByCamera(it), camera = true) }
+                scanButton?.invoke(reply, asking != null) { apply(inventory.scanByCamera(it), camera = true) }
             }
         }
         message?.let { (text, good) ->
@@ -157,6 +162,23 @@ fun InventoryView(
         BookGroup("Emprestados", inventory.away.map { it to it.author }, "Todos os exemplares estão com leitores. Não contam como falta.", null) {}
         InventoryActions(inventory, scopeName, finished, onExport, onExportPdf, onFinish = { message = null; before = null; onChange(inventory.finish(System.currentTimeMillis())) }, onResume = { message = null; before = null; onChange(inventory.resume()) }) { discarding = true }
     }
+}
+
+private const val NEXT_BOOK = "Leia o próximo ou toque em Concluir"
+
+private fun Inventory.progress() = "$checked de $total"
+
+/** O que a câmera mostra depois de um livro. Ela vê um título de cada vez, então o nome dele já diz de quem é o aviso. */
+private fun InventoryHit.reply(progress: String): ScanReply = when (this) {
+    is InventoryHit.Found -> when {
+        count.found > count.expected -> ScanReply(book.title, "Está aqui, mas consta emprestado", ScanReply.Kind.PROBLEM, book, NEXT_BOOK, progress)
+        count.expected > 1 -> ScanReply(book.title, "${count.found} de ${count.expected} exemplares", book = book, next = NEXT_BOOK, tally = progress)
+        else -> ScanReply(book.title, "Conferido", book = book, next = NEXT_BOOK, tally = progress)
+    }
+    is InventoryHit.Again -> ScanReply(book.title, "Já tinha sido conferido", ScanReply.Kind.AGAIN, book, NEXT_BOOK, progress)
+    is InventoryHit.WrongPlace -> ScanReply(book.title, "Não é desta estante." + (shelf?.let { " O lugar dele é $it." } ?: ""), ScanReply.Kind.PROBLEM, book, NEXT_BOOK, progress)
+    is InventoryHit.HowMany -> ScanReply(book.title, "$expected exemplares para conferir", ScanReply.Kind.AGAIN, book, NEXT_BOOK, progress)
+    is InventoryHit.Unknown -> ScanReply("Não deu para conferir", message, ScanReply.Kind.PROBLEM, next = NEXT_BOOK, tally = progress)
 }
 
 @Composable

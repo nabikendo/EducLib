@@ -199,7 +199,7 @@ internal fun TabletCatalogShowcase(
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(minSize = 168.dp),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = if (LocalSideMenu.current) 40.dp else barRoom()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize()

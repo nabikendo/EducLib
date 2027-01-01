@@ -10,13 +10,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -37,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +84,35 @@ internal fun navLabel(entry: NavEntry): String {
     }
 }
 
+/** Abaixo desta altura a barra embaixo tomaria o lugar da lista. É o caso do celular deitado. */
+private const val LOW_SCREEN = 480
+
+/**
+ * No tablet, diz se o menu fica ao lado: por escolha ou porque a tela é baixa. A altura é a da janela, que o
+ * teclado aberto não muda.
+ */
+@Composable
+internal fun menuGoesAside(): Boolean = AppPrefs.sideMenu || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < LOW_SCREEN
+
+/** A janela aceita o menu nos dois lugares? Estreita, ele só cabe embaixo; baixa, só ao lado. */
+@Composable
+internal fun menuHasTwoPlaces(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > 600 && it.screenHeightDp >= LOW_SCREEN }
+
+/** O espaço que uma lista deixa no fim, para o último item não parar atrás da barra de baixo. */
+@Composable
+internal fun barRoom(): androidx.compose.ui.unit.Dp =
+    if (LocalSideMenu.current || isExpressive) 112.dp
+    else maxOf(112.dp, 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+
+/**
+ * As margens da tela quando a barra fica embaixo. No tablet o teclado aberto encolhe o conteúdo, como já acontecia
+ * com o menu ao lado; [bar] é o que a barra já ocupa fora dele.
+ */
+@Composable
+internal fun Modifier.aboveTheBar(tablet: Boolean, bar: androidx.compose.ui.unit.Dp = 0.dp): Modifier =
+    if (!tablet) windowInsetsPadding(WindowInsets.statusBars)
+    else windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).consumeWindowInsets(PaddingValues(bottom = bar)).imePadding()
+
 private val capsuleSpring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.72f, stiffness = 420f)
 
 /** A gota que marca o item atual e escorrega até o próximo. Um só objeto se movendo, não dois piscando. */
@@ -97,6 +138,7 @@ internal fun GlassSidebar(
         modifier = modifier
             .width(width)
             .fillMaxHeight()
+            .testTag("menu_ao_lado")
             .glass(glass, RoundedCornerShape(30.dp))
             .padding(horizontal = 12.dp, vertical = 20.dp)
     ) {
@@ -148,7 +190,10 @@ internal fun GlassSidebar(
     }
 }
 
-/** Barra de abas do celular: uma pílula de vidro sobre a lista, que rola por baixo dela. */
+/** Vidro da barra de abas: denso o bastante para ler o nome da aba por cima da capa mais escura ou mais clara. */
+internal const val BAR_VEIL = 0.70f
+
+/** Barra de abas de baixo: uma pílula de vidro sobre a lista, que rola por baixo dela. */
 @Composable
 internal fun GlassTabBar(
     glass: GlassState,
@@ -159,15 +204,22 @@ internal fun GlassTabBar(
     val droplet = rememberDroplet()
     // Com o dedo segurando a barra, a cor passa para a aba debaixo da gota.
     val lit = if (droplet.over >= 0) droplet.over else selectedTab
-    Box(modifier.fillMaxWidth().height(66.dp)) {
+    Box(modifier.fillMaxWidth().height(66.dp).testTag("menu_embaixo")) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .dropletBar(droplet, selectedTab, enabled = rememberLiquidMotion(), onPick = onSelect)
-            .glass(glass, RoundedCornerShape(33.dp))
+            .glass(glass, RoundedCornerShape(33.dp), veil = BAR_VEIL)
             .padding(5.dp)
     ) {
         val step = maxWidth / navEntries.size
+        // No tablet sobra lugar, e a letra pode ser um pouco maior. Com a letra do aparelho muito grande, os quatro
+        // nomes encolhem juntos até caber: cortado, "Empréstimos" não se lê.
+        val roomy = maxWidth >= 420.dp
+        val label = if (roomy) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall.copy(letterSpacing = (-0.3).sp)
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val widest = navEntries.maxOf { measurer.measure(navLabel(it), label.copy(fontWeight = FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width }
+        val fit = (with(androidx.compose.ui.platform.LocalDensity.current) { step.toPx() } / widest).coerceAtMost(1f)
         val x by androidx.compose.animation.core.animateDpAsState(step * selectedTab, capsuleSpring, label = "aba atual")
         Capsule(Modifier.graphicsLayer { alpha = 1f - droplet.lift }.offset { IntOffset(x.roundToPx(), 0) }.width(step).fillMaxHeight(), RoundedCornerShape(28.dp))
         Row(Modifier.fillMaxSize().selectableGroup()) {
@@ -190,12 +242,12 @@ internal fun GlassTabBar(
                     )
                     Text(
                         navLabel(entry),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = label,
+                        fontSize = label.fontSize * fit,
                         fontWeight = if (shown) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (shown) LibraryForestDeep else LibraryInk,
                         maxLines = 1,
                         softWrap = false,
-                        letterSpacing = (-0.3).sp,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -206,16 +258,24 @@ internal fun GlassTabBar(
     }
 }
 
-/** Barra curta do Material 3 Expressive (celular). */
+/** Altura da barra curta do Material 3, sem a margem do sistema. */
+internal val ExpressiveBarHeight = 64.dp
+
+/** Barra curta do Material 3 Expressive. Com espaço, no tablet, as abas ficam juntas no meio, com o ícone ao lado do nome. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ExpressiveTabBar(selectedTab: Int, onSelect: (Int) -> Unit) {
-    androidx.compose.material3.ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+internal fun ExpressiveTabBar(selectedTab: Int, onSelect: (Int) -> Unit, wide: Boolean = false) {
+    androidx.compose.material3.ShortNavigationBar(
+        modifier = Modifier.testTag("menu_embaixo"),
+        containerColor = MaterialTheme.colorScheme.surface,
+        arrangement = if (wide) androidx.compose.material3.ShortNavigationBarArrangement.Centered else androidx.compose.material3.ShortNavigationBarArrangement.EqualWeight
+    ) {
         navEntries.forEach { entry ->
             val selected = selectedTab == entry.tab
             androidx.compose.material3.ShortNavigationBarItem(
                 selected = selected,
                 onClick = { onSelect(entry.tab) },
+                iconPosition = if (wide) androidx.compose.material3.NavigationItemIconPosition.Start else androidx.compose.material3.NavigationItemIconPosition.Top,
                 icon = { Icon(if (selected) entry.selectedIcon else entry.icon, contentDescription = null) },
                 label = { Text(navLabel(entry), maxLines = 1, softWrap = false) }
             )
@@ -232,6 +292,7 @@ internal fun ExpressiveRail(expanded: Boolean, selectedTab: Int, onSelect: (Int)
             if (expanded) androidx.compose.material3.WideNavigationRailValue.Expanded else androidx.compose.material3.WideNavigationRailValue.Collapsed
         )
         androidx.compose.material3.WideNavigationRail(
+            modifier = Modifier.testTag("menu_ao_lado"),
             state = state,
             colors = androidx.compose.material3.WideNavigationRailDefaults.colors(containerColor = Color.Transparent),
             header = {

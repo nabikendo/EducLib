@@ -141,7 +141,8 @@ fun CatalogTab(
             catalogFilter = catalogFilter,
             onOpenFilters = { showCatalogFilters = true },
             onCatalogFilterChange = { catalogFilter = it },
-            onAddBook = if (!isExpressive) onAddBookClick else null,
+            // Com a barra embaixo quem adiciona é o + junto dela; no estilo Expressive, o botão do trilho ou o menu de ações.
+            onAddBook = if (sideMenu && !isExpressive) onAddBookClick else null,
             onOpenShelves = onOpenShelves,
             onPrintLabels = if (orderedBooks.isEmpty()) null else ({ printingLabels = true }),
             loanCounts = loanCounts,
@@ -175,7 +176,7 @@ fun CatalogTab(
     LazyVerticalGrid(
         state = grid,
         columns = gridCells,
-        contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = barRoom()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
@@ -286,7 +287,8 @@ fun CatalogTab(
     ) {
         selectedDetailBook?.let { book ->
             Surface(
-                modifier = Modifier.width(DetailsWidth).fillMaxHeight().padding(12.dp),
+                // Com a barra embaixo a tela vai até o fim da janela, e a ficha precisa parar antes dos botões do Android.
+                modifier = Modifier.width(DetailsWidth).fillMaxHeight().then(if (sideMenu || isExpressive) Modifier else Modifier.navigationBarsPadding()).padding(12.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = LibrarySurface,
                 shadowElevation = 2.dp

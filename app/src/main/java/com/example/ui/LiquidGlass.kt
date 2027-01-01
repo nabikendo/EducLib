@@ -47,8 +47,8 @@ private val AndroidGlass = GlassEffects { s ->
 }
 
 @Composable
-fun Modifier.glass(state: GlassState, shape: Shape, elevation: Dp = 14.dp, tint: Color = Color.Unspecified): Modifier =
-    liquidGlass(state, shape, rememberOpaqueGlass(), AndroidGlass, elevation, tint)
+fun Modifier.glass(state: GlassState, shape: Shape, elevation: Dp = 14.dp, tint: Color = Color.Unspecified, veil: Float? = null): Modifier =
+    liquidGlass(state, shape, rememberOpaqueGlass(), AndroidGlass, elevation, tint, veil)
 
 /** true quando a barra deve ser opaca, por escolha da pessoa ou por condição do aparelho. */
 @Composable

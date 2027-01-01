@@ -652,7 +652,8 @@ internal fun GlobalSearchDialog(
     val foundBorrowers = remember(query, borrowers) {
         borrowers.filter { globalSearchMatches(query, it.name, it.classRoom, it.identifier, it.type) }.take(20)
     }
-    val settingsEntries = settingsPlaces.filter { globalSearchMatches(query, it.label, it.topic.title) }
+    val menuMoves = menuHasTwoPlaces()
+    val settingsEntries = settingsPlaces.filter { (menuMoves || !it.tabletOnly) && globalSearchMatches(query, it.label, it.topic.title) }
 
     EducDialog(
         onDismiss = onDismiss,

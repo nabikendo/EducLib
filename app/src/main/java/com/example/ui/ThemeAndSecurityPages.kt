@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,20 +48,8 @@ internal fun ThemePage() {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Row(Modifier.height(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AppStyle.entries.forEach { style ->
-                val active = Appearance.style == style
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(EducShapes.group)
-                        .background(LibrarySurface)
-                        .selectable(selected = active, role = Role.RadioButton) { Appearance.setStyle(context, style) }
-                        .border(3.dp, if (active) LibraryForest else Color.Transparent, EducShapes.group)
-                        .padding(14.dp)
-                ) {
+                PreviewCard(style.label, style.description, Appearance.style == style, { Appearance.setStyle(context, style) }) {
                     StylePreview(style, EducColors.palette(Appearance.accent, current.isDark, style == AppStyle.EXPRESSIVE))
-                    Text(style.label, style = MaterialTheme.typography.titleMedium, color = LibraryInk, modifier = Modifier.padding(top = 12.dp))
-                    Text(style.description, style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -144,6 +133,85 @@ internal fun TextSizeGroup() {
             }
         }
     }
+}
+
+/** Onde fica o menu do tablet. Troca na hora, com esta tela aberta. */
+@Composable
+internal fun MenuPlaceGroup(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Column(modifier) {
+        Text(
+            "Menu do tablet", style = MaterialTheme.typography.labelLarge, color = LibraryMuted,
+            modifier = Modifier.padding(start = 16.dp, bottom = 6.dp).semantics { heading() }
+        )
+        Row(Modifier.height(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PreviewCard("Embaixo", "Uma barra, como no celular.", !AppPrefs.sideMenu, { AppPrefs.setSideMenu(context, false) }) { MenuPreview(side = false) }
+            PreviewCard("Ao lado", "Uma coluna à esquerda.", AppPrefs.sideMenu, { AppPrefs.setSideMenu(context, true) }) { MenuPreview(side = true) }
+        }
+    }
+}
+
+/** Uma opção que se escolhe pela miniatura. */
+@Composable
+private fun RowScope.PreviewCard(title: String, description: String, active: Boolean, onClick: () -> Unit, preview: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(EducShapes.group)
+            .background(LibrarySurface)
+            .selectable(selected = active, role = Role.RadioButton, onClick = onClick)
+            .border(3.dp, if (active) LibraryForest else Color.Transparent, EducShapes.group)
+            .padding(14.dp)
+    ) {
+        preview()
+        Text(title, style = MaterialTheme.typography.titleMedium, color = LibraryInk, modifier = Modifier.padding(top = 12.dp))
+        Text(description, style = MaterialTheme.typography.bodySmall, color = LibraryMuted, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** Miniatura do Acervo no tablet, com o menu embaixo ou ao lado, no estilo em uso. */
+@Composable
+private fun MenuPreview(side: Boolean) {
+    val p = EducColors.current
+    val solid = isExpressive
+    Box(
+        Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).drawBehind {
+            val u = size.width / 100f
+            val h = size.height
+            fun bar(x: Float, y: Float, w: Float, t: Float, c: Color, r: Float = t / 2) = drawRoundRect(c, Offset(x * u, y), Size(w * u, t), CornerRadius(r))
+            drawRect(p.paper)
+            val left = if (side) 31f else 6f
+            bar(left, h * .10f, 24f, h * .08f, p.ink)
+            val covers = listOf(Color(0xFFB4532A), Color(0xFF1D5FA8), Color(0xFFD9A441), Color(0xFF6A3F86), Color(0xFF2F7D5B), Color(0xFF8C2F39))
+            val count = if (side) 5 else 6
+            val step = (94f - left) / count
+            repeat(count) { i -> bar(left + i * step, h * .28f, step * .78f, h * .42f, covers[i], 3.dp.toPx()) }
+            val menu = if (p.isDark) p.surfaceAlt else p.surface
+            val edge = if (p.isDark) Color.White.copy(alpha = .3f) else Color.Black.copy(alpha = .14f)
+            fun dot(i: Int, center: Offset) = drawCircle(if (i == 0) p.accent else p.ink.copy(alpha = .7f), h * .028f, center)
+            if (side) {
+                val (x, y, w, t) = if (solid) listOf(0f, 0f, 25f * u, h) else listOf(3f * u, h * .06f, 22f * u, h * .88f)
+                drawRoundRect(menu, Offset(x, y), Size(w, t), CornerRadius(if (solid) 0f else h * .1f))
+                if (!solid) drawRoundRect(edge, Offset(x, y), Size(w, t), CornerRadius(h * .1f), Stroke(1.dp.toPx()))
+                repeat(4) { i ->
+                    val line = h * (.26f + i * .16f)
+                    dot(i, Offset(7.5f * u, line))
+                    bar(10.5f, line - h * .02f, 10f, h * .04f, p.ink.copy(alpha = if (i == 0) 1f else .55f))
+                }
+            } else {
+                val t = h * .17f
+                val y = if (solid) h - t else h * .77f
+                val (x, w) = if (solid) 0f to size.width else 27f * u to 46f * u
+                drawRoundRect(menu, Offset(x, y), Size(w, t), CornerRadius(if (solid) 0f else t / 2))
+                if (!solid) {
+                    drawRoundRect(edge, Offset(x, y), Size(w, t), CornerRadius(t / 2), Stroke(1.dp.toPx()))
+                    drawCircle(p.accent, t * .44f, Offset(x + w + t * .75f, y + t / 2))
+                }
+                repeat(4) { i -> dot(i, Offset((33f + i * 11.3f) * u, y + t / 2)) }
+            }
+        }
+    )
 }
 
 /** Miniatura do acervo em cada estilo: a escolha se faz olhando, não lendo. */

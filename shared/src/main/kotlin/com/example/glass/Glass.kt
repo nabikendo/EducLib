@@ -101,16 +101,17 @@ half4 main(float2 xy) {
 /**
  * Vidro para uma peça da camada funcional. Texto e ícones sobre ele ficam em tinta; a cor de destaque só
  * aparece no item selecionado. [tint] colore o vidro inteiro e serve só para a ação principal da tela.
+ * [veil], de 0 a 1, deixa o vidro mais denso do que o normal: é para letra miúda que passa por cima de capas.
  */
 @Composable
-fun Modifier.liquidGlass(state: GlassState, shape: Shape, opaque: Boolean, effects: GlassEffects, elevation: Dp = 14.dp, tint: Color = Color.Unspecified): Modifier {
+fun Modifier.liquidGlass(state: GlassState, shape: Shape, opaque: Boolean, effects: GlassEffects, elevation: Dp = 14.dp, tint: Color = Color.Unspecified, veil: Float? = null): Modifier {
     val backdrop = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val dark = EducColors.current.isDark
     val tinted = tint != Color.Unspecified
     val surface = if (tinted) tint else EducColors.current.surface
     // Com cor, o preenchimento é mais denso: o contraste do ícone foi medido contra a cor cheia.
-    val fill = surface.copy(alpha = if (tinted) 0.86f else if (dark) 0.62f else 0.64f)
+    val fill = surface.copy(alpha = if (tinted) 0.86f else veil ?: if (dark) 0.62f else 0.64f)
     val shade = Color.Black.copy(alpha = if (dark) 0.7f else 0.35f)
     return this
         .shadow(elevation, shape, clip = false, ambientColor = shade, spotColor = shade)

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -90,7 +91,8 @@ class GreetingScreenshotTest(private val style: AppStyle, private val mode: AppM
         }
         val model = LibraryViewModel(repository)
         rule.setContent { MyApplicationTheme { MainLibraryAppContent(model) } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("A Hora da Estrela", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // No tablet a fila abre o Acervo, e a tela pode acabar antes do primeiro cartão.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("A Hora da Estrela", substring = true).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithTag("spine_row").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun phone() {
